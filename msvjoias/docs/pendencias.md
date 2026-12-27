@@ -195,3 +195,32 @@ Falta:
 2. Gateway do WhatsApp: hospedar, preencher o card, parear
 3. Campanhas e Automações
 4. Vendas: trazer tamanhos do produto escolhido
+
+## Chat do WhatsApp — fechado em 27/12 à noite
+
+No ar e testado com número real:
+- gateway Baileys no Render (free, com vigia a cada 5 min que o acorda)
+- recebe e envia; anexos baixados do WhatsApp e guardados no R2
+- recibos de entrega (✓ / ✓✓) pelo `messages.update`
+- tempo real pelo WebSocket, sem recarregar a página
+- player de áudio próprio: onda, velocidade, clique para pular
+- gravação com faixa vermelha, cronômetro, cancelar e descarte de áudio mudo
+- prévia de mídia antes de enviar, com legenda
+- baixar e apagar mensagem (apaga também no WhatsApp quando foi nossa)
+- um botão por vez no campo: microfone ou enviar
+
+Erros meus nesta rodada, para não repetir:
+1. Escrevi o gateway sem ler `docs/05-armadilhas.md`, que começa com "LEIA
+   ANTES DE CODAR", e repeti três erros que ele descreve.
+2. Pus TODA mensagem na fila, inclusive a resposta do atendente: a trava de
+   ritmo existe para disparo em massa, não para conversa ao vivo.
+3. A cópia da sessão mandava os 28.472 arquivos de chave do Signal num PUT só;
+   estourava e falhava calada.
+4. Disse "corrigido" duas vezes sem exercitar o caminho real. Na segunda, a
+   "correção" fez o botão de PARAR sumir durante a gravação.
+
+Próximo: **Campanhas** (a mais quebrada, e a que destrava o follow-up — os
+dados já existem em `customers.stage` e `stage_at`), depois Automações,
+Agentes IA e Usuários.
+
+Antes de parear o número da ACIUM: apagar as conversas de teste.
