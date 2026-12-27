@@ -8,8 +8,21 @@
  */
 import { useCallback, useEffect, useState } from "react";
 
-/** Caminhos que nao sao telas do app (paginas publicas). */
-const PUBLICOS = ["/privacidade", "/politica-de-privacidade", "/termos-de-servico", "/termos", "/exclusao-de-dados", "/data-deletion"];
+/** Caminhos que nao sao telas do menu, e que este hook nao pode reescrever.
+ *
+ * Inclui a tela de consentimento do conector. Ela exige login — nao e
+ * publica — mas tambem nao e uma tela do menu, e sem estar aqui o efeito de
+ * normalizacao a trocava por /inbox: quem vinha autorizar o ChatGPT caia no
+ * chat, com os parametros do OAuth pendurados na URL e nada para aprovar. */
+const FORA_DO_MENU = [
+  "/privacidade",
+  "/politica-de-privacidade",
+  "/termos-de-servico",
+  "/termos",
+  "/exclusao-de-dados",
+  "/data-deletion",
+  "/oauth/consentimento",
+];
 
 function lerDaUrl<T extends string>(validos: readonly T[], padrao: T): T {
   if (typeof window === "undefined") return padrao;
@@ -25,7 +38,7 @@ export function useViewRoute<T extends string>(validos: readonly T[], padrao: T)
   const setView = useCallback((proxima: T, substituir = false) => {
     setViewState(proxima);
     if (typeof window === "undefined") return;
-    if (PUBLICOS.includes(window.location.pathname)) return;
+    if (FORA_DO_MENU.includes(window.location.pathname)) return;
     const destino = `/${proxima}${window.location.search}`;
     if (window.location.pathname === `/${proxima}`) return;
     if (substituir) window.history.replaceState({ view: proxima }, "", destino);
@@ -41,7 +54,7 @@ export function useViewRoute<T extends string>(validos: readonly T[], padrao: T)
 
   // normaliza a URL na primeira carga (ex: "/" vira "/inbox")
   useEffect(() => {
-    if (PUBLICOS.includes(window.location.pathname)) return;
+    if (FORA_DO_MENU.includes(window.location.pathname)) return;
     if (window.location.pathname !== `/${view}`) {
       window.history.replaceState({ view }, "", `/${view}${window.location.search}`);
     }

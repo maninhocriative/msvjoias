@@ -28,9 +28,12 @@ type Conector = {
 /** O que a pessoa cola no ChatGPT: dele sai toda a descoberta. */
 const MCP_URL = `${API_URL}/mcp`;
 
-/** Pagina onde se adiciona um conector. Nao existe link que ja abra o
- * formulario preenchido — o maximo honesto e levar ate a porta certa. */
-const CONECTORES_CHATGPT = "https://chatgpt.com/#settings/Connectors";
+/** Pagina de plugins do ChatGPT: dali sai o botao Adicionar.
+ *
+ * Conferido na tela em 27/12. O endereco anterior (#settings/Connectors)
+ * caia na lista de plugins sem o menu de adicionar. Nao existe link que ja
+ * abra o formulario — o maximo honesto e levar ate a porta certa. */
+const CONECTORES_CHATGPT = "https://chatgpt.com/plugins";
 
 const RETORNOS_CHATGPT = [
   "https://chat.openai.com/aip/oauth/callback",
@@ -106,8 +109,10 @@ export function ConectorGPT() {
         </button>
         <ol className="gpt-passos">
           <li>O endereço acima já vai copiado.</li>
-          <li>No ChatGPT, clique em <strong>Criar</strong> e cole no campo de endereço do servidor MCP.</li>
-          <li>Aceite os termos, entre com a sua conta do CRM e autorize.</li>
+          <li>Lá no ChatGPT: <strong>Adicionar</strong> → <strong>Adicionar servidor MCP personalizado</strong>.</li>
+          <li>Dê um nome (ex: <em>CRM MSV Joias</em>) e cole o endereço em <strong>Conexão</strong>.</li>
+          <li>Deixe a autenticação em <strong>OAuth</strong> e marque <em>Entendo e quero continuar</em>.</li>
+          <li>Entre com a sua conta do CRM e autorize.</li>
         </ol>
         <p className="gpt-dica">
           Quem entrar define o que o conector enxerga: o seu vê tudo, o do Marcelo vê o que o papel
