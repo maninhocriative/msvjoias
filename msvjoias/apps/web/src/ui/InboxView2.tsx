@@ -375,10 +375,19 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
     });
   }
 
-  const canSend = Boolean(selected?.id && selected.channel_customer_id && draft.trim()) && !sendMutation.isPending;
+  /**
+   * O que a setinha envia.
+   *
+   * Com áudio gravado, ela envia o áudio; sem, o texto. Um botão "Enviar"
+   * separado para o áudio obrigava a pessoa a procurar outro lugar para a
+   * mesma ação — e ficava flutuando sobre a conversa.
+   */
+  const temAudio = Boolean(recordedAudio);
+  const canSend = Boolean(selected?.id && selected.channel_customer_id && (draft.trim() || temAudio)) && !sendMutation.isPending;
 
   function handleSend() {
     if (!canSend) return;
+    if (recordedAudio) { void sendRecordedAudio(); return; }
     sendMutation.mutate({ message: draft.trim() });
   }
 
@@ -638,9 +647,6 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
                 <button className="wa-audio-draft-apagar" type="button" onClick={discardRecordedAudio} aria-label="Descartar áudio">
                   <X size={17} />
                 </button>
-                <button className="wa-audio-draft-enviar" type="button" onClick={sendRecordedAudio} aria-label="Enviar áudio">
-                  <Send size={17} />Enviar
-                </button>
               </div>
             ) : null}
 {emojiOpen ? <div className="wa-emoji-picker" role="dialog" aria-label="Escolher emoji">{["😀","😂","😍","🥰","😊","👍","👏","🙏","❤️","🔥","🎉","✅","👀","😉","🤝","💎"].map((emoji) => <button key={emoji} onClick={() => { setDraft((value) => value + emoji); setEmojiOpen(false); composerRef.current?.focus(); }} type="button">{emoji}</button>)}</div> : null}
@@ -682,8 +688,33 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
                 placeholder="Digite uma mensagem"
                 value={draft}
               />
-              <button className="send" disabled={!canSend} onClick={handleSend} type="button" aria-label="Enviar"><Send size={20} /></button>
-              <button className={recording ? "recording" : ""} type="button" onClick={toggleRecording} aria-label="Audio">{recording ? <Square size={18} /> : <Mic size={21} />}</button>
+              {/*
+                * Um botão por vez, como no WhatsApp.
+                *
+                * Com dois verdes lado a lado, nada diz qual é a ação principal
+                * naquele momento. Sem nada escrito, o microfone é o que faz
+                * sentido; com texto ou áudio pronto, é enviar.
+                */}
+              {canSend || recording ? (
+                <button
+                  className={temAudio ? "send com-audio" : "send"}
+                  disabled={!canSend}
+                  onClick={handleSend}
+                  type="button"
+                  aria-label={temAudio ? "Enviar áudio" : "Enviar"}
+                >
+                  <Send size={19} />
+                </button>
+              ) : (
+                <button
+                  className={recording ? "gravar recording" : "gravar"}
+                  type="button"
+                  onClick={toggleRecording}
+                  aria-label={recording ? "Parar gravação" : "Gravar áudio"}
+                >
+                  {recording ? <Square size={17} /> : <Mic size={19} />}
+                </button>
+              )}
             </footer>
             {sendMutation.isError ? <div className="wa-chat-error">{sendMutation.error.message}</div> : null}
           </>

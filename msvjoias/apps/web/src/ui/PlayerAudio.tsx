@@ -14,8 +14,13 @@ import { Pause, Play } from "lucide-react";
 
 const VELOCIDADES = [1, 1.5, 2] as const;
 
-/** 65 barras: o bastante para parecer onda sem virar listra. */
-const BARRAS = 65;
+/**
+ * 38 barras.
+ *
+ * Com 65 cada barra ficava com cerca de 1 pixel numa largura normal, e a onda
+ * virava um tracejado. Menos barras, mais grossas, leem como onda.
+ */
+const BARRAS = 38;
 
 /**
  * Desenho da onda.
@@ -27,14 +32,26 @@ const BARRAS = 65;
  */
 function ondaDe(semente: number): number[] {
   const barras: number[] = [];
-  let x = Math.max(1, Math.floor(semente * 1000)) || 7;
+  let x = Math.max(1, Math.floor(semente * 7919)) || 7;
+
   for (let i = 0; i < BARRAS; i += 1) {
     // gerador simples e determinístico: mesma semente, mesma onda
     x = (x * 1103515245 + 12345) % 2147483648;
-    const base = (x / 2147483648) * 0.75 + 0.25;
-    // leve curva no meio, como voz costuma ter
-    const curva = Math.sin((i / BARRAS) * Math.PI) * 0.3 + 0.7;
-    barras.push(Math.min(1, base * curva));
+    const sorteado = x / 2147483648;
+
+    /**
+     * Duas ondas sobrepostas, não ruído puro.
+     *
+     * Ruído sozinho dá uma serra uniforme, que não parece voz. Fala tem
+     * blocos — sílabas altas, pausas baixas. A onda lenta cria esses blocos;
+     * o sorteio dá a variação dentro deles.
+     */
+    const bloco = (Math.sin(i * 0.55) + 1) / 2;
+    const altura = 0.22 + (bloco * 0.5 + sorteado * 0.5) * 0.78;
+
+    // as pontas descem, como um áudio que começa e termina em silêncio
+    const bordas = Math.min(1, Math.min(i, BARRAS - 1 - i) / 3 + 0.45);
+    barras.push(Math.max(0.18, Math.min(1, altura * bordas)));
   }
   return barras;
 }
