@@ -3,8 +3,8 @@ import express from "express";
 import { config, conferirConfig } from "./config.js";
 import { ligarFila, rodarUmaVez } from "./fila.js";
 import { estadoDoRitmo } from "./ritmo.js";
-import { enviarTexto } from "./sender.js";
-import { desconectar, encerrar, getQr, getStatus, iniciar } from "./session.js";
+import { enviarTexto, jidDe } from "./sender.js";
+import { desconectar, encerrar, getQr, getSocket, getStatus, iniciar } from "./session.js";
 
 /**
  * Gateway do WhatsApp da MSV Joias.
@@ -73,11 +73,38 @@ app.post("/enviar", async (req, res) => {
   const { telefone, texto } = req.body as { telefone?: string; texto?: string };
   if (!telefone || !texto) return res.status(400).json({ error: "Informe telefone e texto." });
   try {
-    const enviada = await enviarTexto(telefone, texto);
+    // /enviar é a resposta do atendente: sai sem espera artificial
+    const enviada = await enviarTexto(telefone, texto, true);
     return res.json({ ok: true, ...enviada });
   } catch (erro) {
     const motivo = erro instanceof Error ? erro.message : String(erro);
     return res.status(409).json({ error: motivo });
+  }
+});
+
+/**
+ * Apaga uma mensagem no WhatsApp do cliente ("apagar para todos").
+ *
+ * O WhatsApp só permite isso para o que saiu daqui, e dentro de um prazo.
+ * Fora disso ele recusa, e a tela precisa saber — apagar só do nosso lado e
+ * dizer "apagada" seria mentira: o cliente continua com ela no celular.
+ */
+app.post("/apagar", async (req, res) => {
+  const { telefone, mensagemId } = req.body as { telefone?: string; mensagemId?: string };
+  if (!telefone || !mensagemId) return res.status(400).json({ error: "Informe telefone e mensagemId." });
+
+  const sock = getSocket();
+  if (!sock || getStatus().status !== "conectado") {
+    return res.status(409).json({ error: "WhatsApp desconectado." });
+  }
+
+  try {
+    const jid = jidDe(telefone);
+    await sock.sendMessage(jid, { delete: { remoteJid: jid, id: mensagemId, fromMe: true } });
+    return res.json({ ok: true });
+  } catch (erro) {
+    const motivo = erro instanceof Error ? erro.message : String(erro);
+    return res.status(409).json({ error: motivo.slice(0, 200) });
   }
 });
 

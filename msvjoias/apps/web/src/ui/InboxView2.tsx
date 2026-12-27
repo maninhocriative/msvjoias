@@ -1,10 +1,10 @@
-import { ArrowDown, ArrowLeft, Bot, Check, CheckCheck, CircleAlert, Clock3, Facebook, Gift, Hand, Image, LoaderCircle, MessageCircle, Mic, MoreVertical, Paperclip, Plus, Search, Send, ShoppingBag, Smile, Square, Tags, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, Bot, Check, CheckCheck, CircleAlert, Clock3, Download, Facebook, Gift, Hand, Image, LoaderCircle, MessageCircle, Mic, MoreVertical, Paperclip, Plus, Search, Send, ShoppingBag, Smile, Square, Tags, Trash2, X } from "lucide-react";
 import { lerCentavos } from "./moeda";
 import { lerCardProduto, type CardProduto } from "./cardProduto";
 import { htmlParaWhatsApp, separarFormatacao } from "./formatoWhatsApp";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { API_URL, createLeadLabel, createSale, fetchCatalogProducts, fetchConversations, fetchLeadLabels, fetchMessagePage, fetchResource, sendConversationMessage, updateConversationState, updateConversationTags, uploadMedia, type Conversation, type LeadLabel, type Message, type MessagePage } from "../api/client";
+import { apiJson, API_URL, createLeadLabel, createSale, fetchCatalogProducts, fetchConversations, fetchLeadLabels, fetchMessagePage, fetchResource, sendConversationMessage, updateConversationState, updateConversationTags, uploadMedia, type Conversation, type LeadLabel, type Message, type MessagePage } from "../api/client";
 import type { ViewId } from "./App";
 import { supabase } from "../auth/supabase";
 import { useRitmoDeBusca } from "../ds/useRitmo";
@@ -406,6 +406,34 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
     if (imageInputRef.current) imageInputRef.current.value = "";
   }
 
+  /**
+   * Apagar não tem desfazer: confirma antes, e a confirmação diz o que vai
+   * acontecer de verdade — mensagem recebida só sai do CRM, porque o WhatsApp
+   * não deixa apagar do celular do cliente.
+   */
+  async function apagarMensagem(mensagem: Message) {
+    if (!selected) return;
+    const recebida = mensagem.direction === "inbound";
+    const pergunta = recebida
+      ? "Apagar esta mensagem do CRM?\n\nEla continuará no celular do cliente: o WhatsApp não permite apagar mensagem recebida."
+      : "Apagar esta mensagem?\n\nSerá apagada também no WhatsApp do cliente, se ainda estiver no prazo.";
+    if (!window.confirm(pergunta)) return;
+
+    try {
+      const r = await apiJson<{ aviso?: string | null }>(
+        `/conversations/${encodeURIComponent(selected.id)}/messages/${encodeURIComponent(mensagem.id)}`,
+        { method: "DELETE" },
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["conversation-messages", selected.id] }),
+        queryClient.invalidateQueries({ queryKey: ["conversations"] }),
+      ]);
+      if (r.aviso) window.alert(r.aviso);
+    } catch (erro) {
+      window.alert(erro instanceof Error ? erro.message : "Não foi possível apagar.");
+    }
+  }
+
   function confirmarEnvioDeMidia() {
     if (!previaMidia) return;
     sendMediaInBackground(previaMidia.arquivos, previaMidia.tipo, previaMidia.legenda || undefined);
@@ -584,7 +612,7 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
               {loadingMessages ? <div className="wa-load-older">Carregando mensagens...</div> : null}
               {messages.length === 0 ? <div className="wa-empty-chat">Sem mensagens carregadas para esta conversa.</div> : null}
               {deferredMessageSearch && visibleMessages.length === 0 ? <div className="wa-empty-chat">Nenhuma mensagem encontrada.</div> : null}
-              <MessageTimeline messages={visibleMessages} />
+              <MessageTimeline messages={visibleMessages} onApagar={apagarMensagem} />
               {newMessageCount > 0 ? <button className="wa-new-messages" onClick={scrollToLatest} type="button"><ArrowDown size={17} />{newMessageCount} nova{newMessageCount === 1 ? "" : "s"}</button> : null}
             </div>
 
@@ -989,7 +1017,9 @@ function SaleModal({ conversation, products, onClose, onSaved }: { conversation:
   return <div className="sale-modal-backdrop"><form className="sale-modal" onSubmit={submit}><header><div><strong>Registrar venda</strong><small>A venda será concluída e o cashback creditado automaticamente.</small></div><button onClick={onClose} type="button"><X /></button></header><div className="sale-form"><label>Nome do cliente<input required value={form.customer_name} onChange={(e)=>setForm({...form,customer_name:e.target.value})} /></label><label>CPF<input inputMode="numeric" maxLength={14} required placeholder="000.000.000-00" value={form.customer_cpf} onChange={(e)=>setForm({...form,customer_cpf:e.target.value})} /></label><label className="wide">Produto<select required value={form.product_id} onChange={(e)=>chooseProduct(e.target.value)}><option value="">Selecione um produto</option>{products.map((p)=><option key={p.id || p.sku} value={p.id}>{p.name} · {p.sku || "sem código"}</option>)}</select></label><label>Código<input value={form.product_sku} onChange={(e)=>setForm({...form,product_sku:e.target.value})} /></label><label>Valor da venda<input inputMode="decimal" required value={form.total_price} onChange={(e)=>setForm({...form,total_price:e.target.value})} /></label><div className="sale-cashback"><Gift size={21}/><span>Cashback do comprador<strong>{currency(cashback)}</strong><small>5% creditados após o registro</small></span></div></div>{error?<p className="catalog-picker-error">{error}</p>:null}<footer><button className="catalog-picker-cancel" onClick={onClose} type="button">Cancelar</button><button className="catalog-picker-send" disabled={saving} type="submit">{saving?<LoaderCircle className="spin"/>:<ShoppingBag size={18}/>}Registrar venda</button></footer></form></div>;
 }
 
-const MessageTimeline = memo(function MessageTimeline({ messages }: { messages: Message[] }) {
+const MessageTimeline = memo(function MessageTimeline(
+  { messages, onApagar }: { messages: Message[]; onApagar?: (m: Message) => void },
+) {
   const visible = messages.filter((m) => m.message_type !== "internal_note");
   let previousDay = "";
   return <>{visible.map((message) => {
@@ -998,11 +1028,11 @@ const MessageTimeline = memo(function MessageTimeline({ messages }: { messages: 
     previousDay = day;
     return <span className="wa-message-group" key={message.id}>
       {showDay ? <time className="wa-day-separator">{formatDay(message.created_at)}</time> : null}
-      <MessageBubble message={message} />
+      <MessageBubble message={message} onApagar={onApagar} />
     </span>;
   })}</>;
 });
-function MessageBubble({ message }: { message: Message }) {
+function MessageBubble({ message, onApagar }: { message: Message; onApagar?: (m: Message) => void }) {
   const outbound = message.direction === "outbound";
   const card = lerCardProduto(message.body);
   const temFoto = Boolean(message.media_url) && message.message_type === "image";
@@ -1019,6 +1049,7 @@ function MessageBubble({ message }: { message: Message }) {
         <span>{message.body ? <TextoFormatado texto={message.body} /> : labelForMessageType(message.message_type)}</span>
       )}
       <small>{formatTime(message.created_at)} {outbound ? <DeliveryStatus status={message.status} /> : null}</small>
+      {onApagar ? <AcoesDaMensagem message={message} onApagar={() => onApagar(message)} /> : null}
     </article>
   );
 }
@@ -1066,11 +1097,86 @@ function DeliveryStatus({ status }: { status: string | null }) {
 }
 
 function MediaPreview({ message }: { message: Message }) {
-  if (!message.media_url) return message.media_storage_key ? <span className="wa-media-chip">Midia salva no R2</span> : null;
-  if (message.message_type === "image") return <img className="wa-media-preview" src={message.media_url} alt="" loading="lazy" />;
+  // o anexo ainda está sendo baixado do WhatsApp: a mensagem já apareceu,
+  // o arquivo chega em seguida
+  if (!message.media_url) {
+    if (message.message_type === "text") return null;
+    return <span className="wa-media-chip"><LoaderCircle className="spin" size={13} />Baixando anexo...</span>;
+  }
+
+  /**
+   * `aspectRatio` com a medida real reserva o espaço ANTES de a imagem
+   * chegar. Sem isso a conversa pula quando a foto carrega, porque até ali o
+   * navegador não sabe a altura.
+   */
+  const medida = message.media_width && message.media_height
+    ? { aspectRatio: `${message.media_width} / ${message.media_height}` }
+    : undefined;
+
+  if (message.message_type === "image" || message.message_type === "sticker") {
+    return (
+      <a className="wa-media-link" href={message.media_url} target="_blank" rel="noreferrer">
+        <img className="wa-media-preview" src={message.media_url} alt="" loading="lazy" style={medida} />
+      </a>
+    );
+  }
   if (isAudioMessage(message)) return <audio className="wa-audio-preview" src={message.media_url} controls preload="metadata" />;
-  if (message.message_type === "video") return <video className="wa-media-preview" src={message.media_url} controls preload="metadata" />;
-  return <a className="wa-media-chip" href={message.media_url} target="_blank" rel="noreferrer">Abrir anexo</a>;
+  if (message.message_type === "video") {
+    return <video className="wa-media-preview" src={message.media_url} controls preload="metadata" style={medida} />;
+  }
+  return <a className="wa-media-chip" href={message.media_url} target="_blank" rel="noreferrer"><Paperclip size={13} />Abrir anexo</a>;
+}
+
+/**
+ * Baixar e apagar, no canto do balão.
+ *
+ * O `download` precisa do `fetch` porque o arquivo vem de outro domínio: o
+ * atributo sozinho é ignorado entre origens e o navegador só abriria numa aba.
+ */
+function AcoesDaMensagem({ message, onApagar }: { message: Message; onApagar: () => void }) {
+  const [ocupado, setOcupado] = useState(false);
+
+  async function baixar() {
+    if (!message.media_url || ocupado) return;
+    setOcupado(true);
+    try {
+      const resposta = await fetch(message.media_url);
+      const blob = await resposta.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = nomeDoAnexo(message);
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      // bloqueado ou fora do ar: abrir em aba ainda resolve para o usuário
+      window.open(message.media_url, "_blank", "noopener");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <span className="wa-bolha-acoes">
+      {message.media_url ? (
+        <button onClick={() => void baixar()} title="Baixar" type="button" disabled={ocupado}>
+          {ocupado ? <LoaderCircle className="spin" size={13} /> : <Download size={13} />}
+        </button>
+      ) : null}
+      <button onClick={onApagar} title="Apagar mensagem" type="button"><Trash2 size={13} /></button>
+    </span>
+  );
+}
+
+/** Nome com extensão, para o arquivo não cair como "download" sem tipo. */
+function nomeDoAnexo(message: Message): string {
+  const porTipo: Record<string, string> = {
+    image: ".jpg", sticker: ".webp", video: ".mp4", audio: ".ogg", ptt: ".ogg",
+  };
+  const daChave = (message.media_storage_key ?? "").match(/(\.[A-Za-z0-9]{1,6})$/)?.[1];
+  const extensao = daChave ?? porTipo[message.message_type] ?? "";
+  const quando = new Date(message.created_at).toISOString().slice(0, 16).replace(/[:T]/g, "-");
+  return `msvjoias-${quando}${extensao}`;
 }
 
 function isAudioMessage(message: Message) { return ["audio", "voice", "ptt", "voice_message"].includes(message.message_type) || /\\.(mp3|ogg|oga|wav|m4a|aac|webm)(\\?|$)/i.test(message.media_url || ""); }

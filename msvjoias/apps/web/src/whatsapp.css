@@ -1130,3 +1130,38 @@
   gap: 7px;
   padding: 0 18px;
 }
+
+
+/* ================= ações no balão ================= */
+.wa-bubble { position: relative; }
+.wa-bolha-acoes {
+  align-items: center;
+  background: var(--wa-bubble-acoes);
+  border-radius: 8px;
+  display: flex;
+  gap: 1px;
+  opacity: 0;
+  padding: 2px;
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  transition: opacity 140ms ease;
+}
+.wa-bubble:hover .wa-bolha-acoes,
+.wa-bubble:focus-within .wa-bolha-acoes { opacity: 1; }
+.wa-bolha-acoes > button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--wa-bubble-meta);
+  cursor: pointer;
+  display: flex;
+  padding: 4px;
+}
+.wa-bolha-acoes > button:hover { background: rgb(0 0 0 / 22%); color: var(--text-primary); }
+.wa-bolha-acoes > button:last-child:hover { color: var(--danger); }
+
+/* a foto abre em tamanho cheio ao clicar */
+.wa-media-link { display: block; }
+.wa-media-chip { align-items: center; display: inline-flex; gap: 6px; }

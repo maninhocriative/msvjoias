@@ -651,3 +651,113 @@ async function enviarPeloGateway(
     return { ok: false, id: null, motivo: String(erro).slice(0, 120) };
   }
 }
+
+/**
+ * DELETE /conversations/:id/messages/:mensagemId — apaga a mensagem.
+ *
+ * Apaga nos dois lados: aqui e, quando foi nossa, também no WhatsApp do
+ * cliente. Sumir só do CRM criaria a pior situação possível — o atendente vê
+ * que apagou, o cliente continua com a mensagem no celular, e ninguém sabe
+ * disso até alguém reclamar.
+ *
+ * O WhatsApp só deixa apagar o que saiu daqui. Mensagem recebida some apenas
+ * do nosso lado, e a resposta diz isso.
+ */
+export async function handleDeleteMessage(
+  env: Env,
+  conversationId: string,
+  mensagemId: string,
+): Promise<Response> {
+  const mensagem = await env.DB.prepare(
+    `SELECT m.id, m.direction, m.external_message_id, m.media_storage_key, c.channel_customer_id
+       FROM messages m JOIN conversations c ON c.id = m.conversation_id
+      WHERE m.id = ? AND m.conversation_id = ?`,
+  ).bind(mensagemId, conversationId).first<{
+    id: string; direction: string; external_message_id: string | null;
+    media_storage_key: string | null; channel_customer_id: string | null;
+  }>();
+  if (!mensagem) return jsonResponse({ error: "Mensagem não encontrada." }, { status: 404 });
+
+  let noWhatsApp = false;
+  let motivo: string | null = null;
+
+  if (mensagem.direction === "outbound" && mensagem.external_message_id && mensagem.channel_customer_id) {
+    const r = await apagarNoWhatsApp(env, mensagem.channel_customer_id, mensagem.external_message_id);
+    noWhatsApp = r.ok;
+    motivo = r.motivo ?? null;
+  }
+
+  // o arquivo sai do R2 junto: deixá-lo é pagar por algo que ninguém alcança
+  if (mensagem.media_storage_key) {
+    await env.MEDIA_BUCKET.delete(mensagem.media_storage_key).catch(() => {});
+  }
+
+  const agora = new Date().toISOString();
+  await env.DB.prepare("DELETE FROM messages WHERE id = ?").bind(mensagemId).run();
+
+  // a prévia da lista apontava para a mensagem que sumiu
+  const ultima = await env.DB.prepare(
+    "SELECT body, message_type, created_at FROM messages WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 1",
+  ).bind(conversationId).first<{ body: string | null; message_type: string; created_at: string }>();
+
+  await env.DB.prepare(
+    "UPDATE conversations SET last_message_text = ?, last_message_at = ?, updated_at = ? WHERE id = ?",
+  ).bind(
+    ultima ? (ultima.body ?? `[${ultima.message_type}]`) : null,
+    ultima?.created_at ?? null, agora, conversationId,
+  ).run();
+
+  try {
+    const sala = env.CONVERSATION_ROOM.get(env.CONVERSATION_ROOM.idFromName(conversationId));
+    await sala.fetch("https://conversation-room.internal/broadcast", {
+      method: "POST",
+      body: JSON.stringify({ type: "delete", conversationId, messageId: mensagemId }),
+    });
+  } catch { /* aviso é melhor esforço */ }
+
+  return jsonResponse({
+    ok: true,
+    apagadaNoWhatsApp: noWhatsApp,
+    aviso: noWhatsApp
+      ? null
+      : mensagem.direction === "inbound"
+        ? "Mensagem recebida: o WhatsApp não permite apagar do celular do cliente. Ela saiu apenas do CRM."
+        : motivo ?? "Não foi possível apagar no WhatsApp; ela saiu apenas do CRM.",
+  });
+}
+
+async function apagarNoWhatsApp(
+  env: Env,
+  telefone: string,
+  externalId: string,
+): Promise<{ ok: boolean; motivo?: string }> {
+  const masterKey = (env as unknown as { SECRETS_MASTER_KEY?: string }).SECRETS_MASTER_KEY;
+  if (!masterKey) return { ok: false, motivo: "sem chave mestra" };
+
+  const linhas = await env.DB.prepare(
+    `SELECT field_key, value_encrypted FROM integration_secrets
+      WHERE provider = 'whatsapp' AND field_key IN ('WHATSAPP_GATEWAY_URL','WHATSAPP_GATEWAY_TOKEN')`,
+  ).all<{ field_key: string; value_encrypted: string | null }>();
+
+  const v: Record<string, string> = {};
+  for (const l of linhas.results ?? []) {
+    if (!l.value_encrypted) continue;
+    try { v[l.field_key] = await decifrarSegredo(masterKey, l.value_encrypted); } catch { /* ilegível */ }
+  }
+  const url = (v.WHATSAPP_GATEWAY_URL ?? "").replace(/\/+$/, "");
+  const token = v.WHATSAPP_GATEWAY_TOKEN ?? "";
+  if (!url || !token) return { ok: false, motivo: "gateway não configurado" };
+
+  try {
+    const r = await fetch(`${url}/apagar`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify({ telefone: telefone.replace(/\D/g, ""), mensagemId: externalId }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const corpo = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    return r.ok && corpo.ok ? { ok: true } : { ok: false, motivo: corpo.error ?? `HTTP ${r.status}` };
+  } catch (erro) {
+    return { ok: false, motivo: String(erro).slice(0, 120) };
+  }
+}

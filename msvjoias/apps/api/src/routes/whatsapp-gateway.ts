@@ -370,3 +370,77 @@ export async function handleRecibos(env: Env, request: Request): Promise<Respons
 
   return jsonResponse({ ok: true, atualizados: recibos.length });
 }
+
+/**
+ * POST /whatsapp/midia — o gateway entrega o anexo baixado.
+ *
+ * O arquivo vem cru no corpo; os dados dele, no cabeçalho. Base64 inflaria
+ * 33% um vídeo de 15 MB sem necessidade.
+ *
+ * Guardamos no R2 porque **o WhatsApp apaga o arquivo dele em algumas
+ * semanas**. Guardar só o endereço é guardar um link que vai morrer — e aí a
+ * foto que o cliente mandou some do histórico.
+ */
+export async function handleMidiaRecebida(env: Env, request: Request): Promise<Response> {
+  if (!(await doGateway(env, request))) return recusar();
+
+  const externalId = request.headers.get("x-mensagem-id") ?? "";
+  const tipo = request.headers.get("x-tipo") ?? "document";
+  const nome = decodeURIComponent(request.headers.get("x-nome") ?? "");
+  const mime = request.headers.get("content-type") ?? "application/octet-stream";
+  if (!externalId) return jsonResponse({ error: "Falta x-mensagem-id." }, { status: 400 });
+
+  const corpo = await request.arrayBuffer();
+  if (!corpo.byteLength) return jsonResponse({ error: "Arquivo vazio." }, { status: 400 });
+  if (corpo.byteLength > 16 * 1024 * 1024) {
+    return jsonResponse({ error: "Arquivo acima de 16 MB." }, { status: 413 });
+  }
+
+  const mensagem = await env.DB.prepare(
+    "SELECT id, conversation_id FROM messages WHERE external_message_id = ? LIMIT 1",
+  ).bind(externalId).first<{ id: string; conversation_id: string }>();
+  if (!mensagem) return jsonResponse({ error: "Mensagem não encontrada." }, { status: 404 });
+
+  // por conversa e data: dá para achar o arquivo no bucket sem o banco
+  const extensao = extensaoDe(mime, nome);
+  const chave = `whatsapp/${mensagem.conversation_id}/${externalId}${extensao}`;
+
+  await env.MEDIA_BUCKET.put(chave, corpo, {
+    httpMetadata: {
+      contentType: mime,
+      // o anexo nunca muda: cache longo poupa leitura do R2 a cada abertura
+      cacheControl: "public, max-age=31536000, immutable",
+      contentDisposition: nome ? `inline; filename="${nome.replace(/"/g, "")}"` : undefined,
+    },
+  });
+
+  const agora = new Date().toISOString();
+  await env.DB.prepare(
+    "UPDATE messages SET media_storage_key = ?, media_mime_type = ?, updated_at = ? WHERE id = ?",
+  ).bind(chave, mime, agora, mensagem.id).run();
+
+  // avisa a tela: o balão já está lá, agora ganha a imagem
+  try {
+    const sala = env.CONVERSATION_ROOM.get(env.CONVERSATION_ROOM.idFromName(mensagem.conversation_id));
+    await sala.fetch("https://conversation-room.internal/broadcast", {
+      method: "POST",
+      body: JSON.stringify({ type: "media", conversationId: mensagem.conversation_id }),
+    });
+  } catch { /* aviso é melhor esforço */ }
+
+  return jsonResponse({ ok: true, chave, bytes: corpo.byteLength });
+}
+
+/** Extensão a partir do mime, com o nome original como segunda opção. */
+function extensaoDe(mime: string, nome: string): string {
+  const porMime: Record<string, string> = {
+    "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif",
+    "video/mp4": ".mp4", "video/3gpp": ".3gp",
+    "audio/ogg": ".ogg", "audio/mpeg": ".mp3", "audio/mp4": ".m4a",
+    "application/pdf": ".pdf",
+  };
+  const limpo = mime.split(";")[0]!.trim();
+  if (porMime[limpo]) return porMime[limpo];
+  const doNome = nome.match(/(\.[A-Za-z0-9]{1,6})$/)?.[1];
+  return doNome ? doNome.toLowerCase() : "";
+}

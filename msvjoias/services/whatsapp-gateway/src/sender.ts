@@ -23,10 +23,22 @@ export function tempoDigitando(texto: string, sortear: () => number = Math.rando
   return Math.round(base * (0.75 + sortear() * 0.5));
 }
 
+/**
+ * `imediato`: a pessoa já digitou de verdade.
+ *
+ * O "digitando" existe para que a mensagem AUTOMÁTICA não saia no mesmo
+ * instante em que a anterior chegou — é o que a faz parecer gente. Aplicar
+ * isso à resposta de um atendente é o contrário: ele já digitou, já clicou,
+ * e a espera de 2 a 9 segundos vira atraso puro no atendimento ao vivo.
+ *
+ * No imediato só anunciamos a presença, sem esperar: o cliente vê "digitando"
+ * por um instante e a mensagem chega.
+ */
 async function parecerGente(
   sock: NonNullable<ReturnType<typeof getSocket>>,
   jid: string,
   conteudo: AnyMessageContent,
+  imediato = false,
 ) {
   const texto =
     typeof (conteudo as { text?: string }).text === "string"
@@ -36,7 +48,7 @@ async function parecerGente(
   try {
     await sock.presenceSubscribe(jid);
     await sock.sendPresenceUpdate(gravando ? "recording" : "composing", jid);
-    await espera(tempoDigitando(texto));
+    if (!imediato) await espera(tempoDigitando(texto));
     await sock.sendPresenceUpdate("paused", jid);
   } catch {
     // presença é enfeite: falha aqui nunca impede o envio
@@ -60,7 +72,7 @@ export function jidDe(telefone: string): string {
 
 export type Enviada = { id: string | null; para: string; em: string };
 
-export async function enviarTexto(telefone: string, texto: string): Promise<Enviada> {
+export async function enviarTexto(telefone: string, texto: string, imediato = false): Promise<Enviada> {
   const sock = getSocket();
   if (!sock || getStatus().status !== "conectado") {
     throw new Error("WhatsApp desconectado. Leia o QR Code no API Hub.");
@@ -74,7 +86,7 @@ export async function enviarTexto(telefone: string, texto: string): Promise<Envi
 
   const jid = jidDe(telefone);
   const conteudo: AnyMessageContent = { text: girar(texto) };
-  await parecerGente(sock, jid, conteudo);
+  await parecerGente(sock, jid, conteudo, imediato);
 
   const enviada = await sock.sendMessage(jid, conteudo);
   return {
@@ -89,6 +101,7 @@ export async function enviarMidia(
   url: string,
   tipo: "image" | "video" | "audio" | "document",
   legenda?: string | null,
+  imediato = false,
 ): Promise<Enviada> {
   const sock = getSocket();
   if (!sock || getStatus().status !== "conectado") {
@@ -104,7 +117,7 @@ export async function enviarMidia(
     // documento exige mimetype; sem ele o WhatsApp recusa o envio
     : { document: { url }, mimetype: "application/octet-stream", fileName: legenda ?? "arquivo", caption };
 
-  await parecerGente(sock, jid, conteudo);
+  await parecerGente(sock, jid, conteudo, imediato);
   const enviada = await sock.sendMessage(jid, conteudo);
   return { id: enviada?.key.id ?? null, para: jid.split("@")[0]!, em: new Date().toISOString() };
 }

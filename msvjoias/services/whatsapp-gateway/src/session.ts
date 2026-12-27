@@ -2,6 +2,7 @@ import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
   useMultiFileAuthState,
+  type WAMessage,
 } from "@whiskeysockets/baileys";
 import type { Boom } from "@hapi/boom";
 import pino from "pino";
@@ -10,6 +11,7 @@ import { alertar } from "./alerta.js";
 import { apagarSessao, guardarSessao, restaurarSessao } from "./auth-backup.js";
 import { config } from "./config.js";
 import { digitosDoJid, ehLid, entregarAoCrm, entregarRecibos, normalizar, recibosDe } from "./inbox.js";
+import { baixarAnexo, guardarNoCrm } from "./midia.js";
 
 /**
  * A conexão com o WhatsApp.
@@ -154,6 +156,28 @@ async function abrirDeVerdade(): Promise<void> {
       if (pronta) normalizadas.push(pronta);
     }
     await entregarAoCrm(normalizadas);
+
+    /**
+     * O anexo é baixado DEPOIS de a mensagem estar entregue.
+     *
+     * Primeiro a mensagem aparece na tela, depois o arquivo chega. Baixar
+     * antes faria o atendente esperar o vídeo para ver que chegou mensagem —
+     * e se o download falhasse, perderia as duas coisas.
+     */
+    for (const m of messages) {
+      const pronta = normalizadas.find((n) => n.externalId === m.key.id);
+      if (!pronta || pronta.tipo === "text") continue;
+
+      const conteudo = await baixarAnexo(m, pronta.tipo);
+      if (!conteudo) continue;
+
+      await guardarNoCrm(pronta.externalId, {
+        tipo: pronta.tipo,
+        mime: pronta.midiaMime ?? "application/octet-stream",
+        nome: nomeDoArquivo(m),
+        bytes: conteudo.length,
+      }, conteudo);
+    }
   });
 }
 
@@ -180,6 +204,11 @@ async function resolverTelefone(jid: string): Promise<string | null> {
     console.warn("[sessao] não consegui resolver o LID:", String(erro).slice(0, 100));
   }
   return null;
+}
+
+/** Nome original do documento, quando houver. */
+function nomeDoArquivo(m: WAMessage): string | null {
+  return m.message?.documentMessage?.fileName ?? null;
 }
 
 /** Encerra sem apagar a sessão: usado no desligamento do processo. */

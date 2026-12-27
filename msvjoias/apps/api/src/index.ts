@@ -1,6 +1,6 @@
 import { handleMetaWebhookGet, handleMetaWebhookPost } from "./routes/webhooks/meta";
 import { vigiarGateway } from "./vigia";
-import { handleSessao, handleEntrada, handleFila, handleFilaResultado, handleRecibos } from "./routes/whatsapp-gateway";
+import { handleSessao, handleEntrada, handleFila, handleFilaResultado, handleRecibos, handleMidiaRecebida } from "./routes/whatsapp-gateway";
 import { handleOrders, handleOrderDetail, handleOrderStages, handleCreateOrder, handleUpdateOrder, handleDeleteOrder } from "./routes/orders";
 import { handleOpenApi } from "./routes/openapi";
 import { handlePainel, handleEspera, handleAtendimentos, handleVendasConector, handleClientesPendentes, handleLerConversa, handleEnviarPeloConector } from "./routes/conector";
@@ -9,7 +9,7 @@ import { handleListLabels, handleCreateLabel, handleDeleteLabel } from "./routes
 import { processMetaWebhookBatch } from "./queues/meta-webhook";
 export { ConversationRoom } from "@msvjoias/realtime";
 import type { Env } from "./types";
-import { handleConversationAction, handleConversationMessages, handleConversationRealtime, handleConversationTags, handleConversations, handleSendConversationMessage } from "./routes/conversations";
+import { handleConversationAction, handleConversationMessages, handleConversationRealtime, handleConversationTags, handleDeleteMessage, handleConversations, handleSendConversationMessage } from "./routes/conversations";
 import { handleDashboard } from "./routes/dashboard";
 import { handleMediaGet, handleMediaUpload } from "./routes/media";
 import { handleCreateProduct, handleResource } from "./routes/resources";
@@ -63,6 +63,7 @@ export default {
       // circulo. Cada rota se protege sozinha (PKCE, segredo do cliente).
       url.pathname === "/whatsapp/sessao" ||
       url.pathname === "/whatsapp/entrada" ||
+      url.pathname === "/whatsapp/midia" ||
       url.pathname === "/whatsapp/recibos" ||
       url.pathname === "/whatsapp/fila" ||
       url.pathname.startsWith("/whatsapp/fila/") ||
@@ -99,6 +100,9 @@ export default {
     }
     if (url.pathname === "/whatsapp/entrada" && request.method === "POST") {
       return handleEntrada(env, request);
+    }
+    if (url.pathname === "/whatsapp/midia" && request.method === "POST") {
+      return handleMidiaRecebida(env, request);
     }
     if (url.pathname === "/whatsapp/recibos" && request.method === "POST") {
       return handleRecibos(env, request);
@@ -500,6 +504,12 @@ export default {
     if (labelMatch && request.method === "DELETE") {
       if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
       return handleDeleteLabel(env, decodeURIComponent(labelMatch[1]));
+    }
+
+    const apagarMsg = url.pathname.match(/^\/conversations\/([^/]+)\/messages\/([^/]+)$/);
+    if (apagarMsg && request.method === "DELETE") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleDeleteMessage(env, decodeURIComponent(apagarMsg[1]), decodeURIComponent(apagarMsg[2]));
     }
 
     const tagsMatch = url.pathname.match(/^\/conversations\/([^/]+)\/tags$/);

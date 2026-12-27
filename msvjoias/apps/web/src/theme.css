@@ -44,6 +44,7 @@
   --wa-card-preco: #a7f3d0;
   --wa-card-linha: rgb(255 255 255 / 12%);
   --wa-card-chip: rgb(255 255 255 / 9%);
+  --wa-bubble-acoes: rgb(0 0 0 / 35%);
   --scroll-thumb: #3b4a52;
   --scroll-thumb-hover: #55686f;
   --border-focus: #00a884;
@@ -134,6 +135,7 @@
   --wa-card-preco: #047857;
   --wa-card-linha: rgb(0 0 0 / 10%);
   --wa-card-chip: rgb(0 0 0 / 6%);
+  --wa-bubble-acoes: rgb(255 255 255 / 70%);
   --scroll-thumb: #c3ced4;
   --scroll-thumb-hover: #9aa8b0;
   --border-focus: #008069;

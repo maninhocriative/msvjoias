@@ -58,6 +58,10 @@ export type Message = {
   media_url: string | null;
   media_mime_type: string | null;
   media_storage_key: string | null;
+  /** medidas do anexo: reservam o espaco antes de a imagem carregar */
+  media_width?: number | null;
+  media_height?: number | null;
+  media_seconds?: number | null;
   status: string | null;
   created_at: string;
 };
