@@ -11,6 +11,10 @@ import { handleCreateSaleV2 } from "./sales-v2";
 import { handleCreateOrder, handleOrders } from "./orders";
 import { handleCreateCustomer, handleCustomers } from "./customers";
 import { handleCatalogSearch } from "./catalog";
+/* A MESMA montagem que o painel e o WhatsApp usam. Ver catalogo/card.ts:
+ * um produto nao pode ter preco ou foto diferente dependendo de por onde se
+ * pergunta. */
+import { cardDoProduto, cardsPorBusca, MOTIVO_DA_FALTA } from "../catalogo/card";
 
 /**
  * Servidor MCP — é por aqui que o ChatGPT fala com o CRM.
@@ -229,6 +233,23 @@ const FERRAMENTAS: Ferramenta[] = [
     permissao: "customers",
   },
   {
+    name: "ver_produto",
+    title: "Ver um produto com foto",
+    description:
+      "Mostra um produto do catálogo com a FOTO, o nome, o preço e a descrição. " +
+      "Aceita o SKU (ex: PF010003-01) ou o id. Use sempre que a pessoa pedir para " +
+      "ver uma peça — a foto vem junto, não é um link para abrir.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        produto: { type: "string", description: "SKU ou id do produto." },
+      },
+      required: ["produto"],
+      additionalProperties: false,
+    },
+    permissao: "catalog",
+  },
+  {
     name: "consultar_catalogo",
     title: "Procurar no catálogo",
     description:
@@ -408,6 +429,75 @@ async function chamarFerramenta(
     return conteudoDeErro(pedido.id, "Este conector tem permissão apenas de leitura (escopo crm.read).");
   }
 
+  /* ver_produto responde fora do switch porque devolve IMAGEM, nao JSON.
+   *
+   * O resto das ferramentas vira texto; esta precisa entregar a foto de um
+   * jeito que o ChatGPT mostre. Devolver image_key seria devolver um dado
+   * interno, e devolver so o link obrigaria a pessoa a sair do chat para ver
+   * a peca -- que e justamente o que ela pediu para ver. */
+  if (nome === "ver_produto") {
+    const chave = String(args.produto ?? "").trim();
+    if (!chave) return conteudoDeErro(pedido.id, "Informe o SKU ou o id do produto.");
+
+    const { card, falta } = await cardDoProduto(env, chave, base);
+    if (!card) return conteudoDeErro(pedido.id, MOTIVO_DA_FALTA.sem_produto);
+
+    const dados = {
+      sku: card.sku,
+      nome: card.nome,
+      preco: card.preco,
+      descricao: card.descricao,
+      estoque: card.estoque,
+      // a URL vai junto para quem quiser abrir, mas NAO e a resposta
+      foto: card.imagemUrl,
+      ...(falta ? { aviso: MOTIVO_DA_FALTA[falta] } : {}),
+    };
+
+    const conteudo: unknown[] = [{ type: "text", text: JSON.stringify(dados, null, 1) }];
+
+    if (card.imageKey) {
+      /* A foto vai como imagem, em base64, lida do R2 na hora.
+       *
+       * Assim ela aparece no chat mesmo que o conector nao consiga buscar
+       * uma URL externa -- e aparece a foto ATUAL do produto, porque e lida
+       * agora, nao guardada antes. */
+      try {
+        const objeto = await env.MEDIA_BUCKET.get(card.imageKey);
+        if (objeto) {
+          const bytes = new Uint8Array(await objeto.arrayBuffer());
+          /* Teto de 4 MB: base64 cresce um terco, e passar disso faz a
+           * resposta inteira falhar -- sem foto E sem dados, que e pior do
+           * que foto por link. */
+          if (bytes.byteLength <= 4 * 1024 * 1024) {
+            let bin = "";
+            for (const b of bytes) bin += String.fromCharCode(b);
+            conteudo.push({
+              type: "image",
+              data: btoa(bin),
+              mimeType: card.contentType || "image/jpeg",
+            });
+          } else {
+            conteudo.push({
+              type: "text",
+              text: `A foto tem ${(bytes.byteLength / 1048576).toFixed(1)} MB e não cabe na resposta. Abra em: ${card.imagemUrl}`,
+            });
+          }
+        }
+      } catch (erro) {
+        conteudo.push({
+          type: "text",
+          text: `Não consegui carregar a foto agora (${String(erro).slice(0, 80)}).`,
+        });
+      }
+    }
+
+    return resposta({
+      jsonrpc: "2.0",
+      id: pedido.id,
+      result: { content: conteudo, structuredContent: dados, isError: false },
+    });
+  }
+
   /** Reaproveita as rotas do conector montando um Request interno. */
   const comoPedido = (caminho: string, init?: RequestInit) =>
     new Request(`${base}${caminho}`, init);
@@ -534,9 +624,30 @@ async function chamarFerramenta(
         break;
       }
       case "consultar_catalogo": {
-        const q = encodeURIComponent(String(args.busca ?? ""));
-        r = await handleCatalogSearch(env, comoPedido(`/catalog/search?q=${q}&limit=${Number(args.limite) || 20}`));
-        break;
+        /* Pela mesma montagem do painel, para a busca nao devolver preco ou
+         * foto diferente do que a loja ve na tela. Cada item ja vem com a
+         * URL da foto e com o aviso de quando o card nao da para montar --
+         * assim o modelo sabe de antemao o que pode mandar por WhatsApp. */
+        const itens = await cardsPorBusca(env, String(args.busca ?? ""), Number(args.limite) || 20, base);
+        return resposta({
+          jsonrpc: "2.0",
+          id: pedido.id,
+          result: {
+            content: [{
+              type: "text",
+              text: JSON.stringify({
+                total: itens.length,
+                produtos: itens.map((c) => ({
+                  sku: c.sku, nome: c.nome, preco: c.preco, descricao: c.descricao,
+                  estoque: c.estoque, foto: c.imagemUrl,
+                  pode_virar_card: Boolean(c.imageKey && c.precoCents),
+                })),
+                dica: "Para mostrar a peça com a foto, chame ver_produto com o sku.",
+              }, null, 1),
+            }],
+            isError: false,
+          },
+        });
       }
       case "consultar_pedidos": {
         const etapa = args.etapa ? `&etapa=${encodeURIComponent(String(args.etapa))}` : "";

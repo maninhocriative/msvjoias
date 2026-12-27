@@ -1,4 +1,5 @@
 import type { Env } from "../types";
+import { urlDaImagem } from "../catalogo/card";
 import { jsonResponse } from "../http/cors";
 import { decifrar } from "../services/secret-crypto";
 
@@ -281,10 +282,22 @@ export async function handleFila(env: Env, request: Request): Promise<Response> 
        FROM outbox_messages WHERE last_error = ? AND status = 'sending'`,
   ).bind(`reserva:${reserva}`).all<any>();
 
+  /* A URL da foto nasce AQUI, na hora de entregar ao gateway.
+   *
+   * Era aqui o furo: o painel grava `imageKey` no payload do card, e esta
+   * leitura procurava `mediaUrl` -- um campo que nenhum card tem. O
+   * resultado e que todo card de produto saia pelo WhatsApp sem foto, so com
+   * a legenda, sem erro em lugar nenhum.
+   *
+   * Derivar em vez de guardar a URL pronta tambem resolve a troca de foto:
+   * um card enfileirado ontem sai hoje com a imagem atual do produto. */
+  const base = new URL(request.url).origin;
   const mensagens = (results ?? []).map((m: any) => {
     let midiaUrl: string | null = null;
     try {
-      midiaUrl = m.payload_json ? (JSON.parse(m.payload_json).mediaUrl ?? null) : null;
+      const payload = m.payload_json ? JSON.parse(m.payload_json) : {};
+      // mediaUrl explicita (anexo que ja veio com endereco) continua valendo
+      midiaUrl = payload.mediaUrl ?? urlDaImagem(base, payload.imageKey ?? null);
     } catch {
       midiaUrl = null; // payload torto não pode impedir o texto de sair
     }

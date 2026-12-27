@@ -111,6 +111,7 @@ describe("inventario", () => {
       "quem_esta_atendendo",
       "quem_esta_esperando",
       "resumo_do_dia",
+      "ver_produto",
     ]);
   });
 
