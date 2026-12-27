@@ -70,6 +70,8 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  /** Gravação cancelada não vira prévia: o onstop precisa saber disso. */
+  const canceladoRef = useRef(false);
   const audioChunksRef = useRef<Blob[]>([]);
   const lastSelectedRef = useRef<string | null>(null);
   const nearBottomRef = useRef(true);
@@ -444,6 +446,15 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
     }
   }
 
+  /** Descarta o que está sendo gravado, sem virar prévia. */
+  function cancelarGravacao() {
+    const gravador = recorderRef.current;
+    if (!gravador) return;
+    // marca antes de parar: o onstop monta a prévia se não souber que foi cancelado
+    canceladoRef.current = true;
+    try { gravador.stop(); } catch { /* já parado */ }
+  }
+
   function confirmarEnvioDeMidia() {
     if (!previaMidia) return;
     sendMediaInBackground(previaMidia.arquivos, previaMidia.tipo, previaMidia.legenda || undefined);
@@ -514,7 +525,16 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
       return;
     }
     discardRecordedAudio();
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    canceladoRef.current = false;
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      // permissão negada ou sem microfone: calar aqui faria o botão parecer quebrado
+      window.alert("Não consegui acessar o microfone. Verifique a permissão do navegador para este site.");
+      return;
+    }
     const preferredType = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"].find((type) => MediaRecorder.isTypeSupported(type));
     const recorder = new MediaRecorder(stream, preferredType ? { mimeType: preferredType } : undefined);
     audioChunksRef.current = [];
@@ -523,9 +543,24 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
     };
     recorder.onstop = () => {
       setRecording(false);
+      // soltar o microfone é o que apaga o aviso de gravação do navegador
       stream.getTracks().forEach((track) => track.stop());
-      const mimeType = recorder.mimeType || "audio/webm"; const extension = mimeType.includes("mp4") ? "m4a" : "webm";
+
+      if (canceladoRef.current) {
+        canceladoRef.current = false;
+        audioChunksRef.current = [];
+        return;
+      }
+
+      const mimeType = recorder.mimeType || "audio/webm";
+      const extension = mimeType.includes("mp4") ? "m4a" : "webm";
       const blob = new Blob(audioChunksRef.current, { type: mimeType });
+
+      // toque sem querer no microfone: não vira prévia de um áudio mudo
+      if (blob.size < 1200) {
+        audioChunksRef.current = [];
+        return;
+      }
       setRecordedAudio({ blob, url: URL.createObjectURL(blob), fileName: `audio-${Date.now()}.${extension}` });
     };
     recorderRef.current = recorder;
@@ -626,6 +661,15 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
               {newMessageCount > 0 ? <button className="wa-new-messages" onClick={scrollToLatest} type="button"><ArrowDown size={17} />{newMessageCount} nova{newMessageCount === 1 ? "" : "s"}</button> : null}
             </div>
 
+            {recording ? (
+              <div className="wa-gravando">
+                <span className="wa-gravando-ponto" />
+                <strong>Gravando</strong>
+                <TempoGravando />
+                <span className="wa-gravando-dica">Toque no quadrado para parar</span>
+                <button onClick={cancelarGravacao} type="button" aria-label="Cancelar gravação"><X size={16} /></button>
+              </div>
+            ) : null}
             {previaMidia ? (
               <PreviaDeMidia
                 legenda={previaMidia.legenda}
@@ -695,10 +739,21 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
                 * naquele momento. Sem nada escrito, o microfone é o que faz
                 * sentido; com texto ou áudio pronto, é enviar.
                 */}
-              {canSend || recording ? (
+              {/*
+                * A ordem importa, e eu já errei aqui: GRAVANDO vem primeiro.
+                *
+                * Antes a condição era `canSend || recording`, e durante a
+                * gravação aparecia o botão de enviar (desabilitado, porque não
+                * havia texto). O botão de PARAR sumia: começava a gravar e não
+                * havia como terminar.
+                */}
+              {recording ? (
+                <button className="gravar recording" type="button" onClick={toggleRecording} aria-label="Parar gravação">
+                  <Square size={16} />
+                </button>
+              ) : canSend ? (
                 <button
                   className={temAudio ? "send com-audio" : "send"}
-                  disabled={!canSend}
                   onClick={handleSend}
                   type="button"
                   aria-label={temAudio ? "Enviar áudio" : "Enviar"}
@@ -706,13 +761,8 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
                   <Send size={19} />
                 </button>
               ) : (
-                <button
-                  className={recording ? "gravar recording" : "gravar"}
-                  type="button"
-                  onClick={toggleRecording}
-                  aria-label={recording ? "Parar gravação" : "Gravar áudio"}
-                >
-                  {recording ? <Square size={17} /> : <Mic size={19} />}
+                <button className="gravar" type="button" onClick={toggleRecording} aria-label="Gravar áudio">
+                  <Mic size={19} />
                 </button>
               )}
             </footer>
@@ -842,6 +892,25 @@ function PreviaDeMidia({ arquivos, legenda, onLegenda, onRemover, onCancelar, on
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * Cronômetro da gravação.
+ *
+ * Sem ele não há sinal de que o microfone está aberto — e foi exatamente o
+ * que aconteceu: dava para começar a gravar sem nenhum retorno na tela.
+ */
+function TempoGravando() {
+  const [segundos, setSegundos] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setSegundos((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  return (
+    <time className="wa-gravando-tempo">
+      {Math.floor(segundos / 60)}:{String(segundos % 60).padStart(2, "0")}
+    </time>
   );
 }
 
