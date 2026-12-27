@@ -34,3 +34,9 @@ new_sqlite_classes = ["ConversationRoom"]
 [vars]
 # Para onde o OAuth manda a pessoa confirmar a conexao do conector.
 APP_URL = "https://msvjoias.pages.dev"
+
+# O vigia do gateway do WhatsApp: no plano gratuito do Render o serviço dorme
+# após 15 min e o WhatsApp cai junto. O auto-ping do gateway só funciona
+# acordado; esta batida vem de fora e é o que o acorda.
+[triggers]
+crons = ["*/5 * * * *"]

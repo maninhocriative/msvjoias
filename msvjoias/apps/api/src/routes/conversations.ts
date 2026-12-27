@@ -1,7 +1,6 @@
 import { jsonResponse } from "../http/cors";
 import { espelharNoCliente } from "./lead-labels";
 import { supabaseGet } from "../services/supabase-rest";
-import { sendWhatsAppMessage } from "../services/meta-whatsapp";
 import type { Env } from "../types";
 
 export async function handleConversations(env: Env): Promise<Response> {
@@ -39,7 +38,19 @@ export async function handleConversations(env: Env): Promise<Response> {
      LIMIT 80`
   ).all();
 
-  const legacyRows = await fetchLegacyConversations(env);
+  /**
+   * O inbox mostra só o que chega pelo gateway novo.
+   *
+   * As conversas da base antiga continuam lá e os contatos foram preservados
+   * em `customers` — o que sai é a listagem delas aqui. Misturar as duas
+   * origens deixava a tela cheia de atendimento de meses atrás, e a mensagem
+   * que acabou de chegar some no meio.
+   *
+   * Para voltar a mostrá-las, basta trocar esta constante.
+   */
+  const MOSTRAR_CONVERSAS_ANTIGAS = false;
+
+  const legacyRows = MOSTRAR_CONVERSAS_ANTIGAS ? await fetchLegacyConversations(env) : [];
   const uniqueConversations = new Map<string, Record<string, unknown>>();
   for (const row of legacyRows) uniqueConversations.set(String(row.id), row);
   for (const row of d1Rows.results ?? []) uniqueConversations.set(String(row.id), row as Record<string, unknown>);
@@ -150,27 +161,63 @@ export async function handleSendConversationMessage(env: Env, conversationId: st
   if (!payload.phone) return jsonResponse({ error: "Phone is required" }, { status: 400 });
   if (!conversationId.startsWith("legacy:")) {
     if ((payload.platform || "whatsapp") !== "whatsapp") {
-      return jsonResponse({ error: "Manual sending is currently enabled only for WhatsApp Cloud API" }, { status: 501 });
+      return jsonResponse({ error: "Envio manual disponível apenas para WhatsApp." }, { status: 501 });
     }
-    try {
-      const result = await sendWhatsAppMessage(env, {
-        to: payload.phone,
-        messageType: payload.message_type || "text",
-        body: message,
-        mediaUrl: payload.media_url || null
-      });
-      const now = new Date().toISOString();
-      const id = crypto.randomUUID();
-      await env.DB.batch([
-        env.DB.prepare("INSERT INTO messages (id, conversation_id, channel, direction, sender_type, agent_name, body, normalized_body, message_type, media_url, external_message_id, status, created_at, updated_at) VALUES (?, ?, 'whatsapp', 'outbound', 'human', 'humano', ?, ?, ?, ?, ?, 'sent', ?, ?)")
-          .bind(id, conversationId, message || null, message.toLowerCase() || null, payload.message_type || "text", payload.media_url || null, result.messageId, now, now),
-        env.DB.prepare("UPDATE conversations SET automation_paused = 1, human_takeover = 1, human_required = 0, status = 'human_active', current_agent = 'human', last_message_text = ?, last_message_at = ?, last_agent_message_at = ?, updated_at = ? WHERE id = ?")
-          .bind(message || payload.message_type || "Mídia", now, now, now, conversationId)
-      ]);
-      return jsonResponse({ ok: true, message: { id, external_message_id: result.messageId, status: "sent", created_at: now } });
-    } catch (error) {
-      return jsonResponse({ error: error instanceof Error ? error.message : "Send failed" }, { status: 502 });
-    }
+
+    /**
+     * O envio vai para a OUTBOX, não direto para o WhatsApp.
+     *
+     * Antes chamava a Meta Cloud API — que não usamos mais e nem está
+     * configurada, daí o "WhatsApp Cloud API is not configured" na tela.
+     * Agora quem envia é o gateway Baileys, que retira da fila uma por vez
+     * e respeita o intervalo entre mensagens. É essa fila que protege o
+     * número: envio direto daqui seria uma rajada a cada clique.
+     *
+     * A resposta é 202: aceita para envio, não "enviada". A tela mostra o
+     * relógio até o gateway confirmar — dizer "enviada" antes de sair seria
+     * mentir para quem está atendendo.
+     */
+    const agora = new Date().toISOString();
+    const id = crypto.randomUUID();
+    const naFila = crypto.randomUUID();
+    const tipo = payload.message_type || "text";
+
+    const conversa = await env.DB.prepare(
+      "SELECT channel_account_id FROM conversations WHERE id = ?",
+    ).bind(conversationId).first<{ channel_account_id: string | null }>();
+
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO outbox_messages (id, conversation_id, channel, to_channel_customer_id, channel_account_id,
+                                      body, message_type, payload_json, status, scheduled_for, created_at, updated_at)
+         VALUES (?, ?, 'whatsapp', ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+      ).bind(
+        naFila, conversationId, String(payload.phone).replace(/\D/g, ""),
+        conversa?.channel_account_id ?? null, message || null, tipo,
+        payload.media_url ? JSON.stringify({ mediaUrl: payload.media_url }) : null,
+        agora, agora, agora,
+      ),
+      env.DB.prepare(
+        `INSERT INTO messages (id, conversation_id, channel, direction, sender_type, agent_name, body,
+                               normalized_body, message_type, media_url, external_message_id, status,
+                               channel_account_id, created_at, updated_at)
+         VALUES (?, ?, 'whatsapp', 'outbound', 'human', 'humano', ?, ?, ?, ?, ?, 'sending', ?, ?, ?)`,
+      ).bind(
+        id, conversationId, message || null, message.toLowerCase() || null, tipo,
+        payload.media_url || null, naFila, conversa?.channel_account_id ?? null, agora, agora,
+      ),
+      env.DB.prepare(
+        `UPDATE conversations SET automation_paused = 1, human_takeover = 1, human_required = 0,
+                                 status = 'human_active', current_agent = 'human',
+                                 last_message_text = ?, last_message_at = ?, last_agent_message_at = ?, updated_at = ?
+          WHERE id = ?`,
+      ).bind(message || tipo || "Mídia", agora, agora, agora, conversationId),
+    ]);
+
+    return jsonResponse(
+      { ok: true, message: { id, external_message_id: naFila, status: "sending", created_at: agora } },
+      { status: 202 },
+    );
   }
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
     return jsonResponse({ error: "Supabase is not configured" }, { status: 500 });

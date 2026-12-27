@@ -9,7 +9,7 @@ import QRCode from "qrcode";
 import { alertar } from "./alerta.js";
 import { apagarSessao, guardarSessao, restaurarSessao } from "./auth-backup.js";
 import { config } from "./config.js";
-import { entregarAoCrm, normalizar } from "./inbox.js";
+import { digitosDoJid, ehLid, entregarAoCrm, normalizar } from "./inbox.js";
 
 /**
  * A conexão com o WhatsApp.
@@ -142,9 +142,40 @@ async function abrirDeVerdade(): Promise<void> {
 
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
     if (type !== "notify") return; // "append" é histórico, não mensagem nova
-    const normalizadas = messages.map(normalizar).filter((m): m is NonNullable<typeof m> => m !== null);
+
+    const normalizadas = [];
+    for (const m of messages) {
+      const telefone = await resolverTelefone(m.key.remoteJid ?? "");
+      const pronta = normalizar(m, telefone);
+      if (pronta) normalizadas.push(pronta);
+    }
     await entregarAoCrm(normalizadas);
   });
+}
+
+/**
+ * Descobre o telefone por trás de um LID.
+ *
+ * O WhatsApp identifica contatos por LID (`@lid`); o Baileys guarda o mapa
+ * LID -> telefone enquanto a sessão vive. Sem esta conversão, o CRM grava o
+ * LID como se fosse telefone — e aí o cliente não casa com cadastro nenhum.
+ *
+ * Devolve null quando não dá para resolver: quem chama decide descartar.
+ */
+async function resolverTelefone(jid: string): Promise<string | null> {
+  if (!jid) return null;
+  if (!ehLid(jid)) return digitosDoJid(jid) || null;
+
+  try {
+    const mapa = (sock as unknown as {
+      signalRepository?: { lidMapping?: { getPNForLID?: (lid: string) => Promise<string | null> } };
+    })?.signalRepository?.lidMapping;
+    const pn = await mapa?.getPNForLID?.(jid);
+    if (pn && !ehLid(pn)) return digitosDoJid(pn) || null;
+  } catch (erro) {
+    console.warn("[sessao] não consegui resolver o LID:", String(erro).slice(0, 100));
+  }
+  return null;
 }
 
 /** Encerra sem apagar a sessão: usado no desligamento do processo. */

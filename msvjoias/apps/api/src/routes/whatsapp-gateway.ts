@@ -1,5 +1,6 @@
 import type { Env } from "../types";
 import { jsonResponse } from "../http/cors";
+import { decifrar } from "../services/secret-crypto";
 
 /**
  * O lado do CRM na conversa com o gateway.
@@ -24,11 +25,30 @@ async function doGateway(env: Env, request: Request): Promise<boolean> {
   return diferenca === 0;
 }
 
+/**
+ * O segredo com que o gateway se identifica aqui.
+ *
+ * A fonte é o card do API Hub (WHATSAPP_BACKUP_SECRET, rotulado "Segredo de
+ * ingestão"): é lá que a pessoa vê e troca o valor. O `settings` continua
+ * sendo lido como reserva, porque foi onde o valor nasceu antes de o card
+ * existir — e trocar a fonte sem reserva derrubaria o recebimento.
+ */
 async function tokenDoGateway(env: Env): Promise<string | null> {
+  const masterKey = (env as unknown as { SECRETS_MASTER_KEY?: string }).SECRETS_MASTER_KEY;
+  if (masterKey) {
+    const doCard = await env.DB.prepare(
+      `SELECT value_encrypted FROM integration_secrets
+        WHERE provider = 'whatsapp' AND field_key = 'WHATSAPP_BACKUP_SECRET' LIMIT 1`,
+    ).first<{ value_encrypted: string | null }>().catch(() => null);
+    if (doCard?.value_encrypted) {
+      try { return await decifrar(masterKey, doCard.value_encrypted); } catch { /* cai na reserva */ }
+    }
+  }
+
   const linha = await env.DB.prepare(
     "SELECT value FROM settings WHERE key = 'WHATSAPP_CRM_TOKEN' LIMIT 1",
   ).first<{ value: string }>().catch(() => null);
-  return linha?.value ?? (env as unknown as { WHATSAPP_CRM_TOKEN?: string }).WHATSAPP_CRM_TOKEN ?? null;
+  return linha?.value ?? null;
 }
 
 function recusar(): Response {
@@ -101,6 +121,7 @@ export async function handleEntrada(env: Env, request: Request): Promise<Respons
 
   const agora = new Date().toISOString();
   let gravadas = 0;
+  const avisos: Array<{ conversaId: string; mensagem: Entrada }> = [];
 
   for (const m of mensagens) {
     const telefone = String(m.telefone ?? "").replace(/\D/g, "");
@@ -137,6 +158,38 @@ export async function handleEntrada(env: Env, request: Request): Promise<Respons
       ),
     ]);
     gravadas += 1;
+    avisos.push({ conversaId, mensagem: m });
+  }
+
+  /**
+   * Avisa quem está com a conversa aberta.
+   *
+   * Sem isto a mensagem entra no banco e fica lá: a tela só a mostra no
+   * próximo recarregamento. O WebSocket já existia e já conectava — mas
+   * ninguém falava com ele por este caminho, então o chat parecia mudo.
+   *
+   * O aviso é melhor esforço: falhar aqui não pode desfazer a gravação, que
+   * é o que realmente importa. Perder o aviso atrasa; perder a mensagem, não.
+   */
+  for (const aviso of avisos) {
+    try {
+      const sala = env.CONVERSATION_ROOM.get(env.CONVERSATION_ROOM.idFromName(aviso.conversaId));
+      await sala.fetch("https://conversation-room.internal/broadcast", {
+        method: "POST",
+        body: JSON.stringify({
+          type: "message",
+          conversationId: aviso.conversaId,
+          message: {
+            direction: aviso.mensagem.deMim ? "outbound" : "inbound",
+            body: aviso.mensagem.texto,
+            message_type: aviso.mensagem.tipo,
+            created_at: aviso.mensagem.recebidaEm,
+          },
+        }),
+      });
+    } catch (erro) {
+      console.error("[entrada] aviso de tempo real falhou:", String(erro).slice(0, 120));
+    }
   }
 
   return jsonResponse({ ok: true, gravadas, recebidas: mensagens.length });

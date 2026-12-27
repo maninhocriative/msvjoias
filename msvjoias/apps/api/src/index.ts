@@ -1,4 +1,5 @@
 import { handleMetaWebhookGet, handleMetaWebhookPost } from "./routes/webhooks/meta";
+import { vigiarGateway } from "./vigia";
 import { handleSessao, handleEntrada, handleFila, handleFilaResultado } from "./routes/whatsapp-gateway";
 import { handleOrders, handleOrderDetail, handleOrderStages, handleCreateOrder, handleUpdateOrder, handleDeleteOrder } from "./routes/orders";
 import { handleOpenApi } from "./routes/openapi";
@@ -35,6 +36,14 @@ import {
 } from "./routes/customers";
 
 export default {
+  /**
+   * Cron a cada 5 minutos: mantém o gateway do WhatsApp de pé.
+   * Ver apps/api/src/vigia.ts para o porquê das duas defesas.
+   */
+  async scheduled(_evento: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(vigiarGateway(env));
+  },
+
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
