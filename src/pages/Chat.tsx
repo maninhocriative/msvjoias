@@ -3058,9 +3058,7 @@ const Chat = () => {
                       <div
                         className={cn(
                           'w-8 h-8 max-md:w-9 max-md:h-9 rounded-full flex items-center justify-center text-sm font-bold text-white',
-                          selectedConversation.platform === 'instagram'
-                            ? 'bg-gradient-to-br from-fuchsia-500 to-orange-400'
-                            : isSaleFinalized
+                          isSaleFinalized
                               ? 'bg-gradient-to-br from-emerald-500 to-teal-600'
                               : currentAgentSlug === 'keila'
                                 ? 'bg-gradient-to-br from-sky-500 to-indigo-500'

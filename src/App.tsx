@@ -19,19 +19,14 @@ import Reports from "./pages/Reports";
 import Auth from "./pages/Auth";
 import Register from "./pages/Register";
 import PendingApproval from "./pages/PendingApproval";
-import WebhookTester from "./pages/WebhookTester";
 import ApiDocs from "./pages/ApiDocs";
 import PublicApiDocs from "./pages/PublicApiDocs";
 import DatabaseNomenclature from "./pages/DatabaseNomenclature";
 import Customers from "./pages/Customers";
 import Offers from "./pages/Offers";
 import StoreSettings from "./pages/StoreSettings";
-import AI from "./pages/AI";
-import AIConfig from "./pages/AIConfig";
 import PendingOrders from "./pages/PendingOrders";
-import FollowupMonitor from "./pages/FollowupMonitor";
 import SellerMonitor from "./pages/SellerMonitor";
-import CampaignBroadcast from "./pages/CampaignBroadcast";
 import ImportarLeads from "./pages/ImportarLeads";
 import Influencers from "./pages/Influencers";
 import NotFound from "./pages/NotFound";
@@ -70,18 +65,13 @@ const App = () => (
                   <Route path="/settings" element={<Settings />} />
                   <Route path="/users" element={<Users />} />
                   <Route path="/users/:id" element={<UserDetail />} />
-                  <Route path="/webhook-tester" element={<WebhookTester />} />
                   <Route path="/api-docs" element={<ApiDocs />} />
                   <Route path="/db-nomenclature" element={<DatabaseNomenclature />} />
                   <Route path="/customers" element={<Customers />} />
                   <Route path="/offers" element={<Offers />} />
                   <Route path="/store-settings" element={<StoreSettings />} />
-                  <Route path="/ai" element={<AI />} />
-                  <Route path="/ai/config" element={<AIConfig />} />
-                  <Route path="/ai/followups" element={<FollowupMonitor />} />
                   <Route path="/seller-monitor" element={<SellerMonitor />} />
                   <Route path="/pedidos/pendentes" element={<PendingOrders />} />
-                  <Route path="/campaigns" element={<CampaignBroadcast />} />
                   <Route path="/importar-leads" element={<ImportarLeads />} />
                   <Route path="/influencers" element={<Influencers />} />
                 </Route>

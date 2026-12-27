@@ -447,7 +447,7 @@ const Dashboard = () => {
         <StatCard label="Conversas" value={stats.activeConversations} icon={MessageSquare} accent="text-violet-500" onClick={() => navigate('/chat')} />
         <StatCard label="Clientes" value={stats.totalCustomers} icon={Users} accent="text-orange-500" onClick={() => navigate('/customers')} />
         <StatCard label="Pedidos Aline" value={stats.alineOrders} icon={Bot} accent="text-pink-500" onClick={() => navigate('/pedidos/pendentes')} />
-        <StatCard label="Follow-ups" value={stats.activeFollowups} icon={Timer} accent="text-sky-500" onClick={() => navigate('/ai/followups')} />
+        <StatCard label="Follow-ups" value={stats.activeFollowups} icon={Timer} accent="text-sky-500" />
         <StatCard label="Encaminhados" value={stats.ordersForwardedToAcium} icon={Send} accent="text-amber-500" />
       </div>
 
@@ -679,7 +679,7 @@ const Dashboard = () => {
                 <Timer className="w-3.5 h-3.5 text-sky-500" />
                 Follow-ups
               </CardTitle>
-              <Button variant="ghost" size="sm" onClick={() => navigate('/ai/followups')} className="h-7 text-[11px] gap-1 text-muted-foreground hover:text-foreground px-2">
+              <Button variant="ghost" size="sm" className="h-7 text-[11px] gap-1 text-muted-foreground hover:text-foreground px-2">
                 Monitor <ArrowUpRight className="w-3 h-3" />
               </Button>
             </div>

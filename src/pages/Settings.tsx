@@ -11,7 +11,6 @@ import { CheckCircle } from 'lucide-react';
 const Settings = () => {
   const { toast } = useToast();
   const [whatsappConnected, setWhatsappConnected] = useState(false);
-  const [instagramConnected, setInstagramConnected] = useState(false);
 
   const handleWhatsAppConnect = () => {
     toast({
@@ -19,13 +18,6 @@ const Settings = () => {
       description: 'O WhatsApp já está conectado via Z-API. As mensagens são recebidas pelo webhook unificado.',
     });
     setWhatsappConnected(true);
-  };
-
-  const handleInstagramConnect = () => {
-    toast({
-      title: 'Instagram',
-      description: 'Para conectar o Instagram, você precisa criar um App no Facebook Developers e configurar a API do Instagram Graph.',
-    });
   };
 
   return (
@@ -124,27 +116,6 @@ const Settings = () => {
                 </div>
               ) : (
                 <Button variant="outline" onClick={handleWhatsAppConnect}>Conectar</Button>
-              )}
-            </div>
-            <div className="flex items-center justify-between p-4 rounded-lg bg-muted/50">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-gradient-to-tr from-yellow-500 via-pink-500 to-purple-500 text-white flex items-center justify-center font-bold">
-                  I
-                </div>
-                <div>
-                  <p className="font-medium text-foreground">Instagram</p>
-                  <p className="text-sm text-muted-foreground">
-                    {instagramConnected ? 'Conectado via API' : 'Conecte via Facebook Developers'}
-                  </p>
-                </div>
-              </div>
-              {instagramConnected ? (
-                <div className="flex items-center gap-2 text-green-500">
-                  <CheckCircle className="w-5 h-5" />
-                  <span className="text-sm font-medium">Conectado</span>
-                </div>
-              ) : (
-                <Button variant="outline" onClick={handleInstagramConnect}>Conectar</Button>
               )}
             </div>
           </CardContent>

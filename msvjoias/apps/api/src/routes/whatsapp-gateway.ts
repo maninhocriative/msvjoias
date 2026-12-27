@@ -1,0 +1,259 @@
+import type { Env } from "../types";
+import { jsonResponse } from "../http/cors";
+
+/**
+ * O lado do CRM na conversa com o gateway.
+ *
+ * O gateway não tem banco: ele entrega o que chega e pede o que tem para sair.
+ * Estas rotas são a única porta dele, e são autenticadas por um token próprio
+ * — não pelo login de pessoa. Um vazamento aqui não abre o resto do CRM.
+ */
+
+/** Confere o token do gateway, byte a byte. */
+async function doGateway(env: Env, request: Request): Promise<boolean> {
+  const esperado = await tokenDoGateway(env);
+  if (!esperado) return false;
+  const cabecalho = request.headers.get("authorization") ?? "";
+  if (!cabecalho.toLowerCase().startsWith("bearer ")) return false;
+  const recebido = cabecalho.slice(7).trim();
+  if (recebido.length !== esperado.length) return false;
+  let diferenca = 0;
+  for (let i = 0; i < recebido.length; i += 1) {
+    diferenca |= recebido.charCodeAt(i) ^ esperado.charCodeAt(i);
+  }
+  return diferenca === 0;
+}
+
+async function tokenDoGateway(env: Env): Promise<string | null> {
+  const linha = await env.DB.prepare(
+    "SELECT value FROM settings WHERE key = 'WHATSAPP_CRM_TOKEN' LIMIT 1",
+  ).first<{ value: string }>().catch(() => null);
+  return linha?.value ?? (env as unknown as { WHATSAPP_CRM_TOKEN?: string }).WHATSAPP_CRM_TOKEN ?? null;
+}
+
+function recusar(): Response {
+  return jsonResponse({ error: "Token do gateway inválido." }, { status: 401 });
+}
+
+/* ===================== sessão cifrada ===================== */
+
+/**
+ * A cópia da sessão do WhatsApp.
+ *
+ * Chega já cifrada pelo gateway; o CRM guarda sem saber o conteúdo. Isso é
+ * deliberado: se o banco vazar, a sessão não vem junto.
+ */
+export async function handleSessao(env: Env, request: Request): Promise<Response> {
+  if (!(await doGateway(env, request))) return recusar();
+
+  if (request.method === "GET") {
+    const linha = await env.DB.prepare(
+      "SELECT value FROM settings WHERE key = 'WHATSAPP_SESSION' LIMIT 1",
+    ).first<{ value: string }>();
+    return jsonResponse({ sessao: linha?.value ?? null });
+  }
+
+  if (request.method === "PUT") {
+    const corpo = (await request.json().catch(() => ({}))) as { sessao?: string };
+    if (!corpo.sessao) return jsonResponse({ error: "Sessão vazia." }, { status: 400 });
+    const agora = new Date().toISOString();
+    await env.DB.prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES ('WHATSAPP_SESSION', ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    ).bind(corpo.sessao, agora).run();
+    return jsonResponse({ ok: true });
+  }
+
+  if (request.method === "DELETE") {
+    await env.DB.prepare("DELETE FROM settings WHERE key = 'WHATSAPP_SESSION'").run();
+    return jsonResponse({ ok: true });
+  }
+
+  return jsonResponse({ error: "Método não suportado." }, { status: 405 });
+}
+
+/* ===================== mensagens que chegam ===================== */
+
+type Entrada = {
+  externalId: string;
+  telefone: string;
+  nome: string | null;
+  texto: string | null;
+  tipo: string;
+  midiaMime: string | null;
+  recebidaEm: string;
+  deMim: boolean;
+  contaId: string;
+};
+
+/**
+ * POST /whatsapp/entrada — o gateway entrega o que chegou.
+ *
+ * Idempotente pelo `externalId`: o gateway pode reentregar depois de uma queda
+ * de rede, e reentrega não pode virar mensagem duplicada no chat.
+ */
+export async function handleEntrada(env: Env, request: Request): Promise<Response> {
+  if (!(await doGateway(env, request))) return recusar();
+
+  const corpo = (await request.json().catch(() => ({}))) as { mensagens?: Entrada[] };
+  const mensagens = corpo.mensagens ?? [];
+  if (!mensagens.length) return jsonResponse({ ok: true, gravadas: 0 });
+
+  const agora = new Date().toISOString();
+  let gravadas = 0;
+
+  for (const m of mensagens) {
+    const telefone = String(m.telefone ?? "").replace(/\D/g, "");
+    if (!telefone) continue;
+
+    const jaExiste = await env.DB.prepare(
+      "SELECT id FROM messages WHERE external_message_id = ? LIMIT 1",
+    ).bind(m.externalId).first();
+    if (jaExiste) continue;
+
+    const conversaId = await acharOuCriarConversa(env, telefone, m.nome, m.contaId, agora);
+    const direcao = m.deMim ? "outbound" : "inbound";
+
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO messages (id, conversation_id, channel, direction, sender_type, body, message_type,
+                               media_mime_type, external_message_id, status, channel_account_id, created_at, updated_at)
+         VALUES (?, ?, 'whatsapp', ?, ?, ?, ?, ?, ?, 'delivered', ?, ?, ?)`,
+      ).bind(
+        crypto.randomUUID(), conversaId, direcao, m.deMim ? "human" : "customer",
+        m.texto ?? null, m.tipo || "text", m.midiaMime ?? null, m.externalId,
+        m.contaId ?? null, m.recebidaEm || agora, agora,
+      ),
+      env.DB.prepare(
+        `UPDATE conversations
+            SET last_message_text = ?, last_message_at = ?,
+                last_customer_message_at = CASE WHEN ? = 'inbound' THEN ? ELSE last_customer_message_at END,
+                unread_count = CASE WHEN ? = 'inbound' THEN unread_count + 1 ELSE unread_count END,
+                updated_at = ?
+          WHERE id = ?`,
+      ).bind(
+        m.texto ?? `[${m.tipo}]`, m.recebidaEm || agora,
+        direcao, m.recebidaEm || agora, direcao, agora, conversaId,
+      ),
+    ]);
+    gravadas += 1;
+  }
+
+  return jsonResponse({ ok: true, gravadas, recebidas: mensagens.length });
+}
+
+/** Acha a conversa do telefone ou cria uma. Também garante o cadastro do cliente. */
+async function acharOuCriarConversa(
+  env: Env,
+  telefone: string,
+  nome: string | null,
+  contaId: string,
+  agora: string,
+): Promise<string> {
+  const existente = await env.DB.prepare(
+    "SELECT id FROM conversations WHERE channel_customer_id = ? AND channel = 'whatsapp' LIMIT 1",
+  ).bind(telefone).first<{ id: string }>();
+  if (existente) return existente.id;
+
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    `INSERT INTO conversations (id, channel, channel_customer_id, customer_name, status, stage,
+                                unread_count, channel_account_id, created_at, updated_at)
+     VALUES (?, 'whatsapp', ?, ?, 'open', 'novo', 0, ?, ?, ?)`,
+  ).bind(id, telefone, nome ?? null, contaId ?? null, agora, agora).run();
+
+  // cliente novo entra na base já na primeira mensagem: depois ninguém volta
+  // para cadastrar, e aí a campanha não alcança quem já falou com a loja
+  const cliente = await env.DB.prepare("SELECT id FROM customers WHERE phone = ?").bind(telefone).first<{ id: string }>();
+  if (!cliente) {
+    await env.DB.prepare(
+      `INSERT INTO customers (id, phone, name, country_code, area_code, source, stage, stage_at,
+                              first_seen_at, last_interaction_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 'whatsapp', 'novo', ?, ?, ?, ?, ?)`,
+    ).bind(
+      crypto.randomUUID(), telefone, nome ?? null, telefone.slice(0, 2), telefone.slice(2, 4),
+      agora, agora, agora, agora, agora,
+    ).run();
+  } else {
+    await env.DB.prepare("UPDATE customers SET last_interaction_at = ?, updated_at = ? WHERE id = ?")
+      .bind(agora, agora, cliente.id).run();
+  }
+
+  return id;
+}
+
+/* ===================== fila de saída ===================== */
+
+/**
+ * GET /whatsapp/fila — o gateway pede a próxima mensagem.
+ *
+ * A reserva é atômica: duas chamadas simultâneas nunca levam a mesma mensagem.
+ * Sem isso, um deploy com duas instâncias no ar mandaria tudo em duplicata.
+ */
+export async function handleFila(env: Env, request: Request): Promise<Response> {
+  if (!(await doGateway(env, request))) return recusar();
+
+  const limite = Math.min(5, Math.max(1, Number(new URL(request.url).searchParams.get("limit") ?? 1)));
+  const agora = new Date().toISOString();
+  const reserva = crypto.randomUUID();
+
+  // marca como 'sending' quem vai sair, identificando a reserva
+  await env.DB.prepare(
+    `UPDATE outbox_messages
+        SET status = 'sending', last_error = ?, updated_at = ?
+      WHERE id IN (
+        SELECT id FROM outbox_messages
+         WHERE status = 'pending' AND channel = 'whatsapp'
+           AND (scheduled_for IS NULL OR scheduled_for <= ?)
+         ORDER BY scheduled_for ASC, created_at ASC
+         LIMIT ?
+      )`,
+  ).bind(`reserva:${reserva}`, agora, agora, limite).run();
+
+  const { results } = await env.DB.prepare(
+    `SELECT id, to_channel_customer_id AS telefone, body AS texto, message_type AS tipo, payload_json
+       FROM outbox_messages WHERE last_error = ? AND status = 'sending'`,
+  ).bind(`reserva:${reserva}`).all<any>();
+
+  const mensagens = (results ?? []).map((m: any) => {
+    let midiaUrl: string | null = null;
+    try {
+      midiaUrl = m.payload_json ? (JSON.parse(m.payload_json).mediaUrl ?? null) : null;
+    } catch {
+      midiaUrl = null; // payload torto não pode impedir o texto de sair
+    }
+    return { id: m.id, telefone: m.telefone, texto: m.texto, tipo: m.tipo, midiaUrl };
+  });
+
+  return jsonResponse({ mensagens });
+}
+
+/** POST /whatsapp/fila/:id — o gateway diz se conseguiu enviar. */
+export async function handleFilaResultado(env: Env, id: string, request: Request): Promise<Response> {
+  if (!(await doGateway(env, request))) return recusar();
+
+  const corpo = (await request.json().catch(() => ({}))) as { ok?: boolean; detalhe?: string | null };
+  const agora = new Date().toISOString();
+
+  if (corpo.ok) {
+    await env.DB.batch([
+      env.DB.prepare("UPDATE outbox_messages SET status = 'sent', sent_at = ?, last_error = NULL, updated_at = ? WHERE id = ?")
+        .bind(agora, agora, id),
+      // a mensagem que a tela mostra como "enviando" passa a "enviada"
+      env.DB.prepare("UPDATE messages SET status = 'sent', updated_at = ? WHERE id = ? OR external_message_id = ?")
+        .bind(agora, id, id),
+    ]);
+    return jsonResponse({ ok: true });
+  }
+
+  // 3 tentativas: depois disso o problema não é passageiro
+  await env.DB.prepare(
+    `UPDATE outbox_messages
+        SET attempts = attempts + 1,
+            status = CASE WHEN attempts + 1 >= 3 THEN 'failed' ELSE 'pending' END,
+            last_error = ?, updated_at = ?
+      WHERE id = ?`,
+  ).bind(String(corpo.detalhe ?? "falha no envio").slice(0, 300), agora, id).run();
+
+  return jsonResponse({ ok: true, registrado: "falha" });
+}

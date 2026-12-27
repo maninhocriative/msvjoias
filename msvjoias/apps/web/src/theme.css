@@ -1,0 +1,202 @@
+/**
+ * Tokens de tema do MSV Joias.
+ *
+ * Toda cor estrutural do sistema sai daqui. O tema vem do atributo
+ * data-theme no <html>, setado pelo ThemeProvider.
+ *
+ * Regra para codigo novo: NUNCA escrever hex direto no CSS de componente.
+ * Se faltar um token, cria-se o token aqui, nos dois temas.
+ */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* ---- superficies ---- */
+  --surface-app: #0b141a;          /* fundo da aplicacao */
+  --surface-sidebar: #111b21;      /* menu lateral */
+  --surface-panel: #111b21;        /* paineis e colunas */
+  --surface-card: #1f2c34;         /* cards */
+  --surface-card-hover: #222d34;
+  --surface-raised: #202c33;       /* elementos em relevo */
+  --surface-input: #2a3942;        /* campos de formulario */
+  --surface-overlay: rgb(7 25 29 / 72%);
+
+  /* ---- texto ---- */
+  --text-primary: #e9edef;
+  --text-secondary: #c7cbd1;
+  --text-muted: #8696a0;
+  --text-faint: #667781;
+  --text-on-accent: #ffffff;
+  --text-inverse: #111b21;
+
+  /* ---- bordas ---- */
+  --border-subtle: rgb(255 255 255 / 8%);
+  --border-default: #2b3941;
+  --border-strong: #40515b;
+  /* barras de rolagem: discretas no escuro, mas visiveis */
+  /* altura unica das duas faixas de cabecalho do chat */
+  --wa-cabecalho: 64px;
+  --wa-acao-fundo: rgb(255 255 255 / 5%);
+  --wa-acao-borda: rgb(255 255 255 / 11%);
+  --wa-acao-hover: rgb(255 255 255 / 10%);
+  --wa-foto-fundo: #0b141a;
+  --wa-card-preco: #a7f3d0;
+  --wa-card-linha: rgb(255 255 255 / 12%);
+  --wa-card-chip: rgb(255 255 255 / 9%);
+  --scroll-thumb: #3b4a52;
+  --scroll-thumb-hover: #55686f;
+  --border-focus: #00a884;
+
+  /* ---- marca / acao ---- */
+  --accent: #00a884;
+  --accent-hover: #009579;
+  --accent-strong: #008069;
+  --accent-deep: #00765f;
+  --accent-soft: rgb(0 168 132 / 16%);
+  --accent-text: #00a884;
+
+  /* ---- estados ---- */
+  --success: #00a884;
+  --success-soft: rgb(0 168 132 / 14%);
+  --warning: #ffd95c;
+  --warning-soft: rgb(255 217 92 / 14%);
+  --danger: #ff6b6b;
+  --danger-soft: rgb(255 107 107 / 14%);
+  --info: #53bdeb;
+  --info-soft: rgb(83 189 235 / 14%);
+
+  /* ---- relevo / profundidade ---- */
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+  --shadow-md: 0 4px 12px rgb(0 0 0 / 34%);
+  --shadow-lg: 0 12px 32px rgb(0 0 0 / 42%);
+  --shadow-card: 0 1px 1px rgb(255 255 255 / 4%) inset, 0 6px 18px rgb(0 0 0 / 38%);
+  --ring-focus: 0 0 0 3px rgb(0 168 132 / 28%);
+
+  /* ---- medidas ---- */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* ---- chat: paleta do WhatsApp Web (escuro) ---- */
+  --wa-left-panel: #111b21;
+  --wa-panel-header: #202c33;
+  --wa-chat-bg: #0b141a;
+  --wa-chat-doodle: #0b141a;
+  --wa-row-hover: #202c33;
+  --wa-row-active: #2a3942;
+  --wa-row-border: #222d34;
+  --wa-bubble-out: #005c4b;
+  --wa-bubble-in: #202c33;
+  --wa-bubble-text: #e9edef;
+  --wa-bubble-meta: rgb(233 237 239 / 60%);
+  --wa-composer: #202c33;
+  --wa-input: #2a3942;
+  --wa-search: #202c33;
+  --wa-icon: #8696a0;
+  --wa-icon-hover: #e9edef;
+  --wa-green: #00a884;
+  --wa-check-read: #53bdeb;
+  --wa-separator: #182229;
+  --wa-separator-text: #8696a0;
+  --wa-unread: #00a884;
+  --wa-unread-text: #111b21;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --surface-app: #f2f5f7;
+  --surface-sidebar: #ffffff;
+  --surface-panel: #ffffff;
+  --surface-card: #ffffff;
+  --surface-card-hover: #f7f9fa;
+  --surface-raised: #ffffff;
+  --surface-input: #eef2f4;
+  --surface-overlay: rgb(17 27 33 / 46%);
+
+  --text-primary: #111b21;
+  --text-secondary: #3b4a52;
+  --text-muted: #667781;
+  --text-faint: #8696a0;
+  --text-on-accent: #ffffff;
+  --text-inverse: #ffffff;
+
+  --border-subtle: rgb(17 27 33 / 8%);
+  --border-default: #dde4e8;
+  --border-strong: #c3ced4;
+  --wa-cabecalho: 64px;
+  --wa-acao-fundo: rgb(0 0 0 / 4%);
+  --wa-acao-borda: rgb(0 0 0 / 10%);
+  --wa-acao-hover: rgb(0 0 0 / 7%);
+  --wa-foto-fundo: #f0f2f5;
+  --wa-card-preco: #047857;
+  --wa-card-linha: rgb(0 0 0 / 10%);
+  --wa-card-chip: rgb(0 0 0 / 6%);
+  --scroll-thumb: #c3ced4;
+  --scroll-thumb-hover: #9aa8b0;
+  --border-focus: #008069;
+
+  --accent: #008069;
+  --accent-hover: #00765f;
+  --accent-strong: #006e58;
+  --accent-deep: #005c49;
+  --accent-soft: rgb(0 128 105 / 12%);
+  --accent-text: #00725d;
+
+  --success: #008069;
+  --success-soft: rgb(0 128 105 / 12%);
+  --warning: #b07c00;
+  --warning-soft: rgb(176 124 0 / 12%);
+  --danger: #c23b3b;
+  --danger-soft: rgb(194 59 59 / 10%);
+  --info: #1d7fa8;
+  --info-soft: rgb(29 127 168 / 12%);
+
+  --shadow-sm: 0 1px 2px rgb(17 27 33 / 8%);
+  --shadow-md: 0 4px 12px rgb(17 27 33 / 10%);
+  --shadow-lg: 0 12px 32px rgb(17 27 33 / 14%);
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 80%) inset, 0 2px 8px rgb(17 27 33 / 8%);
+  --ring-focus: 0 0 0 3px rgb(0 128 105 / 20%);
+
+  /* ---- chat: paleta do WhatsApp Web (claro) ---- */
+  --wa-left-panel: #ffffff;
+  --wa-panel-header: #f0f2f5;
+  --wa-chat-bg: #efeae2;
+  --wa-chat-doodle: #efeae2;
+  --wa-row-hover: #f5f6f6;
+  --wa-row-active: #f0f2f5;
+  --wa-row-border: #e9edef;
+  --wa-bubble-out: #d9fdd3;
+  --wa-bubble-in: #ffffff;
+  --wa-bubble-text: #111b21;
+  --wa-bubble-meta: rgb(17 27 33 / 45%);
+  --wa-composer: #f0f2f5;
+  --wa-input: #ffffff;
+  --wa-search: #f0f2f5;
+  --wa-icon: #54656f;
+  --wa-icon-hover: #111b21;
+  --wa-green: #00a884;
+  --wa-check-read: #53bdeb;
+  --wa-separator: #ffffff;
+  --wa-separator-text: #54656f;
+  --wa-unread: #25d366;
+  --wa-unread-text: #ffffff;
+}
+
+/* Transicao suave ao trocar de tema, sem animar quem nao deve animar. */
+[data-theme-transition] *,
+[data-theme-transition] *::before,
+[data-theme-transition] *::after {
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease !important;
+}
+
+/* Respeita quem pediu menos movimento no sistema operacional. */
+@media (prefers-reduced-motion: reduce) {
+  [data-theme-transition] *,
+  [data-theme-transition] *::before,
+  [data-theme-transition] *::after {
+    transition: none !important;
+  }
+}

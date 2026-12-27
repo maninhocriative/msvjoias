@@ -1,0 +1,29 @@
+# Como este serviço sobe no Render.
+#
+# `plan: free` de propósito: o gateway é um processo pequeno. O free hiberna
+# após 15 min sem visita, e por isso o index.ts se mantém acordado com um ping.
+# Se o volume crescer, trocar para `starter` tira a hibernação.
+services:
+  - type: web
+    name: msvjoias-whatsapp-gateway
+    runtime: node
+    plan: free
+    region: oregon
+    rootDir: services/whatsapp-gateway
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /saude
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      # Os segredos são preenchidos no painel do Render, nunca aqui.
+      - key: API_TOKEN
+        sync: false
+      - key: CRM_URL
+        sync: false
+      - key: CRM_TOKEN
+        sync: false
+      - key: SESSION_KEY
+        sync: false
+      - key: CHANNEL_ACCOUNT_ID
+        value: wa-gateway

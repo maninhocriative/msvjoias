@@ -275,7 +275,7 @@ const SellerToolsPanel = ({ phone, contactName, conversationId, onSendMessage }:
   useEffect(() => {
     fetchData();
     const phoneVariants = buildPhoneVariants(phone);
-    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    let refreshTimer: number | null = null;
 
     const scheduleRefresh = () => {
       if (refreshTimer) window.clearTimeout(refreshTimer);

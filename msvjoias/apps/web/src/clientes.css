@@ -1,0 +1,570 @@
+/**
+ * Clientes: grade de cards e ficha em modal.
+ *
+ * Por que card e nao tabela: a tabela mostrava nome, telefone e cidade. Para
+ * saber se o cliente ja comprou era preciso sair da tela. O card carrega o
+ * que decide a proxima acao — compras, quanto gastou, cashback e etapa.
+ */
+
+.cli-grade {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  padding: 16px;
+}
+
+.cli-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 15px;
+  transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+}
+.cli-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 14%);
+  transform: translateY(-2px);
+}
+.cli-card[data-selected="true"] { border-color: var(--accent); }
+
+.cli-card > header { align-items: center; display: flex; gap: 11px; }
+.cli-card > header > div { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.cli-card > header strong { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cli-card > header small { color: var(--text-muted); font-family: ui-monospace, monospace; font-size: 12px; }
+
+.cli-avatar {
+  align-items: center;
+  background: var(--surface-input);
+  border-radius: 50%;
+  color: var(--accent-text);
+  display: flex;
+  flex: 0 0 auto;
+  font-size: 14px;
+  font-weight: 600;
+  height: 42px;
+  justify-content: center;
+  width: 42px;
+}
+.cli-avatar.grande { font-size: 18px; height: 54px; width: 54px; }
+
+/* a etapa usa a mesma palavra do chat: o vocabulario e um so */
+.cli-etapa {
+  background: var(--surface-input);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 11px;
+  padding: 3px 9px;
+  text-transform: capitalize;
+}
+.cli-etapa[data-etapa="interesse"] { background: rgb(14 165 233 / 16%); color: #38bdf8; }
+.cli-etapa[data-etapa="negociando"] { background: rgb(168 85 247 / 16%); color: #c084fc; }
+.cli-etapa[data-etapa="aguardando"] { background: rgb(245 158 11 / 16%); color: #fbbf24; }
+.cli-etapa[data-etapa="comprou"] { background: rgb(16 185 129 / 16%); color: #34d399; }
+.cli-etapa[data-etapa="perdido"] { background: rgb(239 68 68 / 16%); color: #f87171; }
+
+.cli-numeros {
+  background: var(--surface-app);
+  border-radius: 10px;
+  display: grid;
+  gap: 1px;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+  overflow: hidden;
+}
+.cli-numeros > div { background: var(--surface-card); padding: 9px 10px; }
+.cli-numeros dt { color: var(--text-muted); font-size: 10.5px; letter-spacing: .03em; text-transform: uppercase; }
+.cli-numeros dd { font-size: 14px; font-weight: 600; margin: 2px 0 0; }
+.cli-numeros dd.positivo { color: var(--accent-text); }
+
+.cli-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.cli-tags > span {
+  background: var(--surface-input);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  padding: 3px 7px;
+}
+.cli-tags > span.mais { color: var(--text-muted); }
+
+.cli-card > footer { align-items: center; display: flex; gap: 10px; justify-content: space-between; }
+.cli-rodape { color: var(--text-muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cli-marcas { align-items: center; display: flex; flex: 0 0 auto; gap: 7px; }
+
+.cli-paginas {
+  align-items: center;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  display: flex;
+  font-size: 13px;
+  gap: 14px;
+  justify-content: center;
+  padding: 14px;
+}
+.cli-paginas strong { color: var(--text-primary); }
+
+/* ================= ficha em modal ================= */
+.cli-modal-fundo {
+  align-items: center;
+  background: rgb(7 25 29 / 64%);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 24px;
+  position: fixed;
+  z-index: 1300;
+}
+.cli-modal {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+  box-shadow: 0 26px 80px rgb(0 0 0 / 40%);
+  display: flex;
+  flex-direction: column;
+  max-height: 90vh;
+  overflow: hidden;
+  width: min(840px, 96vw);
+}
+.cli-modal > header {
+  align-items: center;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  gap: 14px;
+  padding: 18px 20px;
+}
+.cli-modal-titulo { display: grid; flex: 1; gap: 3px; min-width: 0; }
+.cli-modal-titulo strong { font-size: 18px; }
+.cli-modal-titulo small { color: var(--text-muted); font-size: 12.5px; }
+.cli-modal-resumo { display: flex; flex: 0 0 auto; gap: 18px; }
+.cli-modal-resumo span { color: var(--text-muted); display: grid; font-size: 11px; gap: 1px; text-align: right; }
+.cli-modal-resumo b { color: var(--text-primary); font-size: 15px; }
+.cli-modal-resumo .cashback b { color: var(--accent-text); }
+.cli-modal > header > button {
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: flex;
+  padding: 6px;
+}
+.cli-modal > header > button:hover { background: var(--surface-input); color: var(--text-primary); }
+
+.cli-abas {
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  gap: 2px;
+  padding: 0 14px;
+}
+.cli-abas button {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13.5px;
+  gap: 7px;
+  padding: 12px 14px;
+}
+.cli-abas button:hover { color: var(--text-primary); }
+.cli-abas button.ativa { border-bottom-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+.cli-abas button > b {
+  background: var(--surface-input);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+}
+
+.cli-modal-corpo { display: grid; gap: 18px; overflow: auto; padding: 20px; }
+.cli-modal-rodape {
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  padding: 14px 20px;
+}
+
+.cli-bloco h4 {
+  align-items: baseline;
+  color: var(--text-muted);
+  display: flex;
+  font-size: 11px;
+  gap: 7px;
+  letter-spacing: .06em;
+  margin: 0 0 11px;
+  text-transform: uppercase;
+}
+.cli-bloco h4 small { font-size: 11px; font-weight: 400; letter-spacing: 0; opacity: .8; text-transform: none; }
+.cli-campos { display: grid; gap: 13px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.cli-interesse { background: var(--surface-input); border-radius: 9px; font-size: 13.5px; margin: 0; padding: 11px 13px; }
+
+.cli-linhas { display: grid; gap: 8px; }
+.cli-linha {
+  align-items: center;
+  background: var(--surface-input);
+  border-radius: 10px;
+  display: flex;
+  gap: 12px;
+  padding: 12px 14px;
+}
+.cli-linha.cancelada { opacity: .55; }
+.cli-linha > div:first-child { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.cli-linha strong { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cli-linha small { color: var(--text-muted); font-size: 11.5px; }
+.cli-linha-valor { display: grid; flex: 0 0 auto; gap: 2px; text-align: right; }
+.cli-linha-valor strong.positivo { color: var(--accent-text); }
+.cli-linha-valor strong.negativo { color: var(--danger); }
+
+.cli-saldo {
+  align-items: center;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 22%, transparent), transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 13px;
+  display: flex;
+  justify-content: space-between;
+  padding: 16px 18px;
+}
+.cli-saldo span { color: var(--text-secondary); font-size: 13px; }
+.cli-saldo strong { color: var(--accent-text); font-size: 26px; letter-spacing: -0.5px; }
+
+.cli-lancar { display: grid; gap: 9px; grid-template-columns: 120px 180px 1fr auto; }
+.cli-lancar select {
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  color: var(--text-primary);
+  font: inherit;
+  padding: 10px;
+}
+
+.cli-conversa {
+  background: var(--surface-app);
+  border-radius: 12px;
+  display: grid;
+  gap: 7px;
+  max-height: 340px;
+  overflow: auto;
+  padding: 14px;
+}
+.cli-msg {
+  border-radius: 9px;
+  display: grid;
+  gap: 3px;
+  max-width: 78%;
+  padding: 9px 11px;
+}
+.cli-msg span { font-size: 13px; line-height: 18px; white-space: pre-line; }
+.cli-msg time { color: var(--text-muted); font-size: 10.5px; }
+.cli-msg.entrou { background: var(--surface-card); justify-self: start; }
+.cli-msg.saiu { background: color-mix(in srgb, var(--accent) 20%, var(--surface-card)); justify-self: end; text-align: right; }
+
+@media (max-width: 760px) {
+  .cli-grade { grid-template-columns: 1fr; padding: 12px; }
+  .cli-modal-resumo { display: none; }
+  .cli-lancar { grid-template-columns: 1fr; }
+}
+
+
+/* ================= acabamento da ficha =================
+ * Os campos do bloco "Observação" ficavam encostados no interruptor de
+ * campanha: dois controles diferentes pareciam um só. Cada bloco agora
+ * espaça o que tem dentro.
+ */
+.cli-bloco { display: grid; gap: 14px; }
+.cli-bloco > h4 { margin-bottom: 0; }
+
+/* o bloco vira um painel com moldura: separa as seções sem linha divisória */
+.cli-modal-corpo > .cli-bloco {
+  background: var(--surface-app);
+  border: 1px solid var(--border-subtle);
+  border-radius: 13px;
+  padding: 16px;
+}
+.cli-modal-corpo > .cli-bloco > h4 {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+.cli-modal-corpo > .cli-bloco > h4::after {
+  background: var(--border-subtle);
+  content: "";
+  flex: 1;
+  height: 1px;
+}
+
+/* o interruptor ganha corpo próprio, para não se confundir com um campo */
+.cli-bloco .ds-switch {
+  align-items: flex-start;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  display: flex;
+  gap: 11px;
+  margin: 0;
+  padding: 13px 14px;
+}
+.cli-bloco .ds-switch:hover { border-color: var(--border-strong); }
+.cli-bloco .ds-switch input { flex: 0 0 auto; margin-top: 2px; }
+.cli-bloco .ds-switch > span { display: grid; gap: 3px; }
+
+.cli-modal { box-shadow: 0 30px 90px rgb(0 0 0 / 45%); }
+.cli-modal > header {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent);
+}
+.cli-avatar.grande {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 30%, var(--surface-input)), var(--surface-input));
+  box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+}
+
+/* ================= hero da página =================
+ *
+ * Era flex com os números em `width: 100%`: o bloco não cabia, o pai comprimia
+ * a altura e o `overflow: hidden` cortava os números pela metade. Grid resolve
+ * na origem — as linhas têm altura própria e o hero cresce com o conteúdo.
+ */
+.cli-hero {
+  background:
+    radial-gradient(900px 260px at 8% -60%, color-mix(in srgb, var(--accent) 18%, transparent), transparent),
+    var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  box-sizing: border-box;
+  display: grid;
+  flex: 0 0 auto;            /* não deixa o pai comprimir a altura */
+  gap: 20px;
+  grid-template-areas: "texto acoes" "numeros numeros";
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-bottom: 18px;
+  padding: 22px 24px;
+  position: relative;
+}
+.cli-hero::after {
+  background: linear-gradient(90deg, var(--accent), transparent 70%);
+  border-radius: 16px 16px 0 0;
+  content: "";
+  height: 2px;
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+.cli-hero-texto { display: grid; gap: 6px; grid-area: texto; min-width: 0; }
+.cli-hero-eyebrow {
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+.cli-hero-texto h1 { font-size: 27px; font-weight: 650; letter-spacing: -0.025em; margin: 0; }
+.cli-hero-texto p { color: var(--text-muted); font-size: 13.5px; line-height: 1.5; margin: 0; max-width: 52ch; }
+.cli-hero-acoes { align-items: flex-start; display: flex; gap: 10px; grid-area: acoes; }
+
+.cli-hero-numeros {
+  box-sizing: border-box;
+  display: grid;
+  gap: 10px;
+  grid-area: numeros;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  margin: 0;
+}
+.cli-hero-numeros > div {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  box-sizing: border-box;
+  padding: 13px 15px;
+}
+.cli-hero-numeros dt {
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.cli-hero-numeros dd { font-size: 23px; font-weight: 650; letter-spacing: -0.02em; margin: 4px 0 0; }
+.cli-hero-numeros dd small {
+  color: var(--text-muted);
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  margin-top: 3px;
+}
+.cli-hero-numeros .destaque dd { color: var(--accent-text); }
+.cli-hero-numeros .aviso dd { color: var(--warning); }
+
+/* ================= o card do cliente =================
+ *
+ * O card inteiro abre a ficha — antes só o link no canto abria, e o resto do
+ * card não respondia a nada, o que faz a pessoa clicar e não acontecer nada.
+ * Com role e tabIndex, o teclado também abre (Enter ou espaço).
+ */
+.cli-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  cursor: pointer;
+  display: grid;
+  gap: 13px;
+  overflow: hidden;
+  padding: 16px 16px 14px 19px;
+  position: relative;
+  transition: border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+}
+/* faixa colorida à esquerda: dá para ler a etapa do funil de relance */
+.cli-card::before {
+  background: var(--etapa-cor, var(--border-subtle));
+  bottom: 0;
+  content: "";
+  left: 0;
+  position: absolute;
+  top: 0;
+  transition: width 150ms ease;
+  width: 3px;
+}
+.cli-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 20%);
+  transform: translateY(-2px);
+}
+.cli-card:hover::before { width: 4px; }
+.cli-card:focus-visible { border-color: var(--accent); box-shadow: var(--ring-focus); outline: none; }
+.cli-card[data-selected="true"] { border-color: var(--accent); }
+
+.cli-card[data-etapa="interesse"] { --etapa-cor: #0ea5e9; }
+.cli-card[data-etapa="negociando"] { --etapa-cor: #a855f7; }
+.cli-card[data-etapa="aguardando"] { --etapa-cor: #f59e0b; }
+.cli-card[data-etapa="comprou"] { --etapa-cor: #10b981; }
+.cli-card[data-etapa="perdido"] { --etapa-cor: #ef4444; }
+.cli-card[data-etapa="sem-resposta"] { --etapa-cor: #94a3b8; }
+.cli-card[data-etapa="novo"] { --etapa-cor: #64748b; }
+
+.cli-card > header { align-items: center; display: flex; gap: 12px; }
+.cli-card-nome { display: grid; flex: 1; gap: 3px; min-width: 0; }
+.cli-card-nome strong {
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cli-card-nome small {
+  align-items: center;
+  color: var(--text-muted);
+  display: flex;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  gap: 5px;
+}
+
+.cli-avatar {
+  align-items: center;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--etapa-cor, var(--accent)) 26%, var(--surface-input)), var(--surface-input));
+  border-radius: 13px;
+  color: var(--text-primary);
+  display: flex;
+  flex: 0 0 auto;
+  font-size: 14px;
+  font-weight: 650;
+  height: 44px;
+  justify-content: center;
+  letter-spacing: .02em;
+  width: 44px;
+}
+.cli-avatar.grande { border-radius: 16px; font-size: 19px; height: 56px; width: 56px; }
+
+/* o lápis aparece no hover: diz que o card é editável sem poluir a leitura */
+.cli-abrir {
+  align-items: center;
+  background: var(--surface-input);
+  border-radius: 9px;
+  color: var(--text-muted);
+  display: flex;
+  flex: 0 0 auto;
+  height: 30px;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 150ms ease, color 150ms ease;
+  width: 30px;
+}
+.cli-card:hover .cli-abrir,
+.cli-card:focus-visible .cli-abrir { color: var(--accent-text); opacity: 1; }
+
+.cli-marcadores { display: flex; flex-wrap: wrap; gap: 6px; }
+.cli-etapa {
+  align-items: center;
+  background: color-mix(in srgb, var(--etapa-cor, var(--accent)) 16%, transparent);
+  border-radius: 999px;
+  color: var(--text-primary);
+  display: inline-flex;
+  font-size: 11.5px;
+  font-weight: 600;
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+}
+.cli-etapa > i { background: var(--etapa-cor, var(--accent)); border-radius: 50%; height: 7px; width: 7px; }
+.cli-tag {
+  background: var(--surface-input);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  padding: 3px 10px;
+}
+.cli-tag.mais { color: var(--text-muted); }
+
+.cli-numeros {
+  background: var(--surface-app);
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+  overflow: hidden;
+}
+.cli-numeros > div { padding: 10px 12px; }
+.cli-numeros > div + div { border-left: 1px solid var(--border-subtle); }
+.cli-numeros dt {
+  align-items: center;
+  color: var(--text-muted);
+  display: flex;
+  font-size: 10px;
+  font-weight: 600;
+  gap: 5px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.cli-numeros dd { font-size: 15px; font-weight: 620; letter-spacing: -0.01em; margin: 4px 0 0; }
+.cli-numeros .destaque dd { color: var(--accent-text); }
+
+.cli-card > footer {
+  align-items: center;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  padding-top: 11px;
+}
+.cli-rodape {
+  align-items: center;
+  color: var(--text-muted);
+  display: flex;
+  font-size: 11.5px;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .cli-hero { grid-template-areas: "texto" "acoes" "numeros"; grid-template-columns: 1fr; }
+  .cli-grade { grid-template-columns: 1fr; padding: 12px; }
+  .cli-modal-resumo { display: none; }
+  .cli-lancar { grid-template-columns: 1fr; }
+}

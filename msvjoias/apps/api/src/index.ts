@@ -1,0 +1,518 @@
+import { handleMetaWebhookGet, handleMetaWebhookPost } from "./routes/webhooks/meta";
+import { handleSessao, handleEntrada, handleFila, handleFilaResultado } from "./routes/whatsapp-gateway";
+import { handleOrders, handleOrderDetail, handleOrderStages, handleCreateOrder, handleUpdateOrder, handleDeleteOrder } from "./routes/orders";
+import { handleOpenApi } from "./routes/openapi";
+import { handlePainel, handleEspera, handleAtendimentos, handleVendasConector, handleClientesPendentes, handleLerConversa, handleEnviarPeloConector } from "./routes/conector";
+import { handleOAuthMetadata, handleAuthorize, handleToken, handleRevoke, handleAutorizar, handleListarConectores, handleCriarConector, handleRevogarConector } from "./routes/oauth";
+import { handleListLabels, handleCreateLabel, handleDeleteLabel } from "./routes/lead-labels";
+import { processMetaWebhookBatch } from "./queues/meta-webhook";
+export { ConversationRoom } from "@msvjoias/realtime";
+import type { Env } from "./types";
+import { handleConversationAction, handleConversationMessages, handleConversationRealtime, handleConversationTags, handleConversations, handleSendConversationMessage } from "./routes/conversations";
+import { handleDashboard } from "./routes/dashboard";
+import { handleMediaGet, handleMediaUpload } from "./routes/media";
+import { handleCreateProduct, handleResource } from "./routes/resources";
+import { handleLegacyMigration } from "./routes/legacy-migration";
+import { jsonResponse, optionsResponse } from "./http/cors";
+import { authenticateRequest, can, type AuthPrincipal, type PermissionKey } from "./middleware/auth";
+import { handleCreateUser, handleUpdateUserAccess, handleUsers } from "./routes/users";
+import { handleCreateSaleV2, handleSaleContext, handleSales } from "./routes/sales-v2";
+import {handleCardBatchCancel, handleCardBatchInterrupt, handleCardBatchStatus,
+  handleCatalogCards, handleCatalogCategories, handleCatalogSearch,
+  handleCatalogProducts, handleCatalogProductDetail, handleUpdateCatalogProduct,
+  handleCreateCatalogProduct, handleCatalogProductSizes,
+  handleListProductImages, handleUploadProductImage, handleDeleteProductImage, handleSetPrimaryImage
+} from "./routes/catalog";
+import {
+  handleIntegrationAudit, handleIntegrations, handleIntegrationWebhooks,
+  handlePushIntegration, handleRevealIntegration, handleSaveIntegration, handleTestIntegration,
+} from "./routes/integrations";
+import { handleClearResolvedErrors, handleErrors, handleReportError, handleResolveError } from "./routes/errors";
+import { handleWhatsAppDisconnect, handleWhatsAppQr, handleWhatsAppStatus } from "./routes/whatsapp-connection";
+import {
+  handleCreateCustomer, handleCustomerDetail, handleCustomers,
+  handleCustomerTags, handleCustomerCashback, handleFindCustomerByPhone, handleUpdateCustomer,
+} from "./routes/customers";
+
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+
+    if (request.method === "OPTIONS") {
+      return optionsResponse();
+    }
+
+    if (url.pathname === "/health") {
+      return jsonResponse({ ok: true, service: "msvjoias-api" });
+    }
+
+    const isPublicRequest =
+      url.pathname === "/webhooks/meta" ||
+      (url.pathname.startsWith("/media/") && request.method === "GET") ||
+      url.pathname === "/admin/migrate-legacy" ||
+      // O OAuth e quem EMITE a credencial: exigir credencial aqui seria um
+      // circulo. Cada rota se protege sozinha (PKCE, segredo do cliente).
+      url.pathname === "/whatsapp/sessao" ||
+      url.pathname === "/whatsapp/entrada" ||
+      url.pathname === "/whatsapp/fila" ||
+      url.pathname.startsWith("/whatsapp/fila/") ||
+      url.pathname === "/openapi.json" ||
+      url.pathname === "/.well-known/oauth-authorization-server" ||
+      url.pathname === "/.well-known/openid-configuration" ||
+      url.pathname === "/oauth/authorize" ||
+      url.pathname === "/oauth/token" ||
+      url.pathname === "/oauth/revoke" ||
+      (url.pathname === "/errors" && request.method === "POST");
+    let principal: AuthPrincipal | null = null;
+    if (!isPublicRequest) {
+      principal = await authenticateRequest(env, request);
+      if (!principal) return jsonResponse({ error: "Unauthorized" }, { status: 401 });
+      if (!principal.active || !principal.approved) {
+        return jsonResponse({ error: "Acesso pendente de aprovação ou desativado" }, { status: 403 });
+      }
+    }
+
+    // Conector com escopo de leitura nao escreve, por mais que a pessoa que
+    // autorizou possa. Ler relatorio nao da direito de mandar mensagem.
+    if (principal?.conector && principal.somenteLeitura && request.method !== "GET") {
+      return jsonResponse(
+        { error: "Este conector tem permissao apenas de leitura (escopo crm.read)." },
+        { status: 403 },
+      );
+    }
+
+    /* ---------- porta do gateway do WhatsApp ----------
+     * Token próprio, conferido dentro de cada rota: um vazamento aqui não
+     * abre o resto do CRM. */
+    if (url.pathname === "/whatsapp/sessao") {
+      return handleSessao(env, request);
+    }
+    if (url.pathname === "/whatsapp/entrada" && request.method === "POST") {
+      return handleEntrada(env, request);
+    }
+    if (url.pathname === "/whatsapp/fila" && request.method === "GET") {
+      return handleFila(env, request);
+    }
+    const filaMatch = url.pathname.match(/^\/whatsapp\/fila\/([^/]+)$/);
+    if (filaMatch && request.method === "POST") {
+      return handleFilaResultado(env, decodeURIComponent(filaMatch[1]), request);
+    }
+
+    /* ---------- pedidos ---------- */
+    if (url.pathname === "/orders/etapas" && request.method === "GET") {
+      if (!can(principal!, "orders")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleOrderStages(env);
+    }
+    if (url.pathname === "/orders" && request.method === "GET") {
+      if (!can(principal!, "orders")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleOrders(env, request);
+    }
+    if (url.pathname === "/orders" && request.method === "POST") {
+      if (!can(principal!, "orders")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCreateOrder(env, request, principal!.email || principal!.id);
+    }
+    const pedidoMatch = url.pathname.match(/^\/orders\/([^/]+)$/);
+    if (pedidoMatch && request.method === "GET") {
+      if (!can(principal!, "orders")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleOrderDetail(env, decodeURIComponent(pedidoMatch[1]));
+    }
+    if (pedidoMatch && request.method === "PATCH") {
+      if (!can(principal!, "orders")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleUpdateOrder(env, decodeURIComponent(pedidoMatch[1]), request, principal!.email || principal!.id);
+    }
+    if (pedidoMatch && request.method === "DELETE") {
+      if (!can(principal!, "orders")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleDeleteOrder(env, decodeURIComponent(pedidoMatch[1]));
+    }
+
+    /* ---------- o que o conector pergunta ----------
+     * Protegidas pelo login normal tambem: a tela pode usar as mesmas rotas.
+     * O escopo crm.read ja barra os POST mais acima. */
+    if (url.pathname === "/conector/painel" && request.method === "GET") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handlePainel(env);
+    }
+    if (url.pathname === "/conector/espera" && request.method === "GET") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleEspera(env, request);
+    }
+    if (url.pathname === "/conector/atendimentos" && request.method === "GET") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleAtendimentos(env);
+    }
+    if (url.pathname === "/conector/vendas" && request.method === "GET") {
+      if (!can(principal!, "sales")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleVendasConector(env, request);
+    }
+    if (url.pathname === "/conector/clientes-pendentes" && request.method === "GET") {
+      if (!can(principal!, "customers")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleClientesPendentes(env, request);
+    }
+    const conversaConectorMatch = url.pathname.match(/^\/conector\/conversas\/([^/]+)\/mensagens$/);
+    if (conversaConectorMatch && request.method === "GET") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleLerConversa(env, decodeURIComponent(conversaConectorMatch[1]), request);
+    }
+    if (conversaConectorMatch && request.method === "POST") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleEnviarPeloConector(env, decodeURIComponent(conversaConectorMatch[1]), request, principal!.email || principal!.id);
+    }
+
+    /* ---------- conector OAuth (ChatGPT e afins) ---------- */
+    if (url.pathname === "/openapi.json") {
+      return handleOpenApi(request);
+    }
+    if (url.pathname === "/.well-known/oauth-authorization-server" || url.pathname === "/.well-known/openid-configuration") {
+      return handleOAuthMetadata(request);
+    }
+    if (url.pathname === "/oauth/authorize" && request.method === "GET") {
+      return handleAuthorize(env, request);
+    }
+    if (url.pathname === "/oauth/token" && request.method === "POST") {
+      return handleToken(env, request);
+    }
+    if (url.pathname === "/oauth/revoke" && request.method === "POST") {
+      return handleRevoke(env, request);
+    }
+    // a tela de consentimento chama aqui COM o token da pessoa logada
+    if (url.pathname === "/oauth/autorizar" && request.method === "POST") {
+      return handleAutorizar(env, request, { id: principal!.id, email: principal!.email });
+    }
+    if (url.pathname === "/conectores" && request.method === "GET") {
+      if (!can(principal!, "settings")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleListarConectores(env);
+    }
+    if (url.pathname === "/conectores" && request.method === "POST") {
+      if (!can(principal!, "settings")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCriarConector(env, request, principal!.id);
+    }
+    const conectorMatch = url.pathname.match(/^\/conectores\/([^/]+)$/);
+    if (conectorMatch && request.method === "DELETE") {
+      if (!can(principal!, "settings")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleRevogarConector(env, decodeURIComponent(conectorMatch[1]));
+    }
+
+    // registro de erro nao exige login: erro de quem nem conseguiu entrar tambem conta
+    if (url.pathname === "/errors" && request.method === "POST") {
+      return handleReportError(env, request);
+    }
+
+    if (url.pathname === "/errors" && request.method === "GET") {
+      if (!can(principal!, "settings")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleErrors(env, request);
+    }
+
+    if (url.pathname === "/errors/resolvidos" && request.method === "DELETE") {
+      if (!can(principal!, "settings")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleClearResolvedErrors(env);
+    }
+
+    const erroMatch = url.pathname.match(/^\/errors\/([^/]+)$/);
+    if (erroMatch && request.method === "PATCH") {
+      if (!can(principal!, "settings")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleResolveError(env, decodeURIComponent(erroMatch[1]), request, principal!);
+    }
+
+    if (url.pathname === "/dashboard" && request.method === "GET") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleDashboard(env);
+    }
+
+    if (url.pathname === "/admin/migrate-legacy" && request.method === "POST") {
+      return handleLegacyMigration(env, request);
+    }
+
+    if (url.pathname === "/conversations" && request.method === "GET") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleConversations(env);
+    }
+
+    if (url.pathname === "/media/upload" && request.method === "POST") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleMediaUpload(env, request);
+    }
+
+    if (url.pathname === "/users" && request.method === "GET") {
+      return handleUsers(env, principal!);
+    }
+
+    if (url.pathname === "/users" && request.method === "POST") {
+      return handleCreateUser(env, principal!, request);
+    }
+
+    const userAccessMatch = url.pathname.match(/^\/users\/([^/]+)\/access$/);
+    if (userAccessMatch && request.method === "PATCH") {
+      return handleUpdateUserAccess(env, principal!, decodeURIComponent(userAccessMatch[1]), request);
+    }
+
+    const mediaMatch = url.pathname.match(/^\/media\/(.+)$/);
+    if (mediaMatch && request.method === "GET") {
+      return handleMediaGet(env, decodeURIComponent(mediaMatch[1]));
+    }
+
+    const resourceMatch = url.pathname.match(/^\/resources\/([^/]+)$/);
+    if (resourceMatch && request.method === "GET") {
+      const permission = resourcePermission(resourceMatch[1]);
+      if (!permission || !can(principal!, permission)) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleResource(env, resourceMatch[1]);
+    }
+
+    if (url.pathname === "/resources/catalog" && request.method === "POST") {
+      if (!can(principal!, "catalog")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCreateProduct(env, request);
+    }
+    if (url.pathname === "/sales" && request.method === "GET") {
+      if (!can(principal!, "sales")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleSales(env, request);
+    }
+
+    if (url.pathname === "/sales/contexto" && request.method === "GET") {
+      if (!can(principal!, "sales")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleSaleContext(env, request);
+    }
+
+    if (url.pathname === "/sales" && request.method === "POST") {
+      if (!can(principal!, "sales")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCreateSaleV2(env, request, principal!);
+    }
+
+    // ---------- clientes ----------
+    if (url.pathname === "/customers" && request.method === "GET") {
+      if (!can(principal!, "customers")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCustomers(env, request);
+    }
+
+    if (url.pathname === "/customers" && request.method === "POST") {
+      if (!can(principal!, "customers")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCreateCustomer(env, request, principal!);
+    }
+
+    if (url.pathname === "/customers/buscar-por-telefone" && request.method === "GET") {
+      if (!can(principal!, "customers")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleFindCustomerByPhone(env, request);
+    }
+
+    const clienteTagsMatch = url.pathname.match(/^\/customers\/([^/]+)\/tags$/);
+    if (clienteTagsMatch && request.method === "PUT") {
+      if (!can(principal!, "customers")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCustomerTags(env, decodeURIComponent(clienteTagsMatch[1]), request);
+    }
+
+    const cashbackMatch = url.pathname.match(/^\/customers\/([^/]+)\/cashback$/);
+    if (cashbackMatch && request.method === "POST") {
+      if (!can(principal!, "customers")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCustomerCashback(env, decodeURIComponent(cashbackMatch[1]), request, principal!.email || principal!.id);
+    }
+
+    const clienteMatch = url.pathname.match(/^\/customers\/([^/]+)$/);
+    if (clienteMatch && request.method === "GET") {
+      if (!can(principal!, "customers")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCustomerDetail(env, decodeURIComponent(clienteMatch[1]));
+    }
+    if (clienteMatch && request.method === "PATCH") {
+      if (!can(principal!, "customers")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleUpdateCustomer(env, decodeURIComponent(clienteMatch[1]), request);
+    }
+
+    // ---------- catalogo ----------
+    if (url.pathname === "/catalog/categories" && request.method === "GET") {
+      if (!can(principal!, "catalog")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCatalogCategories(env);
+    }
+
+    // fotos do produto: sobem ja tratadas pelo navegador (1080x1080, WebP)
+    const fotosMatch = url.pathname.match(/^\/catalog\/products\/([^/]+)\/imagens$/);
+    if (fotosMatch && request.method === "GET") {
+      if (!can(principal!, "catalog")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleListProductImages(env, decodeURIComponent(fotosMatch[1]));
+    }
+    if (fotosMatch && request.method === "POST") {
+      if (!can(principal!, "catalog")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleUploadProductImage(env, decodeURIComponent(fotosMatch[1]), request);
+    }
+    const fotoMatch = url.pathname.match(/^\/catalog\/products\/([^/]+)\/imagens\/([^/]+)$/);
+    if (fotoMatch && request.method === "DELETE") {
+      if (!can(principal!, "catalog")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleDeleteProductImage(env, decodeURIComponent(fotoMatch[1]), decodeURIComponent(fotoMatch[2]));
+    }
+    if (fotoMatch && request.method === "PATCH") {
+      if (!can(principal!, "catalog")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleSetPrimaryImage(env, decodeURIComponent(fotoMatch[1]), decodeURIComponent(fotoMatch[2]));
+    }
+
+    if (url.pathname === "/catalog/products" && request.method === "GET") {
+      if (!can(principal!, "catalog")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCatalogProducts(env, request);
+    }
+
+    if (url.pathname === "/catalog/products" && request.method === "POST") {
+      if (!can(principal!, "catalog")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCreateCatalogProduct(env, request);
+    }
+
+    const tamanhosMatch = url.pathname.match(/^\/catalog\/products\/([^/]+)\/sizes$/);
+    if (tamanhosMatch && request.method === "PUT") {
+      if (!can(principal!, "catalog")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCatalogProductSizes(env, decodeURIComponent(tamanhosMatch[1]), request);
+    }
+
+    const produtoMatch = url.pathname.match(/^\/catalog\/products\/([^/]+)$/);
+    if (produtoMatch && request.method === "GET") {
+      if (!can(principal!, "catalog")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCatalogProductDetail(env, decodeURIComponent(produtoMatch[1]));
+    }
+    if (produtoMatch && request.method === "PATCH") {
+      if (!can(principal!, "catalog")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleUpdateCatalogProduct(env, decodeURIComponent(produtoMatch[1]), request);
+    }
+
+    if (url.pathname === "/catalog/search" && request.method === "GET") {
+      if (!can(principal!, "catalog")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCatalogSearch(env, request);
+    }
+
+    if (url.pathname === "/catalog/cards" && request.method === "POST") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCatalogCards(env, request);
+    }
+
+    const batchStatusMatch = url.pathname.match(/^\/catalog\/batches\/([^/]+)$/);
+    if (batchStatusMatch && request.method === "GET") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCardBatchStatus(env, decodeURIComponent(batchStatusMatch[1]));
+    }
+
+    const batchInterruptMatch = url.pathname.match(/^\/catalog\/batches\/([^/]+)\/interrupt$/);
+    if (batchInterruptMatch && request.method === "POST") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCardBatchInterrupt(env, decodeURIComponent(batchInterruptMatch[1]));
+    }
+
+    // ---------- conexao do WhatsApp (QR no API Hub) ----------
+    if (url.pathname === "/whatsapp/connection" && request.method === "GET") {
+      if (!can(principal!, "settings")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleWhatsAppStatus(env);
+    }
+
+    if (url.pathname === "/whatsapp/connection/qr" && request.method === "GET") {
+      if (!can(principal!, "settings")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleWhatsAppQr(env);
+    }
+
+    if (url.pathname === "/whatsapp/connection/disconnect" && request.method === "POST") {
+      if (!can(principal!, "settings")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleWhatsAppDisconnect(env);
+    }
+
+    // ---------- API Hub (integracoes) ----------
+    if (url.pathname === "/integrations" && request.method === "GET") {
+      if (!can(principal!, "settings")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleIntegrations(env);
+    }
+
+    if (url.pathname === "/integrations/audit" && request.method === "GET") {
+      if (!can(principal!, "settings")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleIntegrationAudit(env);
+    }
+
+    if (url.pathname === "/integrations/webhooks" && request.method === "GET") {
+      if (!can(principal!, "settings")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleIntegrationWebhooks(env, request);
+    }
+
+    const integRevealMatch = url.pathname.match(/^\/integrations\/([^/]+)\/reveal$/);
+    if (integRevealMatch && request.method === "GET") {
+      if (!can(principal!, "settings")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleRevealIntegration(env, decodeURIComponent(integRevealMatch[1]), principal!);
+    }
+
+    const integPushMatch = url.pathname.match(/^\/integrations\/([^/]+)\/push$/);
+    if (integPushMatch && request.method === "POST") {
+      if (!can(principal!, "settings")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handlePushIntegration(env, decodeURIComponent(integPushMatch[1]), principal!);
+    }
+
+    const integTestMatch = url.pathname.match(/^\/integrations\/([^/]+)\/test$/);
+    if (integTestMatch && request.method === "POST") {
+      if (!can(principal!, "settings")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleTestIntegration(env, decodeURIComponent(integTestMatch[1]), principal!);
+    }
+
+    const integSaveMatch = url.pathname.match(/^\/integrations\/([^/]+)$/);
+    if (integSaveMatch && request.method === "PUT") {
+      if (!can(principal!, "settings")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleSaveIntegration(env, decodeURIComponent(integSaveMatch[1]), request, principal!);
+    }
+
+    const batchCancelMatch = url.pathname.match(/^\/catalog\/batches\/([^/]+)\/cancel$/);
+    if (batchCancelMatch && request.method === "POST") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCardBatchCancel(env, decodeURIComponent(batchCancelMatch[1]));
+    }
+
+    const messageMatch = url.pathname.match(/^\/conversations\/([^/]+)\/messages$/);
+    if (messageMatch && request.method === "GET") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleConversationMessages(env, decodeURIComponent(messageMatch[1]), request);
+    }
+
+    const realtimeMatch = url.pathname.match(/^\/conversations\/([^/]+)\/realtime$/);
+    if (realtimeMatch && request.headers.get("Upgrade") === "websocket") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleConversationRealtime(env, decodeURIComponent(realtimeMatch[1]), request);
+    }
+
+    const sendMessageMatch = url.pathname.match(/^\/conversations\/([^/]+)\/send$/);
+    if (sendMessageMatch && request.method === "POST") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleSendConversationMessage(env, decodeURIComponent(sendMessageMatch[1]), request);
+    }
+
+    const actionMatch = url.pathname.match(/^\/conversations\/([^/]+)\/action$/);
+    if (actionMatch && request.method === "POST") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleConversationAction(env, decodeURIComponent(actionMatch[1]), request);
+    }
+
+    // Catalogo de etiquetas de lead: o vocabulario que o time e a IA usam.
+    if (url.pathname === "/lead-labels" && request.method === "GET") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleListLabels(env);
+    }
+    if (url.pathname === "/lead-labels" && request.method === "POST") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleCreateLabel(env, request);
+    }
+    const labelMatch = url.pathname.match(/^\/lead-labels\/([^/]+)$/);
+    if (labelMatch && request.method === "DELETE") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleDeleteLabel(env, decodeURIComponent(labelMatch[1]));
+    }
+
+    const tagsMatch = url.pathname.match(/^\/conversations\/([^/]+)\/tags$/);
+    if (tagsMatch && request.method === "PUT") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleConversationTags(env, decodeURIComponent(tagsMatch[1]), request);
+    }
+
+    if (url.pathname === "/webhooks/meta" && request.method === "GET") {
+      return handleMetaWebhookGet(request, env);
+    }
+
+    if (url.pathname === "/webhooks/meta" && request.method === "POST") {
+      return handleMetaWebhookPost(request, env, ctx);
+    }
+
+    return jsonResponse({ error: "Not found" }, { status: 404 });
+  },
+
+  async queue(batch: MessageBatch, env: Env, ctx: ExecutionContext): Promise<void> {
+    await processMetaWebhookBatch(batch, env, ctx);
+  }
+};
+
+function resourcePermission(resource: string): PermissionKey | null {
+  return ["customers", "catalog", "orders", "sales", "automations", "agents", "campaigns", "settings", "users"].includes(resource)
+    ? resource as PermissionKey
+    : null;
+}

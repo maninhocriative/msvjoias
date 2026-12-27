@@ -20,10 +20,10 @@ supabase/.temp
 !.secrets/.gitkeep
 !.secrets/README.md
 !.secrets/*.example
-acium-sales-ai/.secrets/*
-!acium-sales-ai/.secrets/.gitkeep
-!acium-sales-ai/.secrets/README.md
-!acium-sales-ai/.secrets/*.example
+msvjoias/.secrets/*
+!msvjoias/.secrets/.gitkeep
+!msvjoias/.secrets/README.md
+!msvjoias/.secrets/*.example
 
 # Env locais
 .env
@@ -43,3 +43,9 @@ acium-sales-ai/.secrets/*
 *.njsproj
 *.sln
 *.sw?
+
+# Exports com dados pessoais de clientes - nunca versionar
+exports/
+
+# Pasta de entrada (projetos para revisar antes de integrar)
+_entrada/

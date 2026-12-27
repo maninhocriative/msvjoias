@@ -1,0 +1,5 @@
+/* Unread styles — dark theme */
+.filter-unread-badge { display: none; }
+.wa-chat-row:has(.wa-unread-badge) .wa-chat-title strong { color: #ffffff; font-weight: 600; }
+.wa-chat-row:has(.wa-unread-badge) .wa-chat-title time { color: var(--accent); font-weight: 600; }
+.wa-chat-row:has(.wa-unread-badge) .wa-chat-copy small { color: #d1d7db; }

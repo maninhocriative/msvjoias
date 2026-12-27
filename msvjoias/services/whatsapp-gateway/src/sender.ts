@@ -1,0 +1,110 @@
+import type { AnyMessageContent } from "@whiskeysockets/baileys";
+import { getSocket, getStatus } from "./session.js";
+import { girar, conferirSpintax } from "./spintax.js";
+
+/**
+ * Envio.
+ *
+ * Duas coisas acontecem antes de a mensagem sair: o texto passa pelo spintax
+ * (pequenas variações) e o "digitando..." aparece pelo tempo que uma pessoa
+ * levaria. Nenhuma das duas muda o conteúdo para o cliente; as duas mudam o
+ * padrão que se vê de fora.
+ */
+
+const espera = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+
+/**
+ * Quanto tempo mostrar "digitando".
+ * ~45 ms por caractere, com piso, teto e ±25% de variação — digitar 300
+ * caracteres em 1,8s todas as vezes é tão artificial quanto não digitar.
+ */
+export function tempoDigitando(texto: string, sortear: () => number = Math.random): number {
+  const base = Math.min(9_000, Math.max(1_800, texto.length * 45));
+  return Math.round(base * (0.75 + sortear() * 0.5));
+}
+
+async function parecerGente(
+  sock: NonNullable<ReturnType<typeof getSocket>>,
+  jid: string,
+  conteudo: AnyMessageContent,
+) {
+  const texto =
+    typeof (conteudo as { text?: string }).text === "string"
+      ? (conteudo as { text: string }).text
+      : ((conteudo as { caption?: string }).caption ?? "");
+  const gravando = "audio" in (conteudo as Record<string, unknown>);
+  try {
+    await sock.presenceSubscribe(jid);
+    await sock.sendPresenceUpdate(gravando ? "recording" : "composing", jid);
+    await espera(tempoDigitando(texto));
+    await sock.sendPresenceUpdate("paused", jid);
+  } catch {
+    // presença é enfeite: falha aqui nunca impede o envio
+  }
+}
+
+/**
+ * Monta o endereço do WhatsApp a partir do telefone.
+ *
+ * NÃO adivinha país. Pôr 55 em todo número de 10 ou 11 dígitos transformava
+ * cliente de fora em brasileiro e a mensagem ia para outra pessoa. O CRM já
+ * manda o número com DDI.
+ */
+export function jidDe(telefone: string): string {
+  const digitos = String(telefone).replace(/\D/g, "");
+  if (digitos.length < 8 || digitos.length > 15) {
+    throw new Error(`Número inválido para envio: "${telefone}".`);
+  }
+  return `${digitos}@s.whatsapp.net`;
+}
+
+export type Enviada = { id: string | null; para: string; em: string };
+
+export async function enviarTexto(telefone: string, texto: string): Promise<Enviada> {
+  const sock = getSocket();
+  if (!sock || getStatus().status !== "conectado") {
+    throw new Error("WhatsApp desconectado. Leia o QR Code no API Hub.");
+  }
+
+  const problemas = conferirSpintax(texto);
+  if (problemas.length) {
+    // enviar um preço sorteado é pior do que não enviar
+    throw new Error(`Spintax recusado: ${problemas.join(" ")}`);
+  }
+
+  const jid = jidDe(telefone);
+  const conteudo: AnyMessageContent = { text: girar(texto) };
+  await parecerGente(sock, jid, conteudo);
+
+  const enviada = await sock.sendMessage(jid, conteudo);
+  return {
+    id: enviada?.key.id ?? null,
+    para: jid.split("@")[0]!,
+    em: new Date().toISOString(),
+  };
+}
+
+export async function enviarMidia(
+  telefone: string,
+  url: string,
+  tipo: "image" | "video" | "audio" | "document",
+  legenda?: string | null,
+): Promise<Enviada> {
+  const sock = getSocket();
+  if (!sock || getStatus().status !== "conectado") {
+    throw new Error("WhatsApp desconectado. Leia o QR Code no API Hub.");
+  }
+
+  const jid = jidDe(telefone);
+  const caption = legenda ? girar(legenda) : undefined;
+  const conteudo: AnyMessageContent =
+    tipo === "image" ? { image: { url }, caption }
+    : tipo === "video" ? { video: { url }, caption }
+    : tipo === "audio" ? { audio: { url }, mimetype: "audio/ogg; codecs=opus", ptt: true }
+    // documento exige mimetype; sem ele o WhatsApp recusa o envio
+    : { document: { url }, mimetype: "application/octet-stream", fileName: legenda ?? "arquivo", caption };
+
+  await parecerGente(sock, jid, conteudo);
+  const enviada = await sock.sendMessage(jid, conteudo);
+  return { id: enviada?.key.id ?? null, para: jid.split("@")[0]!, em: new Date().toISOString() };
+}

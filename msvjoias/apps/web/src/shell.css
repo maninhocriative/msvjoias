@@ -1,0 +1,113 @@
+/**
+ * Casca do sistema: barra do topo, área de trabalho e barras de rolagem.
+ *
+ * Carrega por último, então tem a palavra final sobre o CSS antigo.
+ */
+
+/* ================= barra do topo =================
+ * Antes, "sair" e o botão de tema ficavam escondidos no pé do menu lateral.
+ * Agora ficam onde a pessoa procura: no alto, à direita, em todas as telas.
+ */
+.app-top {
+  align-items: center;
+  background: var(--surface-sidebar);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  flex: 0 0 auto;
+  gap: 14px;
+  justify-content: space-between;
+  min-height: 60px;
+  padding: 0 20px;
+}
+.app-top-saudacao { color: var(--text-secondary); font-size: 14px; }
+.app-top-saudacao strong { color: var(--text-primary); font-weight: 600; }
+.app-top-papel {
+  background: var(--surface-input);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 11px;
+  letter-spacing: .02em;
+  margin-left: 10px;
+  padding: 3px 9px;
+  text-transform: uppercase;
+}
+.app-top-acoes { align-items: center; display: flex; gap: 10px; }
+.app-top-acoes button {
+  align-items: center;
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  color: var(--text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 500;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  transition: background 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+.app-top-acoes button:hover { background: var(--surface-card-hover); border-color: var(--border-strong); }
+.app-top-acoes button:active { transform: translateY(1px); }
+.app-top-tema { width: 38px; padding: 0 !important; justify-content: center; }
+.app-top-sair { color: var(--text-primary); }
+.app-top-sair:hover { border-color: var(--danger) !important; color: var(--danger); }
+
+/* ================= área de trabalho =================
+ * O `padding: 18px` do workspace era a moldura que deixava o chat "cortado",
+ * com um vão escuro em volta. Telas de conteúdo mantêm o respiro; o chat
+ * encosta nas bordas, como qualquer mensageiro.
+ */
+.workspace {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+}
+.workspace-corpo {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: 18px;
+}
+.workspace-corpo.colada { overflow: hidden; padding: 0; }
+.workspace-corpo.colada > * { height: 100%; }
+
+/* ================= barras de rolagem =================
+ * O projeto não tinha uma única regra de scrollbar: todas eram as nativas do
+ * Windows — grossas, cinzas e sempre visíveis. Estas são finas, arredondadas e
+ * seguem o tema; aparecem de leve e ganham contraste ao passar o mouse.
+ */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+::-webkit-scrollbar { height: 10px; width: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background-clip: padding-box;
+  background-color: var(--scroll-thumb);
+  border: 3px solid transparent;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-thumb-hover); }
+::-webkit-scrollbar-corner { background: transparent; }
+
+/* dentro do chat a barra some quando parada e aparece ao mexer o mouse,
+   como no WhatsApp Web — o fundo é texturizado e a barra fixa suja a leitura */
+.wa-message-wall { scrollbar-color: transparent transparent; }
+.wa-message-wall::-webkit-scrollbar-thumb { background-color: transparent; }
+.wa-conversation:hover .wa-message-wall { scrollbar-color: var(--scroll-thumb) transparent; }
+.wa-conversation:hover .wa-message-wall::-webkit-scrollbar-thumb { background-color: var(--scroll-thumb); }
+.wa-message-wall:hover::-webkit-scrollbar-thumb,
+.wa-message-wall:focus-within::-webkit-scrollbar-thumb { background-color: var(--scroll-thumb-hover); }
+
+@media (max-width: 720px) {
+  .app-top { min-height: 52px; padding: 0 12px; }
+  .app-top-sair span, .app-top-papel { display: none; }
+  .workspace-corpo { padding: 12px; }
+}

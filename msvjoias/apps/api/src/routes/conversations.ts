@@ -1,0 +1,526 @@
+import { jsonResponse } from "../http/cors";
+import { espelharNoCliente } from "./lead-labels";
+import { supabaseGet } from "../services/supabase-rest";
+import { sendWhatsAppMessage } from "../services/meta-whatsapp";
+import type { Env } from "../types";
+
+export async function handleConversations(env: Env): Promise<Response> {
+  const d1Rows = await env.DB.prepare(
+    `SELECT
+       id,
+       customer_ref,
+       channel,
+       channel_customer_id,
+       customer_name,
+       customer_avatar_url,
+       current_agent,
+       stage,
+       status,
+       human_takeover,
+       human_required,
+       automation_paused,
+       assigned_user_id,
+       assigned_queue,
+       handoff_reason,
+       handoff_priority,
+       handoff_summary,
+       last_message_text,
+       last_message_at,
+       last_customer_message_at,
+       interest_detected_at,
+       human_assigned_at,
+       next_followup_at,
+       unread_count,
+       created_at,
+       updated_at,
+       (SELECT json_group_array(tag) FROM conversation_tags WHERE conversation_id = conversations.id) AS tags_json
+     FROM conversations
+     ORDER BY COALESCE(last_message_at, updated_at, created_at) DESC
+     LIMIT 80`
+  ).all();
+
+  const legacyRows = await fetchLegacyConversations(env);
+  const uniqueConversations = new Map<string, Record<string, unknown>>();
+  for (const row of legacyRows) uniqueConversations.set(String(row.id), row);
+  for (const row of d1Rows.results ?? []) uniqueConversations.set(String(row.id), row as Record<string, unknown>);
+  const conversations = [...uniqueConversations.values()].sort((a, b) => {
+    const left = Date.parse(String(a.last_message_at ?? a.updated_at ?? a.created_at ?? 0));
+    const right = Date.parse(String(b.last_message_at ?? b.updated_at ?? b.created_at ?? 0));
+    return right - left;
+  }).map((row) => addWaitingMetrics({ ...row, tags: parseTags(row.tags_json) }));
+
+  return jsonResponse({ conversations: conversations.slice(0, 120) });
+}
+
+export async function handleConversationMessages(env: Env, conversationId: string, request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const limit = clampLimit(Number(url.searchParams.get("limit") ?? 80));
+  const before = url.searchParams.get("before");
+
+  if (conversationId.startsWith("legacy:chat:")) {
+    const messages = await fetchLegacyMessages(env, conversationId.replace("legacy:chat:", ""), "chat", { before, limit });
+    return jsonResponse({ messages, has_more: messages.length === limit });
+  }
+
+  if (conversationId.startsWith("legacy:aline:")) {
+    const messages = await fetchLegacyMessages(env, conversationId.replace("legacy:aline:", ""), "aline", { before, limit });
+    return jsonResponse({ messages, has_more: messages.length === limit });
+  }
+
+  const d1Messages = await fetchD1Messages(env, conversationId, before, limit);
+  if (d1Messages.messages.length > 0 || !conversationId.startsWith("legacy:")) {
+    const origin = new URL(request.url).origin;
+    const messages = d1Messages.messages.map((message) => {
+      const row = message as Record<string, unknown>;
+      if (!row.media_url && row.media_storage_key) {
+        return { ...row, media_url: origin + "/media/" + encodeURIComponent(String(row.media_storage_key)) };
+      }
+      return row;
+    });
+    return jsonResponse({ messages, has_more: d1Messages.hasMore });
+  }
+
+  if (conversationId.startsWith("legacy:chat:")) {
+    const messages = await fetchLegacyMessages(env, conversationId.replace("legacy:chat:", ""), "chat", { before, limit });
+    return jsonResponse({ messages, has_more: messages.length === limit });
+  }
+
+  if (conversationId.startsWith("legacy:aline:")) {
+    const messages = await fetchLegacyMessages(env, conversationId.replace("legacy:aline:", ""), "aline", { before, limit });
+    return jsonResponse({ messages, has_more: messages.length === limit });
+  }
+
+  return jsonResponse({ messages: [], has_more: false });
+}
+
+export async function handleConversationRealtime(env: Env, conversationId: string, request: Request): Promise<Response> {
+  if (request.headers.get("Upgrade") !== "websocket") {
+    return jsonResponse({ error: "WebSocket upgrade required" }, { status: 426 });
+  }
+  const id = env.CONVERSATION_ROOM.idFromName(conversationId);
+  return env.CONVERSATION_ROOM.get(id).fetch(request);
+}
+
+async function fetchD1Messages(env: Env, conversationId: string, before: string | null, limit: number) {
+  const whereBefore = before ? "AND created_at < ?" : "";
+  const statement = env.DB.prepare(
+    `SELECT
+       id,
+       conversation_id,
+       channel,
+       direction,
+       sender_type,
+       sender_id,
+       agent_name,
+       body,
+       normalized_body,
+       message_type,
+       media_url,
+       media_mime_type,
+       media_storage_key,
+       external_message_id,
+       reply_to_message_id,
+       status,
+       metadata_json,
+       created_at,
+       updated_at
+     FROM messages
+     WHERE conversation_id = ?
+     ${whereBefore}
+     ORDER BY created_at DESC
+     LIMIT ?`
+  );
+  const rows = await (before ? statement.bind(conversationId, before, limit) : statement.bind(conversationId, limit))
+    .all();
+
+  const messages = [...(rows.results ?? [])].reverse();
+  return { messages, hasMore: messages.length === limit };
+}
+
+export async function handleSendConversationMessage(env: Env, conversationId: string, request: Request): Promise<Response> {
+  const payload = (await request.json()) as {
+    phone?: string | null;
+    platform?: string | null;
+    message?: string | null;
+    message_type?: string | null;
+    media_url?: string | null;
+  };
+  const message = String(payload.message ?? "").trim();
+  if (!message && !payload.media_url) return jsonResponse({ error: "Message is required" }, { status: 400 });
+  if (!payload.phone) return jsonResponse({ error: "Phone is required" }, { status: 400 });
+  if (!conversationId.startsWith("legacy:")) {
+    if ((payload.platform || "whatsapp") !== "whatsapp") {
+      return jsonResponse({ error: "Manual sending is currently enabled only for WhatsApp Cloud API" }, { status: 501 });
+    }
+    try {
+      const result = await sendWhatsAppMessage(env, {
+        to: payload.phone,
+        messageType: payload.message_type || "text",
+        body: message,
+        mediaUrl: payload.media_url || null
+      });
+      const now = new Date().toISOString();
+      const id = crypto.randomUUID();
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO messages (id, conversation_id, channel, direction, sender_type, agent_name, body, normalized_body, message_type, media_url, external_message_id, status, created_at, updated_at) VALUES (?, ?, 'whatsapp', 'outbound', 'human', 'humano', ?, ?, ?, ?, ?, 'sent', ?, ?)")
+          .bind(id, conversationId, message || null, message.toLowerCase() || null, payload.message_type || "text", payload.media_url || null, result.messageId, now, now),
+        env.DB.prepare("UPDATE conversations SET automation_paused = 1, human_takeover = 1, human_required = 0, status = 'human_active', current_agent = 'human', last_message_text = ?, last_message_at = ?, last_agent_message_at = ?, updated_at = ? WHERE id = ?")
+          .bind(message || payload.message_type || "Mídia", now, now, now, conversationId)
+      ]);
+      return jsonResponse({ ok: true, message: { id, external_message_id: result.messageId, status: "sent", created_at: now } });
+    } catch (error) {
+      return jsonResponse({ error: error instanceof Error ? error.message : "Send failed" }, { status: 502 });
+    }
+  }
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    return jsonResponse({ error: "Supabase is not configured" }, { status: 500 });
+  }
+
+  // Nao existe canal de envio conectado ainda: o gateway do WhatsApp ainda
+  // nao foi ligado, e a funcao antiga (automation-send) foi removida.
+  // Em vez de chamar algo que nao existe e dar 404 em silencio, a mensagem
+  // vai para a outbox com hora marcada. Quando o gateway subir, ele drena a fila.
+  const agoraIso = new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO outbox_messages
+       (id, conversation_id, channel, to_channel_customer_id, message_type, body, payload_json,
+        status, attempts, scheduled_for, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?)`,
+  ).bind(
+    crypto.randomUUID(),
+    conversationId,
+    payload.platform || "whatsapp",
+    payload.phone,
+    payload.message_type || "text",
+    message,
+    JSON.stringify({ mediaUrl: payload.media_url ?? null }),
+    agoraIso, agoraIso, agoraIso,
+  ).run();
+
+  return jsonResponse({
+    ok: false,
+    enfileirada: true,
+    motivo: "sem_canal_de_envio",
+    mensagem: "Mensagem guardada na fila. Nenhum número de WhatsApp está conectado — conecte o gateway em Configurações > API Hub.",
+  }, { status: 202 });
+}
+
+export async function handleConversationAction(env: Env, conversationId: string, request: Request): Promise<Response> {
+  const payload = (await request.json()) as { action?: string; userId?: string | null };
+  if (payload.action === "mark_read") {
+    if (conversationId.startsWith("legacy:chat:")) await updateLegacyUnreadCount(env, conversationId.replace("legacy:chat:", ""));
+    await env.DB.prepare("UPDATE conversations SET unread_count = 0, updated_at = ? WHERE id = ?").bind(new Date().toISOString(), conversationId).run();
+    return jsonResponse({ ok: true, action: payload.action });
+  }
+  const conversation = await env.DB.prepare("SELECT channel_customer_id FROM conversations WHERE id = ?")
+    .bind(conversationId)
+    .first<{ channel_customer_id: string | null }>();
+  if (!conversation) return jsonResponse({ error: "Conversation not found" }, { status: 404 });
+
+  const states: Record<string, { status: string; agent: string; takeover: number; paused: number }> = {
+    take_over: { status: "human_active", agent: "human", takeover: 1, paused: 1 },
+    return_to_ai: { status: "ai_active", agent: "auto_router", takeover: 0, paused: 0 },
+    close: { status: "closed", agent: "human", takeover: 0, paused: 1 }
+  };
+  const state = payload.action ? states[payload.action] : null;
+  if (!state) return jsonResponse({ error: "Invalid conversation action" }, { status: 400 });
+  if (conversationId.startsWith("legacy:")) {
+    await syncLegacyTakeover(env, conversation.channel_customer_id, payload.action!);
+  }
+  const now = new Date().toISOString();
+  const updated = await env.DB.prepare("UPDATE conversations SET status = ?, current_agent = ?, human_takeover = ?, automation_paused = ?, human_required = 0, assigned_user_id = ?, human_assigned_at = CASE WHEN ? = 1 THEN COALESCE(human_assigned_at, ?) ELSE human_assigned_at END, updated_at = ? WHERE id = ?")
+    .bind(state.status, state.agent, state.takeover, state.paused, state.takeover ? payload.userId || "current-user" : null, state.takeover, now, now, conversationId)
+    .run();
+  if (!updated.meta.changes) return jsonResponse({ error: "Conversation not found" }, { status: 404 });
+  return jsonResponse({ ok: true, action: payload.action, updated_at: now });
+}
+
+export async function handleConversationTags(env: Env, conversationId: string, request: Request): Promise<Response> {
+  const payload = (await request.json()) as { tags?: unknown; conversation?: Record<string, unknown> };
+  const tags = Array.isArray(payload.tags)
+    ? [...new Set(payload.tags.map((tag) => String(tag).trim()).filter(Boolean))].slice(0, 12)
+    : [];
+  const conversation = payload.conversation ?? {};
+  const now = new Date().toISOString();
+  await env.DB.prepare(`INSERT OR IGNORE INTO conversations
+    (id, channel, channel_customer_id, customer_name, customer_avatar_url, current_agent, stage, status,
+     last_message_text, last_message_at, last_customer_message_at, unread_count, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(conversationId, String(conversation.channel || "whatsapp"), conversation.channel_customer_id || null,
+      conversation.customer_name || null, conversation.customer_avatar_url || null, conversation.current_agent || null,
+      conversation.stage || null, conversation.status || null, conversation.last_message_text || null,
+      conversation.last_message_at || null, conversation.last_customer_message_at || null,
+      Number(conversation.unread_count || 0), conversation.created_at || now, now).run();
+  const statements = [env.DB.prepare("DELETE FROM conversation_tags WHERE conversation_id = ?").bind(conversationId)];
+  for (const tag of tags) statements.push(env.DB.prepare("INSERT INTO conversation_tags (id, conversation_id, tag, created_at) VALUES (?, ?, ?, ?)").bind(crypto.randomUUID(), conversationId, tag, now));
+  await env.DB.batch(statements);
+
+  // A etiqueta so tem valor se chegar ao cadastro do cliente: e de la que a
+  // automacao de follow-up le "teve interesse e nao comprou".
+  const efeito = await espelharNoCliente(env, conversationId, tags);
+  return jsonResponse({ ok: true, tags, customerId: efeito.customerId, stage: efeito.stage });
+}
+
+function parseTags(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String);
+  try { const parsed = JSON.parse(String(value || "[]")); return Array.isArray(parsed) ? parsed.map(String) : []; } catch { return []; }
+}
+
+/**
+ * Assumir / devolver / encerrar atendimento no histórico legado.
+ *
+ * Antes isto chamava a edge function `aline-takeover`, que saiu junto com as
+ * agentes antigas. Agora grava direto na tabela, que é tudo o que aquela função
+ * fazia de útil — o resto era conversar com o fluxo da Aline, que não existe mais.
+ */
+async function syncLegacyTakeover(env: Env, phone: string | null, action: string) {
+  if (!phone || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    throw new Error("Integração com o histórico legado não está configurada");
+  }
+  const statusPorAcao: Record<string, string> = {
+    take_over: "human_takeover",
+    return_to_ai: "ativo",
+    close: "finalizado",
+  };
+  const novoStatus = statusPorAcao[action];
+  if (!novoStatus) return;
+
+  const response = await fetch(
+    `${env.SUPABASE_URL}/rest/v1/conversations?contact_number=eq.${encodeURIComponent(phone)}`,
+    {
+      method: "PATCH",
+      headers: {
+        apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+        authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+        "content-type": "application/json",
+        prefer: "return=minimal",
+      },
+      body: JSON.stringify({ lead_status: novoStatus }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Falha ao atualizar o atendimento: ${(await response.text()).slice(0, 200)}`);
+  }
+}
+
+async function updateLegacyUnreadCount(env: Env, legacyId: string) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return;
+  await fetch(env.SUPABASE_URL + "/rest/v1/conversations?id=eq." + encodeURIComponent(legacyId), {
+    method: "PATCH",
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify({ unread_count: 0 })
+  });
+}
+
+type LegacyConversation = {
+  id: string;
+  customer_ref: string | null;
+  channel: string;
+  channel_customer_id: string | null;
+  customer_name: string | null;
+  customer_avatar_url: string | null;
+  current_agent: string | null;
+  stage: string | null;
+  status: string | null;
+  human_takeover: number;
+  human_required: number;
+  automation_paused: number;
+  assigned_queue: string | null;
+  handoff_priority: string | null;
+  handoff_summary: string | null;
+  last_message_text: string | null;
+  last_message_at: string | null;
+  next_followup_at: string | null;
+  unread_count?: number;
+  created_at: string;
+  updated_at: string;
+};
+
+type LegacyMessage = {
+  id: string;
+  conversation_id: string;
+  channel: string;
+  direction: string;
+  sender_type: string;
+  sender_id: string | null;
+  agent_name: string | null;
+  body: string | null;
+  message_type: string;
+  media_url: string | null;
+  media_mime_type: string | null;
+  media_storage_key: string | null;
+  status: string | null;
+  created_at: string;
+};
+
+async function fetchLegacyConversations(env: Env): Promise<LegacyConversation[]> {
+  const [chatConversations, customerProfiles] = await Promise.all([
+    supabaseGet<Array<Record<string, unknown>>>(
+      env,
+      "/rest/v1/conversations?select=id,contact_name,contact_number,platform,last_message,last_message_at,lead_status,unread_count,created_at&order=last_message_at.desc.nullslast&limit=80",
+      []
+    ),
+    supabaseGet<Array<Record<string, unknown>>>(
+      env,
+      "/rest/v1/customers?select=whatsapp,name,profile_pic_url&profile_pic_url=not.is.null&limit=1000",
+      []
+    )
+  ]);
+  const profileByPhone = buildCustomerProfileMap(customerProfiles);
+
+  const combined = [
+    ...chatConversations.map((row) => {
+      const phone = stringOrNull(row.contact_number);
+      const customer = findCustomerProfile(profileByPhone, phone);
+      return {
+        id: `legacy:chat:${String(row.id)}`,
+        customer_ref: String(row.id),
+        channel: normalizeChannel(String(row.platform ?? "whatsapp")),
+        channel_customer_id: phone,
+        customer_name: stringOrNull(row.contact_name) ?? customer?.name ?? phone,
+        customer_avatar_url: customer?.profile_pic_url ?? null,
+        current_agent: null,
+        stage: stringOrNull(row.lead_status) ?? "legacy",
+        status: "legacy",
+        human_takeover: 0,
+        human_required: 0,
+        automation_paused: 0,
+        assigned_queue: null,
+        handoff_priority: null,
+        handoff_summary: null,
+        last_message_text: stringOrNull(row.last_message),
+        last_message_at: stringOrNull(row.last_message_at) ?? stringOrNull(row.created_at),
+        next_followup_at: null,
+        unread_count: numberOrZero(row.unread_count),
+        created_at: String(row.created_at ?? new Date().toISOString()),
+        updated_at: String(row.last_message_at ?? row.created_at ?? new Date().toISOString())
+      };
+    })
+  ];
+  return combined;
+}
+
+function normalizeConversationIdentifier(value: string | null): string {
+  return (value || "").replace(/^ig:/i, "").replace(/\\D/g, "");
+}
+
+function addWaitingMetrics(conversation: Record<string, unknown>) {
+  const started = conversation.interest_detected_at ? Date.parse(String(conversation.interest_detected_at)) : NaN;
+  const ended = conversation.human_assigned_at ? Date.parse(String(conversation.human_assigned_at)) : Date.now();
+  return { ...conversation, waiting_for_seller_seconds: Number.isFinite(started) ? Math.max(0, Math.floor((ended - started) / 1000)) : null, waiting_for_seller_active: Number.isFinite(started) && !conversation.human_assigned_at };
+}
+
+export async function fetchLegacyMessages(
+  env: Env,
+  conversationId: string,
+  source: "chat" | "aline",
+  options: { before: string | null; limit: number }
+): Promise<LegacyMessage[]> {
+  const beforeFilter = options.before ? `&created_at=lt.${encodeURIComponent(options.before)}` : "";
+  if (source === "aline") {
+    const rows = await supabaseGet<Array<Record<string, unknown>>>(
+      env,
+      `/rest/v1/aline_messages?select=id,conversation_id,message,role,node,created_at&conversation_id=eq.${encodeURIComponent(conversationId)}${beforeFilter}&order=created_at.desc&limit=${options.limit}`,
+      []
+    );
+    return rows.reverse().map((row) => ({
+      id: `legacy:aline-message:${String(row.id)}`,
+      conversation_id: `legacy:aline:${String(row.conversation_id)}`,
+      channel: "whatsapp",
+      direction: row.role === "user" ? "inbound" : "outbound",
+      sender_type: row.role === "user" ? "customer" : "agent",
+      sender_id: null,
+      agent_name: row.role === "user" ? null : stringOrNull(row.node),
+      body: stringOrNull(row.message),
+      message_type: "text",
+      media_url: null,
+      media_mime_type: null,
+      media_storage_key: null,
+      status: "legacy",
+      created_at: String(row.created_at ?? new Date().toISOString())
+    }));
+  }
+
+  const rows = await supabaseGet<Array<Record<string, unknown>>>(
+    env,
+    `/rest/v1/messages?select=id,conversation_id,content,is_from_me,media_url,message_type,status,created_at&conversation_id=eq.${encodeURIComponent(conversationId)}${beforeFilter}&order=created_at.desc&limit=${options.limit}`,
+    []
+  );
+  return rows.reverse().map((row) => ({
+    id: `legacy:message:${String(row.id)}`,
+    conversation_id: `legacy:chat:${String(row.conversation_id)}`,
+    channel: "whatsapp",
+    direction: row.is_from_me ? "outbound" : "inbound",
+    sender_type: row.is_from_me ? "agent" : "customer",
+    sender_id: null,
+    agent_name: row.is_from_me ? "humano" : null,
+    body: stringOrNull(row.content),
+    message_type: normalizeLegacyMessageType(stringOrNull(row.message_type), stringOrNull(row.media_url)),
+    media_url: stringOrNull(row.media_url),
+    media_mime_type: null,
+    media_storage_key: null,
+    status: stringOrNull(row.status) ?? "legacy",
+    created_at: String(row.created_at ?? new Date().toISOString())
+  }));
+}
+
+function normalizeLegacyMessageType(type: string | null, mediaUrl: string | null): string {
+  const normalized = (type || "").toLowerCase();
+  if (["audio", "voice", "ptt", "voice_message"].includes(normalized)) return "audio";
+  if (normalized && normalized !== "media") return normalized;
+  if (/\\.(mp3|ogg|oga|wav|m4a|aac|webm)(\\?|$)/i.test(mediaUrl || "")) return "audio";
+  if (/\\.(jpg|jpeg|png|webp|gif)(\\?|$)/i.test(mediaUrl || "")) return "image";
+  if (/\\.(mp4|mov|webm)(\\?|$)/i.test(mediaUrl || "")) return "video";
+  return mediaUrl ? "document" : "text";
+}
+
+function stringOrNull(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function numberOrZero(value: unknown): number {
+  const parsed = Number(value ?? 0);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+type CustomerProfile = { name: string | null; profile_pic_url: string | null };
+
+function buildCustomerProfileMap(rows: Array<Record<string, unknown>>): Map<string, CustomerProfile> {
+  const map = new Map<string, CustomerProfile>();
+  for (const row of rows) {
+    const key = normalizePhoneKey(stringOrNull(row.whatsapp));
+    const profilePicUrl = stringOrNull(row.profile_pic_url);
+    if (!key || !profilePicUrl) continue;
+    const profile = { name: stringOrNull(row.name), profile_pic_url: profilePicUrl };
+    map.set(key, profile);
+    if (key.length > 11) map.set(key.slice(-11), profile);
+    if (key.length > 9) map.set(key.slice(-9), profile);
+  }
+  return map;
+}
+
+function findCustomerProfile(map: Map<string, CustomerProfile>, phone: string | null): CustomerProfile | null {
+  const key = normalizePhoneKey(phone);
+  if (!key) return null;
+  return map.get(key) ?? map.get(key.slice(-11)) ?? map.get(key.slice(-9)) ?? null;
+}
+
+function normalizePhoneKey(value: string | null): string | null {
+  if (!value) return null;
+  const digits = value.replace(/\D/g, "");
+  return digits || null;
+}
+
+function normalizeChannel(value: string): string {
+  if (value.includes("facebook")) return "facebook";
+  return "whatsapp";
+}
+
+function clampLimit(value: number): number {
+  if (!Number.isFinite(value)) return 80;
+  return Math.max(30, Math.min(120, Math.trunc(value)));
+}

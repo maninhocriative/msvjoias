@@ -248,7 +248,6 @@ const Reports = () => {
 
       const platformLabels: Record<string, string> = {
         whatsapp: 'WhatsApp',
-        instagram: 'Instagram',
       };
 
       const platformChartData: PlatformData[] = Array.from(platformMap.entries())

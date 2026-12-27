@@ -1,0 +1,10 @@
+.wa-mobile-back{display:none}
+@media(max-width:650px){
+ html,body,#root{height:100%;overflow:hidden}.app-shell{display:block;height:100dvh}.workspace{height:calc(100dvh - 64px);overflow:hidden}
+ .sidebar{bottom:0;display:flex;height:64px;left:0;padding:6px 8px;position:fixed;right:0;top:auto;width:auto;z-index:900}.sidebar .brand,.sidebar-user{display:none}.sidebar nav{display:flex;gap:4px;overflow-x:auto}.nav-item{flex:0 0 58px;padding:8px}.nav-item span{display:none}
+ .wa-shell{display:block;height:100%;overflow:hidden}.wa-chat-list{display:flex;height:100%;min-height:0;width:100%}.wa-conversation{display:none;height:100%;min-height:0;width:100%}.wa-shell.mobile-chat-open .wa-chat-list{display:flex}.wa-shell.mobile-chat-open .wa-chat-list{display:none}.wa-shell.mobile-chat-open .wa-conversation{display:flex}.wa-mobile-back{align-items:center;background:transparent;border:0;display:flex;padding:5px}
+ .wa-chat-top{padding:8px}.wa-header-tags span:nth-child(n+2){display:none}.wa-message-wall{padding:12px 9px}.wa-bubble{max-width:88%}.wa-composer{gap:3px;padding:8px 6px}.wa-composer>button{padding:5px}.wa-composer input{min-width:0;padding:10px}.wa-side-panel{display:none}
+ .products-page,.resource-page,.sales-page,.users-page{height:100%;overflow:auto;padding:14px}.products-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.products-head h1,.sales-head strong{font-size:22px}.sales-head{align-items:stretch;flex-direction:column;gap:12px}.sale-row{grid-template-columns:1fr}
+ .sale-modal-backdrop{align-items:flex-end;padding:0}.sale-modal{border-radius:18px 18px 0 0;max-height:92dvh;overflow:auto;width:100%}.sale-form{grid-template-columns:1fr;padding:16px}.sale-form label.wide,.sale-cashback{grid-column:auto}.sale-modal>footer{background:#fff;bottom:0;position:sticky}
+ .catalog-picker>header{padding:13px}.catalog-picker-grid{grid-auto-rows:215px}.catalog-picker-card{height:215px}.catalog-picker-photo{height:130px}.catalog-picker>footer{padding:10px 12px}.catalog-picker>footer button{min-width:0}.login-card{max-width:none}.pending-access>div{margin:14px;padding:25px}
+}

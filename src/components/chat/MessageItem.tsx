@@ -131,39 +131,6 @@ const isAudioPlaceholderContent = (content?: string | null) => {
   return !normalized || normalized === 'audio recebido' || normalized === 'audio';
 };
 
-const normalizePlaceholderContent = (content?: string | null) =>
-  String(content || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[()[\]]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-const isInstagramAttachmentPlaceholderContent = (content?: string | null) => {
-  const normalized = normalizePlaceholderContent(content);
-  return [
-    'ephemeral',
-    'share',
-    'story mention',
-    'ig story',
-    'instagram story',
-    'midia temporaria do instagram',
-    'midia do instagram',
-  ].includes(normalized);
-};
-
-const isInstagramAttachmentType = (messageType?: string | null) =>
-  ['ephemeral', 'share', 'story_mention', 'ig_story', 'instagram_story'].includes(
-    String(messageType || '').toLowerCase(),
-  );
-
-const inferVisualMediaType = (url?: string | null) => {
-  const lower = String(url || '').toLowerCase().split('?')[0];
-  if (/\.(mp4|mov|webm|m4v)$/.test(lower)) return 'video';
-  return 'image';
-};
-
 const cleanProductCaptionLine = (value: string) =>
   value
     .replace(/\*/g, '')
@@ -209,7 +176,6 @@ const MessageItem = memo(({
   const isMe = message.is_from_me;
   const isInternalNote = message.message_type === 'internal_note';
   const isDeleted = Boolean(message.deleted_at);
-  const isInstagram = platform === 'instagram' || String(message.zapi_message_id || '').startsWith('instagram:');
 
   if (
     !isDeleted &&
@@ -233,10 +199,7 @@ const MessageItem = memo(({
     );
   }
   const isProfileMediaUrl = isWhatsAppProfileImageUrl(message.media_url);
-  const effectiveMessageType =
-    isInstagramAttachmentType(message.message_type) && message.media_url
-      ? inferVisualMediaType(message.media_url)
-      : message.message_type;
+  const effectiveMessageType = message.message_type;
   const playableAudioUrl = effectiveMessageType === 'audio' ? getPlayableAudioUrl(message) : '';
   const hasMedia =
     (effectiveMessageType === 'image' ||
@@ -245,19 +208,12 @@ const MessageItem = memo(({
       effectiveMessageType === 'document') &&
     !!message.media_url &&
     !isProfileMediaUrl;
-  const showInstagramAttachmentFallback =
-    !isDeleted &&
-    isInstagram &&
-    isInstagramAttachmentType(message.message_type) &&
-    !hasMedia;
-
   const showTextContent =
     !isDeleted &&
     (effectiveMessageType !== 'audio' || !isAudioPlaceholderContent(message.content)) &&
     !!message.content &&
     message.content.trim().length > 0 &&
-    !isRedundantMediaLinkText(message.content, message.media_url) &&
-    !(isInstagram && isInstagramAttachmentPlaceholderContent(message.content));
+    !isRedundantMediaLinkText(message.content, message.media_url);
   const productCaption = hasMedia && (effectiveMessageType === 'image' || effectiveMessageType === 'video')
     ? parseProductCaption(message.content)
     : null;
@@ -353,19 +309,6 @@ const MessageItem = memo(({
           </div>
         ) : (
           <>
-            {isInstagram && (
-              <div
-                className={cn(
-                  'mb-1 flex',
-                  isMe ? 'justify-end' : 'justify-start',
-                )}
-              >
-                <span className="inline-flex items-center rounded border border-fuchsia-400/20 bg-fuchsia-500/15 px-1.5 py-0.5 text-[9px] font-semibold leading-none text-fuchsia-200">
-                  IG
-                </span>
-              </div>
-            )}
-
             {effectiveMessageType === 'image' && hasMedia && (
               shouldRenderProductCard ? (
                 <div className="w-[min(360px,74vw)] overflow-hidden rounded-xl bg-emerald-950/20">
@@ -469,16 +412,6 @@ const MessageItem = memo(({
                 <FileText className="w-4 h-4 shrink-0" />
                 <span>{message.content || 'Documento'}</span>
               </a>
-            )}
-
-            {showInstagramAttachmentFallback && (
-              <div className="flex items-center gap-2 rounded-2xl border border-white/8 bg-black/10 px-3 py-2 text-sm text-slate-300">
-                <FileText className="w-4 h-4 shrink-0 text-fuchsia-200" />
-                <div className="min-w-0">
-                  <span className="block">Midia temporaria do Instagram</span>
-                  <span className="block text-[11px] leading-4 text-slate-400">O Instagram nao disponibilizou a foto para exibicao.</span>
-                </div>
-              </div>
             )}
 
             {isDeleted && (

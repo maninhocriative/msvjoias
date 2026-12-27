@@ -1,0 +1,168 @@
+import makeWASocket, {
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  useMultiFileAuthState,
+} from "@whiskeysockets/baileys";
+import type { Boom } from "@hapi/boom";
+import pino from "pino";
+import QRCode from "qrcode";
+import { alertar } from "./alerta.js";
+import { apagarSessao, guardarSessao, restaurarSessao } from "./auth-backup.js";
+import { config } from "./config.js";
+import { entregarAoCrm, normalizar } from "./inbox.js";
+
+/**
+ * A conexão com o WhatsApp.
+ *
+ * Este arquivo é o único que fala com o Baileys. O resto do gateway usa
+ * `getSocket()` — assim, quando o WhatsApp mudar o protocolo (e muda), o
+ * conserto fica num lugar só.
+ */
+
+export type Status = "desconectado" | "aguardando_qr" | "conectando" | "conectado" | "erro";
+type Socket = ReturnType<typeof makeWASocket>;
+
+const logger = pino({ level: "silent" }) as never;
+
+let sock: Socket | null = null;
+let status: Status = "desconectado";
+let qrAtual: string | null = null;
+let erro: string | null = null;
+let abrindo: Promise<void> | null = null;
+let restaurou = false;
+let copiaPeriodica: NodeJS.Timeout | null = null;
+let tentativas = 0;
+
+export const getSocket = () => sock;
+export const getStatus = () => ({ status, error: erro, qrReady: qrAtual !== null });
+export const getQr = () => qrAtual;
+
+function mudar(novo: Status, motivo: string | null = null, codigo: number | null = null) {
+  const anterior = status;
+  if (novo !== anterior) console.log(`[sessao] ${anterior} -> ${novo}${motivo ? `: ${motivo}` : ""}`);
+  status = novo;
+  erro = motivo;
+  if (novo === anterior) return;
+
+  // "conectando" é passagem normal; avisar isso seria ruído
+  if (novo === "conectando") return;
+  if (novo === "conectado" && (anterior === "desconectado" || anterior === "erro")) {
+    void alertar({ tipo: "recuperacao", status: novo, motivo: null });
+  } else if (novo === "aguardando_qr" && anterior !== "conectando") {
+    void alertar({ tipo: "precisa_qr", status: novo, motivo });
+  } else if (novo === "erro" || (novo === "desconectado" && anterior === "conectado")) {
+    void alertar({ tipo: "queda", status: novo, motivo, codigo });
+  }
+}
+
+/**
+ * Espera entre tentativas, crescendo a cada falha.
+ *
+ * Reconectar em loop apertado depois de uma recusa é o comportamento que mais
+ * chama atenção — e não resolve, porque a causa quase nunca passa em 1s.
+ */
+function esperaDaTentativa(): number {
+  return Math.min(60_000, 2_000 * 2 ** Math.min(tentativas, 5));
+}
+
+export async function iniciar(): Promise<void> {
+  if (abrindo) return abrindo;
+  abrindo = abrirDeVerdade().finally(() => { abrindo = null; });
+  return abrindo;
+}
+
+async function abrirDeVerdade(): Promise<void> {
+  mudar("conectando");
+
+  // Só restaura uma vez por processo: a pasta já está em disco nas reconexões,
+  // e sobrescrevê-la no meio de uma sessão viva corrompe as chaves do Signal.
+  if (!restaurou) {
+    restaurou = true;
+    await restaurarSessao();
+  }
+
+  const { state, saveCreds } = await useMultiFileAuthState(config.pastaSessao);
+  const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined as never }));
+
+  sock = makeWASocket({
+    auth: state,
+    logger,
+    version,
+    printQRInTerminal: false,
+    // o navegador anunciado aparece no aparelho do dono, em "dispositivos conectados"
+    browser: ["MSV Joias CRM", "Chrome", "1.0.0"],
+    syncFullHistory: false,
+    markOnlineOnConnect: false, // não rouba as notificações do celular
+  });
+
+  sock.ev.on("creds.update", async () => {
+    await saveCreds();
+    await guardarSessao();
+  });
+
+  sock.ev.on("connection.update", async (u) => {
+    if (u.qr) {
+      qrAtual = await QRCode.toDataURL(u.qr, { margin: 1, width: 320 });
+      mudar("aguardando_qr", "Leia o QR Code para parear o número.");
+    }
+
+    if (u.connection === "open") {
+      qrAtual = null;
+      tentativas = 0;
+      mudar("conectado");
+      await guardarSessao();
+      if (!copiaPeriodica) {
+        // cópia periódica: as chaves do Signal mudam durante a conversa, e a
+        // cópia só de `creds.update` ficaria defasada
+        copiaPeriodica = setInterval(() => { void guardarSessao(); }, 5 * 60 * 1000);
+      }
+    }
+
+    if (u.connection === "close") {
+      const codigo = (u.lastDisconnect?.error as Boom | undefined)?.output?.statusCode ?? null;
+      const deslogado = codigo === DisconnectReason.loggedOut;
+
+      if (deslogado) {
+        // o aparelho encerrou a sessão: insistir não adianta, a sessão morreu
+        await apagarSessao();
+        qrAtual = null;
+        restaurou = false;
+        mudar("desconectado", "Desconectado pelo aparelho.", codigo);
+        await alertar({ tipo: "deslogado", status: "desconectado", motivo: null, codigo });
+        setTimeout(() => { void iniciar(); }, 3_000);
+        return;
+      }
+
+      tentativas += 1;
+      const espera = esperaDaTentativa();
+      mudar("desconectado", `Conexão caiu (código ${codigo ?? "?"}). Nova tentativa em ${Math.round(espera / 1000)}s.`, codigo);
+      setTimeout(() => { void iniciar(); }, espera);
+    }
+  });
+
+  sock.ev.on("messages.upsert", async ({ messages, type }) => {
+    if (type !== "notify") return; // "append" é histórico, não mensagem nova
+    const normalizadas = messages.map(normalizar).filter((m): m is NonNullable<typeof m> => m !== null);
+    await entregarAoCrm(normalizadas);
+  });
+}
+
+/** Encerra sem apagar a sessão: usado no desligamento do processo. */
+export async function encerrar(): Promise<void> {
+  if (copiaPeriodica) { clearInterval(copiaPeriodica); copiaPeriodica = null; }
+  await guardarSessao();
+  try { sock?.end(undefined); } catch { /* já estava fechado */ }
+  sock = null;
+  mudar("desconectado", "Gateway encerrado.");
+}
+
+/** Desconecta de verdade e apaga a sessão: exige novo QR. */
+export async function desconectar(): Promise<void> {
+  try { await sock?.logout(); } catch { /* já pode estar fora */ }
+  await apagarSessao();
+  qrAtual = null;
+  restaurou = false;
+  sock = null;
+  mudar("desconectado", "Desconectado pelo painel.");
+  setTimeout(() => { void iniciar(); }, 2_000);
+}

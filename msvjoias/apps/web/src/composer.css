@@ -1,0 +1,60 @@
+/* Composer extras — dark theme */
+.wa-audio-draft {
+  align-items: center;
+  background: var(--surface-card);
+  border-top: 1px solid var(--surface-card-hover);
+  display: flex;
+  gap: 10px;
+  padding: 8px 14px;
+}
+.wa-audio-draft audio { flex: 1; height: 42px; min-width: 0; }
+.wa-audio-draft button {
+  align-items: center;
+  background: var(--surface-input);
+  border: 0;
+  border-radius: 50%;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: grid;
+  height: 42px;
+  place-items: center;
+  width: 42px;
+}
+.wa-audio-draft button:hover { background: var(--surface-app); color: var(--text-primary); }
+.wa-audio-draft button.send { background: var(--accent); color: var(--text-on-accent); }
+.wa-audio-draft button.send:hover { background: var(--accent); filter: brightness(1.1); }
+
+/* Orders pagination fica em páginas separadas (não chat) */
+.orders-pagination { align-items: center; color: var(--text-secondary); display: flex; gap: 18px; justify-content: center; padding: 18px 10px; }
+.orders-pagination button { background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: 10px; color: var(--accent-text); cursor: pointer; font-weight: 700; padding: 9px 16px; }
+.orders-pagination button:disabled { cursor: not-allowed; opacity: .4; }
+.orders-pagination span { font-size: 13px; }
+
+.media-batch-toast {
+  align-items: center;
+  background: var(--accent);
+  border-radius: 13px;
+  bottom: 24px;
+  box-shadow: 0 14px 40px #001e1938;
+  color: var(--text-on-accent);
+  display: flex;
+  gap: 11px;
+  min-width: 290px;
+  padding: 13px 15px;
+  position: fixed;
+  right: 24px;
+  z-index: 1200;
+}
+.media-batch-toast > span { color: var(--accent); display: grid; place-items: center; }
+.media-batch-toast div { display: flex; flex: 1; flex-direction: column; }
+.media-batch-toast small { color: var(--text-muted); }
+.media-batch-toast button { background: transparent; border: 0; color: var(--text-on-accent); cursor: pointer; }
+
+@media (max-width: 760px) {
+  .wa-audio-draft { padding: 7px 9px; }
+  .wa-audio-draft audio { height: 38px; }
+  .wa-audio-draft button { flex: 0 0 38px; height: 38px; width: 38px; }
+  .orders-pagination { flex-wrap: wrap; gap: 8px; }
+  .orders-pagination button { padding: 8px 12px; }
+  .media-batch-toast { bottom: 76px; left: 12px; min-width: 0; right: 12px; }
+}

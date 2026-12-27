@@ -9,6 +9,9 @@ export default tseslint.config(
     ignores: [
       "dist",
       "node_modules",
+      "node_modules_broken_*",
+      "msvjoias",
+      "_entrada",
       ".npm-cache",
       "supabase/.temp",
       "supabase/functions",

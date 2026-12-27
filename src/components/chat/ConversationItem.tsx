@@ -1,6 +1,6 @@
 import { memo, type CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
-import { Bot, Crown, Glasses, UserCheck, Instagram, Sparkles } from 'lucide-react';
+import { Bot, Crown, Glasses, UserCheck, Sparkles } from 'lucide-react';
 import type { Conversation, LeadStatus } from '@/lib/supabase';
 
 interface CustomerProfile {
@@ -230,7 +230,6 @@ function getAgentMeta(alineData?: AlineConversation, isSaleFinalized?: boolean) 
 const ConversationItem = memo(
   ({ conv, isSelected, customerProfile, alineData, currentUserId, onClick }: ConversationItemProps) => {
     const hasUnread = (conv.unread_count ?? 0) > 0;
-    const isInstagram = conv.platform === 'instagram';
     const isHumanTakeover = alineData?.status === 'human_takeover';
     const hasAssignedSeller = Boolean(alineData?.assigned_seller_id);
     const isSaleFinalized = conv.lead_status === 'vendido';
@@ -288,9 +287,7 @@ const ConversationItem = memo(
             <div
               className={cn(
                 'w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-base font-semibold text-white ring-1 ring-white/10',
-                isInstagram
-                  ? 'bg-gradient-to-br from-fuchsia-500 to-orange-400'
-                  : agentMeta.avatarClass,
+                agentMeta.avatarClass,
               )}
             >
               {displayName.charAt(0).toUpperCase()}
@@ -426,13 +423,6 @@ const ConversationItem = memo(
                 {stageMeta.label}
               </span>
             )}
-            {isInstagram && (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-medium bg-fuchsia-500/10 text-fuchsia-400">
-                <Instagram className="w-2.5 h-2.5 shrink-0" />
-                IG
-              </span>
-            )}
-
             {contactPresenceLabel && (
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-medium bg-emerald-500/10 text-emerald-300">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />

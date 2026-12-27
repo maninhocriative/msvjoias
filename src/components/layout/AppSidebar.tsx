@@ -69,9 +69,6 @@ const NAV_GROUPS = [
     id: 'ai',
     label: 'Inteligência',
     items: [
-      { to: '/ai', label: 'IA', icon: Bot },
-      { to: '/ai/config', label: 'Config. IA', icon: Sparkles },
-      { to: '/ai/followups', label: 'Follow-ups', icon: History },
     ],
   },
 ];
@@ -83,7 +80,6 @@ const ADMIN_ITEMS = [
 const API_ITEMS = [
   { to: '/api-docs', label: 'Documentação', icon: FileText },
   { to: '/docs', label: 'Doc. Pública', icon: Globe },
-  { to: '/webhook-tester', label: 'Webhook Tester', icon: TestTube },
 ];
 
 const SETTINGS_ITEMS = [

@@ -1,0 +1,235 @@
+/**
+ * Conversao das telas que ficaram com cor cravada.
+ *
+ * Elas foram escritas com branco/cinza-claro fixos, entao no tema escuro
+ * apareciam brancas, e no claro ficavam sem contraste. Aqui cada uma passa a
+ * usar token, e funciona nos dois temas.
+ *
+ * Carrega por ultimo. Regra para codigo novo: nada de hex direto.
+ */
+
+/* ===================== LOGIN ===================== */
+.login-shell { background: var(--surface-app); color: var(--text-primary); }
+
+/* painel da esquerda: continua escuro nos dois temas, e proposital —
+   e a area de marca. O que muda e o painel do formulario. */
+.login-story {
+  background: linear-gradient(145deg, #071b18 0%, #0b3d34 52%, #007a65 100%);
+  color: #ffffff;
+}
+.login-kicker { color: #c8eee5; }
+.login-story p { color: #c4d8d3; }
+.login-story > small { color: #aac7c0; }
+
+.login-panel { background: var(--surface-app); }
+.login-card header h2 { color: var(--text-primary); }
+.login-card header p { color: var(--text-muted); }
+.login-mobile-logo { color: var(--accent-text); }
+
+.login-tabs { background: var(--surface-input); }
+.login-tabs button { color: var(--text-muted); }
+.login-tabs button.active {
+  background: var(--surface-card);
+  box-shadow: var(--shadow-sm);
+  color: var(--accent-text);
+}
+
+.login-card label { color: var(--text-secondary); }
+.login-input {
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+.login-input:focus-within { border-color: var(--border-focus); box-shadow: var(--ring-focus); }
+.login-input input {
+  background: transparent;
+  border: 0;
+  color: var(--text-primary);
+  outline: 0;
+  padding: 12px 0;
+  width: 100%;
+}
+.login-input input::placeholder { color: var(--text-faint); }
+.login-input button { background: transparent; border: 0; color: var(--text-muted); cursor: pointer; }
+
+.login-submit {
+  background: var(--accent);
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-on-accent);
+  cursor: pointer;
+  font-weight: 600;
+  padding: 13px;
+}
+.login-submit:hover:not(:disabled) { background: var(--accent-hover); }
+.login-submit:disabled { cursor: not-allowed; opacity: 0.6; }
+
+.login-divider { color: var(--text-faint); }
+.login-divider::before, .login-divider::after { background: var(--border-subtle); }
+.login-social button {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.login-social button:hover { background: var(--surface-card-hover); border-color: var(--border-default); }
+.login-help { color: var(--text-muted); }
+.login-error {
+  background: var(--danger-soft);
+  border-radius: var(--radius-sm);
+  color: var(--danger);
+  font-size: 13px;
+  padding: 10px 12px;
+}
+.login-legal-links { border-top: 1px solid var(--border-subtle); }
+.login-legal-links a { color: var(--text-muted); }
+.login-legal-links a:hover { color: var(--text-primary); }
+
+.app-loading, .pending-access { background: var(--surface-app); color: var(--text-primary); }
+
+/* ===================== TABELAS (padrao do sistema) ===================== */
+.resource-table { color: var(--text-primary); }
+.resource-table th {
+  background: var(--surface-raised);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.resource-table td { border-bottom: 1px solid var(--border-subtle); color: var(--text-secondary); }
+.resource-table tr:hover td { background: var(--surface-card-hover); }
+
+/* ===================== MODAIS ===================== */
+.catalog-picker-backdrop, .sale-modal-backdrop { background: var(--surface-overlay); }
+
+.catalog-picker, .sale-modal {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-primary);
+}
+.catalog-picker > header, .sale-modal > header,
+.catalog-picker > footer, .sale-modal > footer { border-color: var(--border-subtle); }
+.catalog-picker > header small, .sale-modal > header small { color: var(--text-muted); }
+.catalog-picker > header button, .sale-modal > header button { color: var(--text-muted); }
+
+.catalog-picker-icon { background: var(--accent-soft); color: var(--accent-text); }
+.catalog-picker-toolbar label { background: var(--surface-input); border: 1px solid var(--border-subtle); }
+.catalog-picker-toolbar input { color: var(--text-primary); }
+.catalog-picker-toolbar strong { color: var(--accent-text); }
+.catalog-picker-card { background: var(--surface-card); border: 2px solid var(--border-subtle); }
+.catalog-picker-card:hover { border-color: var(--accent); }
+.catalog-picker-check { background: var(--surface-card); border: 1px solid var(--border-default); color: var(--text-muted); }
+.catalog-picker-photo { background: var(--surface-raised); }
+.catalog-picker-photo > span { color: var(--text-faint); }
+.catalog-picker-copy small { color: var(--text-muted); }
+.catalog-picker-copy b { color: var(--accent-text); }
+.catalog-picker-state { color: var(--text-muted); }
+.catalog-picker-error { background: var(--danger-soft); border-radius: var(--radius-sm); color: var(--danger); }
+.catalog-picker-cancel { background: var(--surface-input); color: var(--text-primary); }
+.catalog-picker-send { background: var(--accent); color: var(--text-on-accent); }
+
+.sale-form label { color: var(--text-secondary); }
+.sale-form input, .sale-form select {
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+.sale-form input:focus, .sale-form select:focus { border-color: var(--border-focus); box-shadow: var(--ring-focus); outline: none; }
+.sale-cashback { background: var(--accent-soft); border: 1px solid transparent; color: var(--accent-text); }
+
+/* ===================== VENDAS ===================== */
+.sales-page { background: var(--surface-app); color: var(--text-primary); }
+.sales-head span { color: var(--accent-text); }
+.sales-head strong { color: var(--text-primary); }
+.sales-head p { color: var(--text-muted); }
+.sales-head button { background: var(--accent); color: var(--text-on-accent); }
+.sales-metrics article {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}
+.sales-metrics article > svg { background: var(--accent-soft); color: var(--accent-text); }
+.sales-metrics span { color: var(--text-muted); }
+.sales-metrics strong { color: var(--text-primary); }
+.sales-list-head > span { color: var(--text-muted); }
+.sale-row {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+}
+.sale-row small, .sale-row span { color: var(--text-muted); }
+.sale-row strong { color: var(--text-primary); }
+.sale-product > span { background: var(--accent-soft); color: var(--accent-text); }
+.cashback-chip, .meta-chip.sent { background: var(--accent-soft); color: var(--accent-text) !important; }
+.meta-chip.failed { background: var(--danger-soft); color: var(--danger) !important; }
+.sales-empty { color: var(--text-muted); }
+
+/* ===================== PAGINAS LEGAIS ===================== */
+.legal-shell { background: var(--surface-app); color: var(--text-primary); }
+.legal-header { background: var(--surface-panel); border-bottom: 1px solid var(--border-subtle); }
+.legal-header a { color: var(--text-muted); }
+.legal-header strong { color: var(--text-primary); }
+.legal-hero { border-bottom: 1px solid var(--border-subtle); }
+.legal-hero > span { background: var(--accent); color: var(--text-on-accent); }
+.legal-hero small { color: var(--text-faint); }
+.legal-hero h1 { color: var(--text-primary); }
+.legal-hero p { color: var(--text-muted); }
+.legal-hero em { color: var(--text-faint); }
+.legal-sections section { border-bottom: 1px solid var(--border-subtle); }
+.legal-sections i { background: var(--surface-input); color: var(--text-muted); }
+.legal-sections h2 { color: var(--text-primary); }
+.legal-sections p { color: var(--text-muted); }
+.legal-sections a { color: var(--accent-text); }
+.legal-footer { background: var(--surface-raised); border-top: 1px solid var(--border-subtle); color: var(--text-faint); }
+
+/* ===================== PEDIDOS / COMERCIAL ===================== */
+.orders-page, .commercial-page { background: var(--surface-app); color: var(--text-primary); }
+.order-card, .commercial-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+  color: var(--text-primary);
+}
+
+/* ===================== PAINEL LATERAL DO APP ===================== */
+.sidebar { background: var(--surface-sidebar); border-right: 1px solid var(--border-subtle); color: var(--text-primary); }
+.brand { color: var(--text-primary); }
+.nav-item {
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+.nav-item:hover { background: var(--surface-card-hover); color: var(--text-primary); }
+.nav-item.active { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.sidebar-user { border-top: 1px solid var(--border-subtle); }
+.sidebar-user small { color: var(--text-muted); }
+.sidebar-user button { border: 1px solid var(--border-strong); color: var(--text-primary); }
+.sidebar-user button:hover { background: var(--surface-input); }
+
+/* ---- barra lateral em secoes, como na referencia ---- */
+.sidebar nav { display: flex; flex-direction: column; gap: 14px; }
+.nav-secao { display: flex; flex-direction: column; gap: 1px; }
+.nav-secao-titulo {
+  color: var(--text-faint);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  padding: 0 10px 5px;
+  text-transform: uppercase;
+}
+.nav-item {
+  align-items: center;
+  display: flex;
+  font-size: 13.5px;
+  gap: 11px;
+  padding: 8px 10px;
+  text-align: left;
+  width: 100%;
+}
+.nav-item.active { background: var(--accent-soft); color: var(--accent-text); }

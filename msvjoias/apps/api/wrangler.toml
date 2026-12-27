@@ -1,0 +1,36 @@
+name = "msvjoias-api"
+main = "src/index.ts"
+compatibility_date = "2026-07-04"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "msvjoias"
+database_id = "42c7d7cb-7a96-4a1c-b0c3-3ecadce177ef"
+migrations_dir = "../../packages/db/d1/migrations"
+
+[[queues.producers]]
+binding = "META_WEBHOOK_QUEUE"
+queue = "msvjoias-webhooks"
+
+[[queues.consumers]]
+queue = "msvjoias-webhooks"
+max_batch_size = 10
+max_batch_timeout = 5
+max_retries = 5
+dead_letter_queue = "msvjoias-webhooks-dlq"
+
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "msvjoias-media"
+
+[[durable_objects.bindings]]
+name = "CONVERSATION_ROOM"
+class_name = "ConversationRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ConversationRoom"]
+
+[vars]
+# Para onde o OAuth manda a pessoa confirmar a conexao do conector.
+APP_URL = "https://msvjoias.pages.dev"

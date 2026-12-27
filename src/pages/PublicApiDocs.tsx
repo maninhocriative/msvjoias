@@ -145,7 +145,7 @@ const PublicApiDocs = () => {
           <div className="bg-gradient-to-r from-amber-500 via-orange-500 to-red-500 rounded-2xl p-8 text-white shadow-xl shadow-amber-500/20">
             <h2 className="text-3xl font-bold mb-3">API Documentation</h2>
             <p className="text-amber-100 mb-6 max-w-2xl">
-              Integre seu catálogo com Z-API, Instagram oficial Meta e APIs internas.
+              Integre seu catálogo com Z-API e APIs internas.
               Todas as APIs estão prontas para uso imediato.
             </p>
             <div className="flex flex-wrap gap-3">
@@ -510,7 +510,7 @@ const PublicApiDocs = () => {
               </div>
               <div>
                 <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Mensagens</h2>
-                <p className="text-slate-600 dark:text-slate-400">Envie e receba mensagens via WhatsApp/Instagram</p>
+                <p className="text-slate-600 dark:text-slate-400">Envie e receba mensagens via WhatsApp</p>
               </div>
             </div>
 
@@ -525,7 +525,7 @@ const PublicApiDocs = () => {
                 <ParamTable params={[
                   { name: 'phone', type: 'string', required: true, desc: 'Número com código do país' },
                   { name: 'message', type: 'string', desc: 'Conteúdo da mensagem' },
-                  { name: 'platform', type: 'string', desc: '"whatsapp" ou "instagram"' },
+                  { name: 'platform', type: 'string', desc: '"whatsapp"' },
                   { name: 'message_type', type: 'string', desc: '"text", "image", "video", "audio"' },
                   { name: 'media_url', type: 'string', desc: 'URL da mídia' },
                 ]} />
@@ -617,7 +617,7 @@ const PublicApiDocs = () => {
                 </div>
                 <div>
                   <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Canais Oficiais</h2>
-                  <p className="text-slate-600 dark:text-slate-400">Z-API para WhatsApp e API oficial Meta para Instagram</p>
+                  <p className="text-slate-600 dark:text-slate-400">Z-API para WhatsApp</p>
                 </div>
               </div>
               <div className="flex gap-2">

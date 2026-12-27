@@ -1,0 +1,122 @@
+import cors from "cors";
+import express from "express";
+import { config, conferirConfig } from "./config.js";
+import { ligarFila, rodarUmaVez } from "./fila.js";
+import { estadoDoRitmo } from "./ritmo.js";
+import { enviarTexto } from "./sender.js";
+import { desconectar, encerrar, getQr, getStatus, iniciar } from "./session.js";
+
+/**
+ * Gateway do WhatsApp da MSV Joias.
+ *
+ * Fica entre o WhatsApp e o CRM. Só ele conhece o Baileys; o CRM fala por
+ * HTTP. Se o WhatsApp mudar o protocolo, o conserto é aqui — e o CRM nem
+ * fica sabendo.
+ *
+ * Toda rota, menos /saude, exige o token. /saude fica aberta porque é o que
+ * o Render consulta para saber se o serviço está de pé.
+ */
+
+conferirConfig();
+
+const app = express();
+app.use(express.json({ limit: "2mb" }));
+app.use(cors({ origin: true }));
+
+/** Confere o token. Comparação simples: o token é longo e aleatório. */
+function autorizado(req: express.Request): boolean {
+  const cabecalho = req.headers.authorization ?? "";
+  if (!cabecalho.toLowerCase().startsWith("bearer ")) return false;
+  const recebido = cabecalho.slice(7).trim();
+  // tamanhos diferentes já descartam; iguais, compara byte a byte
+  if (recebido.length !== config.apiToken.length) return false;
+  let diferenca = 0;
+  for (let i = 0; i < recebido.length; i += 1) {
+    diferenca |= recebido.charCodeAt(i) ^ config.apiToken.charCodeAt(i);
+  }
+  return diferenca === 0;
+}
+
+app.use((req, res, next) => {
+  if (req.path === "/saude") return next();
+  if (!autorizado(req)) return res.status(401).json({ error: "Token inválido." });
+  return next();
+});
+
+app.get("/saude", (_req, res) => {
+  res.json({ ok: true, servico: "msvjoias-whatsapp-gateway", status: getStatus().status });
+});
+
+/** O CRM lê daqui o estado da conexão. O formato é o que a tela já espera. */
+app.get("/status", (_req, res) => {
+  res.json({ ...getStatus(), ritmo: estadoDoRitmo(), conta: config.contaId });
+});
+
+app.get("/qr", (_req, res) => {
+  const estado = getStatus();
+  res.json({ qrDataUrl: getQr(), status: estado.status, error: estado.error });
+});
+
+app.post("/disconnect", async (_req, res) => {
+  await desconectar();
+  res.json({ ok: true, status: getStatus().status });
+});
+
+/**
+ * Envio avulso, para o atendente respondendo no chat.
+ *
+ * Passa pelo "digitando" como qualquer outra, mas NÃO passa pelo teto diário:
+ * resposta a quem escreveu agora é conversa, não disparo. Travar isso deixaria
+ * o cliente sem resposta por causa de uma regra feita para campanha.
+ */
+app.post("/enviar", async (req, res) => {
+  const { telefone, texto } = req.body as { telefone?: string; texto?: string };
+  if (!telefone || !texto) return res.status(400).json({ error: "Informe telefone e texto." });
+  try {
+    const enviada = await enviarTexto(telefone, texto);
+    return res.json({ ok: true, ...enviada });
+  } catch (erro) {
+    const motivo = erro instanceof Error ? erro.message : String(erro);
+    return res.status(409).json({ error: motivo });
+  }
+});
+
+/** Faz a fila andar na hora, sem esperar o próximo ciclo. */
+app.post("/fila/rodar", async (_req, res) => {
+  await rodarUmaVez();
+  res.json({ ok: true, ritmo: estadoDoRitmo() });
+});
+
+app.use((erro: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error("[erro]", erro);
+  res.status(500).json({ error: "Erro interno no gateway." });
+});
+
+const servidor = app.listen(config.porta, () => {
+  console.log(`[gateway] ouvindo na porta ${config.porta}`);
+  void iniciar();
+});
+
+const intervaloFila = ligarFila();
+
+/**
+ * O plano gratuito do Render desliga o serviço após 15 minutos sem visita — e
+ * o WhatsApp cai junto. Um ping em si mesmo evita isso.
+ */
+let intervaloPing: NodeJS.Timeout | null = null;
+if (config.enderecoExterno) {
+  intervaloPing = setInterval(() => {
+    void fetch(`${config.enderecoExterno}/saude`, { signal: AbortSignal.timeout(10_000) }).catch(() => {});
+  }, 10 * 60 * 1000);
+}
+
+for (const sinal of ["SIGTERM", "SIGINT"] as const) {
+  process.once(sinal, () => {
+    console.log(`[gateway] ${sinal}: encerrando`);
+    clearInterval(intervaloFila);
+    if (intervaloPing) clearInterval(intervaloPing);
+    servidor.close();
+    // guarda a sessão antes de sair, senão o próximo deploy pede QR de novo
+    void encerrar().finally(() => process.exit(0));
+  });
+}

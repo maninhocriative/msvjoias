@@ -137,7 +137,7 @@ const ApiDocs = () => {
             <div>
               <h1 className="text-2xl font-bold text-foreground">API Interna</h1>
               <p className="text-muted-foreground text-sm">
-                Documentação para integração com Z-API, Instagram oficial Meta e APIs internas
+                Documentação para integração com Z-API e APIs internas
               </p>
             </div>
           </div>
@@ -494,7 +494,7 @@ const ApiDocs = () => {
                 <ParamTable params={[
                   { name: 'phone', type: 'string', required: true, desc: 'Telefone com código do país' },
                   { name: 'message', type: 'string', desc: 'Conteúdo da mensagem' },
-                  { name: 'platform', type: 'string', desc: '"whatsapp" ou "instagram"' },
+                  { name: 'platform', type: 'string', desc: '"whatsapp"' },
                   { name: 'message_type', type: 'string', desc: 'text, image, audio, video, document' },
                   { name: 'media_url', type: 'string', desc: 'URL da mídia (para tipos não-texto)' },
                 ]} />

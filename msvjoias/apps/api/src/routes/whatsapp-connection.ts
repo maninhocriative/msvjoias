@@ -1,0 +1,131 @@
+/**
+ * Conexao do numero de WhatsApp, pelo gateway Baileys.
+ *
+ * O QR Code mora aqui, no API Hub — nao dentro do chat. Quem opera o chat
+ * nao deveria precisar parear numero; isso e tarefa de configuracao.
+ *
+ * O token do gateway NUNCA vai para o navegador: a tela fala com esta API,
+ * e esta API fala com o gateway.
+ */
+import { jsonResponse } from "../http/cors";
+import { decifrar } from "../services/secret-crypto";
+import type { Env } from "../types";
+
+type Gateway = { url: string; token: string };
+
+async function lerGateway(env: Env): Promise<Gateway | null> {
+  const masterKey = (env as any).SECRETS_MASTER_KEY as string | undefined;
+  if (!masterKey) return null;
+
+  const r = await env.DB.prepare(
+    `SELECT field_key, value_encrypted FROM integration_secrets
+      WHERE provider = 'whatsapp' AND field_key IN ('WHATSAPP_GATEWAY_URL','WHATSAPP_GATEWAY_TOKEN')`,
+  ).all<any>();
+
+  const v: Record<string, string> = {};
+  for (const l of r.results ?? []) {
+    if (!l.value_encrypted) continue;
+    try { v[l.field_key] = await decifrar(masterKey, l.value_encrypted); } catch { /* campo ilegivel */ }
+  }
+
+  const url = (v.WHATSAPP_GATEWAY_URL ?? "").replace(/\/+$/, "");
+  const token = v.WHATSAPP_GATEWAY_TOKEN ?? "";
+  if (!url || !token) return null;
+  return { url, token };
+}
+
+async function chamarGateway(gw: Gateway, caminho: string, init: RequestInit = {}) {
+  // o gateway no plano gratuito do Render dorme; a primeira chamada acorda e demora
+  const controle = new AbortController();
+  const limite = setTimeout(() => controle.abort(), 25_000);
+  try {
+    const r = await fetch(`${gw.url}${caminho}`, {
+      ...init,
+      headers: { ...(init.headers ?? {}), authorization: `Bearer ${gw.token}` },
+      signal: controle.signal,
+    });
+    const texto = await r.text();
+    let corpo: unknown = null;
+    try { corpo = texto ? JSON.parse(texto) : null; } catch { corpo = { raw: texto.slice(0, 300) }; }
+    return { ok: r.ok, status: r.status, corpo };
+  } finally {
+    clearTimeout(limite);
+  }
+}
+
+const SEM_GATEWAY = {
+  error: "Gateway do WhatsApp não configurado. Preencha e publique o card do WhatsApp no API Hub.",
+};
+
+/** GET /whatsapp/connection — situacao da conexao do numero. */
+export async function handleWhatsAppStatus(env: Env): Promise<Response> {
+  const gw = await lerGateway(env);
+  if (!gw) return jsonResponse({ ...SEM_GATEWAY, configurado: false }, { status: 503 });
+
+  try {
+    const r = await chamarGateway(gw, "/status");
+    if (!r.ok) {
+      return jsonResponse({
+        configurado: true,
+        alcancavel: false,
+        status: "erro",
+        mensagem: `Gateway respondeu HTTP ${r.status}`,
+      });
+    }
+    const s = r.corpo as { status?: string; error?: string | null; qrReady?: boolean };
+    return jsonResponse({
+      configurado: true,
+      alcancavel: true,
+      status: s?.status ?? "desconhecido",
+      erro: s?.error ?? null,
+      qrPronto: Boolean(s?.qrReady),
+      conectado: s?.status === "conectado",
+      precisaQr: s?.status === "aguardando_qr" || s?.status === "desconectado",
+    });
+  } catch (e) {
+    const abortou = String(e).includes("abort");
+    return jsonResponse({
+      configurado: true,
+      alcancavel: false,
+      status: "erro",
+      mensagem: abortou
+        ? "O gateway não respondeu em 25s. No plano gratuito do Render ele hiberna: tente de novo em alguns segundos."
+        : `Não foi possível falar com o gateway: ${String(e).slice(0, 140)}`,
+    });
+  }
+}
+
+/** GET /whatsapp/connection/qr — QR Code para parear o numero. */
+export async function handleWhatsAppQr(env: Env): Promise<Response> {
+  const gw = await lerGateway(env);
+  if (!gw) return jsonResponse(SEM_GATEWAY, { status: 503 });
+
+  try {
+    const r = await chamarGateway(gw, "/qr");
+    const c = r.corpo as { qrDataUrl?: string | null; status?: string };
+    if (!r.ok) return jsonResponse({ error: `Gateway respondeu HTTP ${r.status}`, detalhe: c }, { status: 502 });
+
+    return jsonResponse({
+      qrDataUrl: c?.qrDataUrl ?? null,
+      status: c?.status ?? "desconhecido",
+      conectado: c?.status === "conectado",
+      // o QR do WhatsApp Web troca a cada ~20s; a tela deve repuxar
+      expiraEmSegundos: c?.qrDataUrl ? 20 : null,
+    });
+  } catch (e) {
+    return jsonResponse({ error: `Falha ao buscar o QR: ${String(e).slice(0, 160)}` }, { status: 502 });
+  }
+}
+
+/** POST /whatsapp/connection/disconnect — encerra a sessao do numero. */
+export async function handleWhatsAppDisconnect(env: Env): Promise<Response> {
+  const gw = await lerGateway(env);
+  if (!gw) return jsonResponse(SEM_GATEWAY, { status: 503 });
+
+  try {
+    const r = await chamarGateway(gw, "/disconnect", { method: "POST" });
+    return jsonResponse({ ok: r.ok, status: r.status, detalhe: r.corpo }, { status: r.ok ? 200 : 502 });
+  } catch (e) {
+    return jsonResponse({ error: `Falha ao desconectar: ${String(e).slice(0, 160)}` }, { status: 502 });
+  }
+}
