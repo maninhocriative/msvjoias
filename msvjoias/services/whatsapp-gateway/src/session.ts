@@ -220,13 +220,36 @@ export async function encerrar(): Promise<void> {
   mudar("desconectado", "Gateway encerrado.");
 }
 
-/** Desconecta de verdade e apaga a sessão: exige novo QR. */
-export async function desconectar(): Promise<void> {
-  try { await sock?.logout(); } catch { /* já pode estar fora */ }
-  await apagarSessao();
+/**
+ * Desconecta e apaga a sessão: exige novo QR.
+ *
+ * Devolve na hora. O que demora — avisar o WhatsApp e apagar a cópia no CRM —
+ * acontece depois, em segundo plano.
+ *
+ * Antes isto era tudo em sequência e a pessoa esperava: `logout()` aguarda
+ * resposta do WhatsApp (que pode nunca vir), e o DELETE da cópia tinha 20s de
+ * paciência. Somados, davam a demora que apareceu na tela.
+ *
+ * O que importa para quem clicou já aconteceu quando a função retorna: a
+ * sessão local foi solta e o estado mudou. O resto é faxina.
+ */
+export function desconectar(): void {
+  const anterior = sock;
+  sock = null;
   qrAtual = null;
   restaurou = false;
-  sock = null;
   mudar("desconectado", "Desconectado pelo painel.");
-  setTimeout(() => { void iniciar(); }, 2_000);
+
+  void (async () => {
+    // 4s de paciência: sem isso, um WhatsApp que não responde segura o
+    // processo até o timeout da biblioteca
+    await Promise.race([
+      anterior?.logout().catch(() => {}) ?? Promise.resolve(),
+      new Promise((ok) => setTimeout(ok, 4_000)),
+    ]);
+    try { anterior?.end(undefined); } catch { /* já fechado */ }
+    await apagarSessao();
+    // só então reabre, pedindo QR novo
+    void iniciar();
+  })();
 }

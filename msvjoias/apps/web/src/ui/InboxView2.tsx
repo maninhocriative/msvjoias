@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeft, Bot, Check, CheckCheck, CircleAlert, Clock3, Download, Facebook, Gift, Hand, Image, LoaderCircle, MessageCircle, Mic, MoreVertical, Paperclip, Plus, Search, Send, ShoppingBag, Smile, Square, Tags, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, Bot, Check, CheckCheck, CircleAlert, Clock3, Download, Facebook, Gift, Hand, Image, LoaderCircle, MessageCircle, Mic, MoreVertical, Paperclip, Plus, Search, Send, ShoppingBag, Smile, Square, Tags, Trash2, TriangleAlert, X } from "lucide-react";
 import { lerCentavos } from "./moeda";
 import { lerCardProduto, type CardProduto } from "./cardProduto";
 import { PlayerAudio } from "./PlayerAudio";
@@ -297,6 +297,25 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
       setEfeitoEtiqueta(efeito.customerId ? { stage: efeito.stage, total: efeito.tags.length } : null);
     }
   });
+  /**
+   * Estado do WhatsApp, não do WebSocket do CRM.
+   *
+   * O indicador mostrava "Conectado" olhando só o WebSocket interno — que
+   * continua de pé mesmo com o número desconectado. Quem atende via "verde",
+   * mandava mensagem e ela não saía.
+   *
+   * 30s: o número não cai de minuto em minuto, e consultar mais seria bater
+   * no gateway à toa.
+   */
+  const conexaoWhatsApp = useQuery({
+    queryKey: ["whatsapp-conexao"],
+    queryFn: () => apiJson<{ conectado: boolean; status: string; precisaQr: boolean; configurado: boolean }>("/whatsapp/connection"),
+    refetchInterval: 30_000,
+    staleTime: 20_000,
+  });
+  const whatsappOk = conexaoWhatsApp.data?.conectado === true;
+  const whatsappSemConfig = conexaoWhatsApp.data?.configurado === false;
+
   const labelsQuery = useQuery({ queryKey: ["lead-labels"], queryFn: fetchLeadLabels, staleTime: 5 * 60_000 });
   const labels = labelsQuery.data ?? [];
   const criarLabel = useMutation({
@@ -577,8 +596,22 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
           </div>
           <button onClick={() => conversationSearchRef.current?.focus()} type="button" aria-label="Buscar conversas"><Search size={19} /></button>
           {/* status da conexao em tempo real, como na referencia */}
-          <span className="wa-conexao" data-online={tempoReal}>
-            <i />{tempoReal ? "Conectado" : selected ? "Reconectando..." : "Selecione uma conversa"}
+          <span
+            className="wa-conexao"
+            data-online={whatsappOk}
+            data-alerta={!whatsappOk && !conexaoWhatsApp.isLoading}
+            title={whatsappOk
+              ? "Número pareado e recebendo mensagens"
+              : "Vá em Configurações › API Hub › WhatsApp para parear o número"}
+          >
+            <i />
+            {conexaoWhatsApp.isLoading
+              ? "Verificando..."
+              : whatsappOk
+                ? "Conectado"
+                : whatsappSemConfig
+                  ? "WhatsApp não configurado"
+                  : "WhatsApp desconectado"}
           </span>
         </header>
 
@@ -661,6 +694,18 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
               {newMessageCount > 0 ? <button className="wa-new-messages" onClick={scrollToLatest} type="button"><ArrowDown size={17} />{newMessageCount} nova{newMessageCount === 1 ? "" : "s"}</button> : null}
             </div>
 
+            {!whatsappOk && !conexaoWhatsApp.isLoading ? (
+              <div className="wa-desconectado">
+                <TriangleAlert size={15} />
+                <span>
+                  <strong>WhatsApp desconectado.</strong>{" "}
+                  {whatsappSemConfig
+                    ? "O gateway ainda não foi configurado."
+                    : "O que você enviar fica na fila e sai quando o número voltar."}
+                </span>
+                <button onClick={() => onNavigate?.("settings")} type="button">Parear número</button>
+              </div>
+            ) : null}
             {recording ? (
               <div className="wa-gravando">
                 <span className="wa-gravando-ponto" />

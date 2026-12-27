@@ -57,8 +57,9 @@ app.get("/qr", (_req, res) => {
   res.json({ qrDataUrl: getQr(), status: estado.status, error: estado.error });
 });
 
-app.post("/disconnect", async (_req, res) => {
-  await desconectar();
+app.post("/disconnect", (_req, res) => {
+  // desconectar() devolve na hora; a faxina continua em segundo plano
+  desconectar();
   res.json({ ok: true, status: getStatus().status });
 });
 

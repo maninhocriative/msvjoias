@@ -34,10 +34,15 @@ async function lerGateway(env: Env): Promise<Gateway | null> {
   return { url, token };
 }
 
-async function chamarGateway(gw: Gateway, caminho: string, init: RequestInit = {}) {
-  // o gateway no plano gratuito do Render dorme; a primeira chamada acorda e demora
+/**
+ * `esperaMs`: 25s é o tempo de acordar o Render quando ele dormiu, e vale
+ * para consultar estado ou pedir QR. Mas para DESCONECTAR não: o gateway
+ * responde na hora e faz a faxina depois, então esperar 25s ali só deixaria
+ * a tela parada à toa.
+ */
+async function chamarGateway(gw: Gateway, caminho: string, init: RequestInit = {}, esperaMs = 25_000) {
   const controle = new AbortController();
-  const limite = setTimeout(() => controle.abort(), 25_000);
+  const limite = setTimeout(() => controle.abort(), esperaMs);
   try {
     const r = await fetch(`${gw.url}${caminho}`, {
       ...init,
@@ -123,7 +128,7 @@ export async function handleWhatsAppDisconnect(env: Env): Promise<Response> {
   if (!gw) return jsonResponse(SEM_GATEWAY, { status: 503 });
 
   try {
-    const r = await chamarGateway(gw, "/disconnect", { method: "POST" });
+    const r = await chamarGateway(gw, "/disconnect", { method: "POST" }, 8_000);
     return jsonResponse({ ok: r.ok, status: r.status, detalhe: r.corpo }, { status: r.ok ? 200 : 502 });
   } catch (e) {
     return jsonResponse({ error: `Falha ao desconectar: ${String(e).slice(0, 160)}` }, { status: 502 });

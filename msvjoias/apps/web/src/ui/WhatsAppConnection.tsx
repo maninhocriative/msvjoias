@@ -39,6 +39,7 @@ export function WhatsAppConnection() {
   const [qr, setQr] = useState<string | null>(null);
   const [buscandoQr, setBuscandoQr] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [desconectando, setDesconectando] = useState(false);
   const [mostrarQr, setMostrarQr] = useState(false);
   const timerQr = useRef<number | null>(null);
 
@@ -96,13 +97,22 @@ export function WhatsAppConnection() {
   }, [mostrarQr, lerQr]);
 
   async function desconectar() {
+    if (desconectando) return;
+    // sem confirmação, um clique errado derruba o atendimento do dia
+    if (!window.confirm("Desconectar o número?\n\nSerá preciso ler o QR Code de novo para voltar a receber mensagens.")) return;
+
+    setDesconectando(true);
+    setErro("");
+    // a tela já mostra o resultado: o gateway solta a sessão antes de responder
+    setQr(null);
+    setMostrarQr(false);
     try {
       await apiJson("/whatsapp/connection/disconnect", { method: "POST" });
-      setQr(null);
-      setMostrarQr(false);
-      void lerStatus();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao desconectar");
+    } finally {
+      setDesconectando(false);
+      void lerStatus();
     }
   }
 
@@ -182,8 +192,9 @@ export function WhatsAppConnection() {
         ) : null}
 
         {conectado ? (
-          <button type="button" className="hub-btn hub-btn-ghost" onClick={() => void desconectar()}>
-            <LogOut size={14} /> Desconectar número
+          <button type="button" className="hub-btn hub-btn-ghost" disabled={desconectando} onClick={() => void desconectar()}>
+            {desconectando ? <Loader2 className="spin" size={14} /> : <LogOut size={14} />}
+            {desconectando ? " Desconectando..." : " Desconectar número"}
           </button>
         ) : null}
 

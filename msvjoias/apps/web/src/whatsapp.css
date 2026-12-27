@@ -1484,3 +1484,40 @@
   color: #fff;
 }
 .wa-composer > button.gravar.recording:hover { background: var(--danger); filter: brightness(1.1); }
+
+
+/* ================= aviso de WhatsApp fora do ar =================
+ * O indicador do topo dizia "Conectado" olhando só o WebSocket do CRM, que
+ * continua de pé com o número desconectado. Quem atendia via verde, mandava
+ * mensagem e ela não saía.
+ */
+.wa-conexao[data-alerta="true"] { color: var(--warning); }
+.wa-conexao[data-alerta="true"] > i {
+  animation: wa-pulso 1.6s ease-in-out infinite;
+  background: var(--warning);
+}
+
+.wa-desconectado {
+  align-items: center;
+  background: color-mix(in srgb, var(--warning) 14%, var(--wa-panel-header));
+  border-top: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  display: flex;
+  flex: 0 0 auto;
+  gap: 10px;
+  padding: 11px 16px;
+}
+.wa-desconectado > svg { color: var(--warning); flex: 0 0 auto; }
+.wa-desconectado > span { color: var(--text-secondary); flex: 1; font-size: 12.5px; line-height: 1.45; }
+.wa-desconectado strong { color: var(--warning); }
+.wa-desconectado > button {
+  background: var(--warning);
+  border: 0;
+  border-radius: 9px;
+  color: #26190a;
+  cursor: pointer;
+  flex: 0 0 auto;
+  font-size: 12.5px;
+  font-weight: 650;
+  padding: 8px 14px;
+}
+.wa-desconectado > button:hover { filter: brightness(1.08); }
