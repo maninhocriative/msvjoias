@@ -208,3 +208,43 @@ export function normalizar(m: WAMessage, telefoneResolvido?: string | null): Men
     contaId: config.contaId,
   };
 }
+
+
+/**
+ * Recibos de entrega: o que faz o relógio virar ✓ e depois ✓✓.
+ *
+ * O WhatsApp confirma em etapas — saiu, chegou no aparelho, foi lida. Sem
+ * ouvir `messages.update`, a mensagem fica para sempre com o relógio na
+ * tela, mesmo já tendo chegado. Quem atende não sabe se o cliente recebeu.
+ *
+ * Números do Baileys: 1 pendente, 2 no servidor, 3 entregue, 4 lida.
+ */
+const SITUACOES: Record<number, string> = { 1: "sending", 2: "sent", 3: "delivered", 4: "read", 5: "read" };
+
+export type Recibo = { externalId: string; status: string };
+
+export function recibosDe(atualizacoes: Array<{ key: { id?: string | null; fromMe?: boolean | null }; update: { status?: number | null } }>): Recibo[] {
+  const saida: Recibo[] = [];
+  for (const { key, update } of atualizacoes) {
+    // só interessam as que saíram daqui: o status das recebidas é do outro lado
+    if (!key.fromMe || !key.id) continue;
+    const status = SITUACOES[Number(update.status ?? 0)];
+    if (status) saida.push({ externalId: key.id, status });
+  }
+  return saida;
+}
+
+export async function entregarRecibos(recibos: Recibo[]): Promise<void> {
+  if (!recibos.length) return;
+  try {
+    await fetch(`${config.crmUrl}/whatsapp/recibos`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${config.crmToken}` },
+      body: JSON.stringify({ recibos }),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (erro) {
+    // recibo perdido só atrasa o tique; a mensagem já saiu
+    console.warn("[recibo] falha ao entregar:", String(erro).slice(0, 100));
+  }
+}

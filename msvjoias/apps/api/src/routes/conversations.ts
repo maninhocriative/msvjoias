@@ -1,4 +1,5 @@
 import { jsonResponse } from "../http/cors";
+import { decifrar as decifrarSegredo } from "../services/secret-crypto";
 import { espelharNoCliente } from "./lead-labels";
 import { supabaseGet } from "../services/supabase-rest";
 import type { Env } from "../types";
@@ -165,17 +166,15 @@ export async function handleSendConversationMessage(env: Env, conversationId: st
     }
 
     /**
-     * O envio vai para a OUTBOX, não direto para o WhatsApp.
+     * Resposta de atendente sai NA HORA; a fila é para o que o sistema manda
+     * sozinho.
      *
-     * Antes chamava a Meta Cloud API — que não usamos mais e nem está
-     * configurada, daí o "WhatsApp Cloud API is not configured" na tela.
-     * Agora quem envia é o gateway Baileys, que retira da fila uma por vez
-     * e respeita o intervalo entre mensagens. É essa fila que protege o
-     * número: envio direto daqui seria uma rajada a cada clique.
+     * Eu tinha posto tudo na fila, e o intervalo de 20–70s virou espera para
+     * quem está conversando com o cliente ao vivo. Isso inverte o propósito
+     * da trava: ela existe para disparo em massa, não para conversa.
      *
-     * A resposta é 202: aceita para envio, não "enviada". A tela mostra o
-     * relógio até o gateway confirmar — dizer "enviada" antes de sair seria
-     * mentir para quem está atendendo.
+     * Se o gateway não responder, aí sim cai na fila — melhor sair com
+     * atraso do que não sair.
      */
     const agora = new Date().toISOString();
     const id = crypto.randomUUID();
@@ -185,6 +184,40 @@ export async function handleSendConversationMessage(env: Env, conversationId: st
     const conversa = await env.DB.prepare(
       "SELECT channel_account_id FROM conversations WHERE id = ?",
     ).bind(conversationId).first<{ channel_account_id: string | null }>();
+
+    // tenta na hora; só texto, porque mídia ainda precisa passar pelo R2
+    let idExterno: string | null = null;
+    let saiuAgora = false;
+    if (!payload.media_url && message) {
+      const direto = await enviarPeloGateway(env, String(payload.phone), message);
+      if (direto.ok) {
+        idExterno = direto.id;
+        saiuAgora = true;
+      } else if (direto.motivo) {
+        console.warn("[envio] gateway recusou, caindo na fila:", direto.motivo);
+      }
+    }
+
+    if (saiuAgora) {
+      await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO messages (id, conversation_id, channel, direction, sender_type, agent_name, body,
+                                 normalized_body, message_type, external_message_id, status,
+                                 channel_account_id, created_at, updated_at)
+           VALUES (?, ?, 'whatsapp', 'outbound', 'human', 'humano', ?, ?, ?, ?, 'sent', ?, ?, ?)`,
+        ).bind(
+          id, conversationId, message || null, message.toLowerCase() || null, tipo,
+          idExterno, conversa?.channel_account_id ?? null, agora, agora,
+        ),
+        env.DB.prepare(
+          `UPDATE conversations SET automation_paused = 1, human_takeover = 1, human_required = 0,
+                                   status = 'human_active', current_agent = 'human',
+                                   last_message_text = ?, last_message_at = ?, last_agent_message_at = ?, updated_at = ?
+            WHERE id = ?`,
+        ).bind(message || tipo || "Mídia", agora, agora, agora, conversationId),
+      ]);
+      return jsonResponse({ ok: true, message: { id, external_message_id: idExterno, status: "sent", created_at: agora } });
+    }
 
     await env.DB.batch([
       env.DB.prepare(
@@ -570,4 +603,51 @@ function normalizeChannel(value: string): string {
 function clampLimit(value: number): number {
   if (!Number.isFinite(value)) return 80;
   return Math.max(30, Math.min(120, Math.trunc(value)));
+}
+
+
+/**
+ * Manda direto pelo gateway, sem passar pela fila.
+ *
+ * Usado só para resposta de atendente. Devolve o motivo quando falha, para
+ * quem chamou decidir enfileirar — e para o log dizer por quê, em vez de
+ * "não funcionou".
+ */
+async function enviarPeloGateway(
+  env: Env,
+  telefone: string,
+  texto: string,
+): Promise<{ ok: boolean; id: string | null; motivo?: string }> {
+  const masterKey = (env as unknown as { SECRETS_MASTER_KEY?: string }).SECRETS_MASTER_KEY;
+  if (!masterKey) return { ok: false, id: null, motivo: "sem chave mestra" };
+
+  const linhas = await env.DB.prepare(
+    `SELECT field_key, value_encrypted FROM integration_secrets
+      WHERE provider = 'whatsapp' AND field_key IN ('WHATSAPP_GATEWAY_URL','WHATSAPP_GATEWAY_TOKEN')`,
+  ).all<{ field_key: string; value_encrypted: string | null }>();
+
+  const valores: Record<string, string> = {};
+  for (const linha of linhas.results ?? []) {
+    if (!linha.value_encrypted) continue;
+    try { valores[linha.field_key] = await decifrarSegredo(masterKey, linha.value_encrypted); } catch { /* ilegível */ }
+  }
+
+  const url = (valores.WHATSAPP_GATEWAY_URL ?? "").replace(/\/+$/, "");
+  const token = valores.WHATSAPP_GATEWAY_TOKEN ?? "";
+  if (!url || !token) return { ok: false, id: null, motivo: "gateway não configurado" };
+
+  try {
+    // 20s: o gateway mostra "digitando" antes de enviar, o que leva alguns segundos
+    const resposta = await fetch(`${url}/enviar`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify({ telefone: telefone.replace(/\D/g, ""), texto }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const corpo = (await resposta.json().catch(() => ({}))) as { ok?: boolean; id?: string; error?: string };
+    if (!resposta.ok || !corpo.ok) return { ok: false, id: null, motivo: corpo.error ?? `HTTP ${resposta.status}` };
+    return { ok: true, id: corpo.id ?? null };
+  } catch (erro) {
+    return { ok: false, id: null, motivo: String(erro).slice(0, 120) };
+  }
 }

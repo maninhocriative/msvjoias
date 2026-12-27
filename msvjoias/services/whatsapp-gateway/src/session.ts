@@ -9,7 +9,7 @@ import QRCode from "qrcode";
 import { alertar } from "./alerta.js";
 import { apagarSessao, guardarSessao, restaurarSessao } from "./auth-backup.js";
 import { config } from "./config.js";
-import { digitosDoJid, ehLid, entregarAoCrm, normalizar } from "./inbox.js";
+import { digitosDoJid, ehLid, entregarAoCrm, entregarRecibos, normalizar, recibosDe } from "./inbox.js";
 
 /**
  * A conexão com o WhatsApp.
@@ -138,6 +138,10 @@ async function abrirDeVerdade(): Promise<void> {
       mudar("desconectado", `Conexão caiu (código ${codigo ?? "?"}). Nova tentativa em ${Math.round(espera / 1000)}s.`, codigo);
       setTimeout(() => { void iniciar(); }, espera);
     }
+  });
+
+  sock.ev.on("messages.update", async (atualizacoes) => {
+    await entregarRecibos(recibosDe(atualizacoes as never));
   });
 
   sock.ev.on("messages.upsert", async ({ messages, type }) => {

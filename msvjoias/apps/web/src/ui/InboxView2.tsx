@@ -50,6 +50,14 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
   const [detailsOpen, setDetailsOpen] = useState(false);
   // qual modal de acao esta aberto no cabecalho da conversa
   const [painel, setPainel] = useState<"etiquetas" | "dados" | null>(null);
+  /**
+   * Arquivos escolhidos, à espera de confirmação.
+   *
+   * Antes o arquivo saía no instante em que era escolhido: sem ver o que ia,
+   * sem legenda, sem como desistir. Mandar a foto errada para um cliente não
+   * tem desfazer.
+   */
+  const [previaMidia, setPreviaMidia] = useState<{ arquivos: File[]; tipo: "image" | "attachment"; legenda: string } | null>(null);
   const [efeitoEtiqueta, setEfeitoEtiqueta] = useState<{ stage: string | null; total: number } | null>(null);
   const [newMessageCount, setNewMessageCount] = useState(0);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -385,20 +393,26 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
     }
   }
 
-  async function handleFileChange(lista: FileList | null) {
+  function handleFileChange(lista: FileList | null) {
     const arquivos = Array.from(lista ?? []).slice(0, 20);
     if (!arquivos.length || !selected) return;
-    sendMediaInBackground(arquivos, "attachment");
+    setPreviaMidia({ arquivos, tipo: "attachment", legenda: "" });
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
   function handleImageFiles(list: FileList | null) {
     const files = Array.from(list ?? []).filter((file) => file.type.startsWith("image/")).slice(0, 20);
-    if (files.length) sendMediaInBackground(files, "image");
+    if (files.length) setPreviaMidia({ arquivos: files, tipo: "image", legenda: "" });
     if (imageInputRef.current) imageInputRef.current.value = "";
   }
 
-  function sendMediaInBackground(files: File[], kind: "image" | "attachment") {
+  function confirmarEnvioDeMidia() {
+    if (!previaMidia) return;
+    sendMediaInBackground(previaMidia.arquivos, previaMidia.tipo, previaMidia.legenda || undefined);
+    setPreviaMidia(null);
+  }
+
+  function sendMediaInBackground(files: File[], kind: "image" | "attachment", legenda?: string) {
     if (!selected || !files.length) return;
     const conversation = selected;
     setMediaBatch({ total: files.length, done: 0, failed: 0 });
@@ -415,7 +429,8 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
               : file.type.startsWith("audio/")
                 ? "audio"
                 : "document";
-          await sendConversationMessage({ conversation, message: file.name, messageType, mediaUrl: uploaded.url });
+          // a legenda vale para o lote; sem ela, o nome do arquivo
+          await sendConversationMessage({ conversation, message: legenda || file.name, messageType, mediaUrl: uploaded.url });
         },
         (p) => setMediaBatch(p),
       );
@@ -573,6 +588,20 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
               {newMessageCount > 0 ? <button className="wa-new-messages" onClick={scrollToLatest} type="button"><ArrowDown size={17} />{newMessageCount} nova{newMessageCount === 1 ? "" : "s"}</button> : null}
             </div>
 
+            {previaMidia ? (
+              <PreviaDeMidia
+                legenda={previaMidia.legenda}
+                arquivos={previaMidia.arquivos}
+                onLegenda={(texto) => setPreviaMidia((atual) => (atual ? { ...atual, legenda: texto } : atual))}
+                onRemover={(indice) => setPreviaMidia((atual) => {
+                  if (!atual) return atual;
+                  const restantes = atual.arquivos.filter((_, i) => i !== indice);
+                  return restantes.length ? { ...atual, arquivos: restantes } : null;
+                })}
+                onCancelar={() => setPreviaMidia(null)}
+                onEnviar={confirmarEnvioDeMidia}
+              />
+            ) : null}
             {recordedAudio ? <div className="wa-audio-draft"><audio controls preload="metadata" src={recordedAudio.url} /><button type="button" onClick={discardRecordedAudio} aria-label="Descartar audio"><X size={20} /></button><button className="send" type="button" onClick={sendRecordedAudio} aria-label="Enviar audio"><Send size={20} /></button></div> : null}
 {emojiOpen ? <div className="wa-emoji-picker" role="dialog" aria-label="Escolher emoji">{["😀","😂","😍","🥰","😊","👍","👏","🙏","❤️","🔥","🎉","✅","👀","😉","🤝","💎"].map((emoji) => <button key={emoji} onClick={() => { setDraft((value) => value + emoji); setEmojiOpen(false); composerRef.current?.focus(); }} type="button">{emoji}</button>)}</div> : null}
                         <footer className="wa-composer">
@@ -676,6 +705,74 @@ function relativeSeen(elapsed: number, seenAt: string) {
   return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(seenAt));
 }
 
+
+/**
+ * O que vai ser enviado, antes de ir.
+ *
+ * Mostra cada arquivo, deixa tirar um da lista e escrever a legenda. Enter
+ * envia, Esc cancela — como no WhatsApp.
+ */
+function PreviaDeMidia({ arquivos, legenda, onLegenda, onRemover, onCancelar, onEnviar }: {
+  arquivos: File[];
+  legenda: string;
+  onLegenda: (texto: string) => void;
+  onRemover: (indice: number) => void;
+  onCancelar: () => void;
+  onEnviar: () => void;
+}) {
+  const [urls, setUrls] = useState<string[]>([]);
+
+  useEffect(() => {
+    const criadas = arquivos.map((a) => (a.type.startsWith("image/") ? URL.createObjectURL(a) : ""));
+    setUrls(criadas);
+    // sem revogar, cada escolha de arquivo deixa um blob preso na memória
+    return () => criadas.forEach((u) => u && URL.revokeObjectURL(u));
+  }, [arquivos]);
+
+  useEffect(() => {
+    const aoTeclar = (evento: KeyboardEvent) => { if (evento.key === "Escape") onCancelar(); };
+    window.addEventListener("keydown", aoTeclar);
+    return () => window.removeEventListener("keydown", aoTeclar);
+  }, [onCancelar]);
+
+  const peso = arquivos.reduce((soma, a) => soma + a.size, 0);
+
+  return (
+    <div className="wa-previa">
+      <header>
+        <strong>{arquivos.length} arquivo{arquivos.length === 1 ? "" : "s"}</strong>
+        <small>{(peso / 1024 / 1024).toFixed(1)} MB</small>
+        <button onClick={onCancelar} type="button" aria-label="Cancelar envio"><X size={18} /></button>
+      </header>
+
+      <div className="wa-previa-itens">
+        {arquivos.map((arquivo, indice) => (
+          <div className="wa-previa-item" key={`${arquivo.name}-${indice}`}>
+            {urls[indice]
+              ? <img alt={arquivo.name} src={urls[indice]} />
+              : <span className="wa-previa-arquivo"><Paperclip size={18} />{arquivo.name.slice(0, 18)}</span>}
+            <button onClick={() => onRemover(indice)} type="button" aria-label={`Tirar ${arquivo.name}`}>
+              <X size={13} />
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div className="wa-previa-acoes">
+        <input
+          autoFocus
+          onChange={(evento) => onLegenda(evento.target.value)}
+          onKeyDown={(evento) => { if (evento.key === "Enter") { evento.preventDefault(); onEnviar(); } }}
+          placeholder="Legenda (opcional)"
+          value={legenda}
+        />
+        <button className="wa-previa-enviar" onClick={onEnviar} type="button">
+          <Send size={17} />Enviar
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /** Qual etiqueta mostrar no botao: a etapa do funil vem antes das livres. */
 function etiquetaPrincipal(conversa: Conversation, labels: LeadLabel[]): string | null {

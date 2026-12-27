@@ -323,3 +323,50 @@ export async function handleFilaResultado(env: Env, id: string, request: Request
 
   return jsonResponse({ ok: true, registrado: "falha" });
 }
+
+
+/**
+ * POST /whatsapp/recibos — o gateway avisa que a mensagem avançou.
+ *
+ * É o que faz o relógio virar ✓ e depois ✓✓ na tela. Sem isto a mensagem
+ * fica com o relógio para sempre, mesmo já tendo chegado — e quem atende não
+ * sabe se o cliente recebeu.
+ */
+export async function handleRecibos(env: Env, request: Request): Promise<Response> {
+  if (!(await doGateway(env, request))) return recusar();
+
+  const corpo = (await request.json().catch(() => ({}))) as {
+    recibos?: Array<{ externalId: string; status: string }>;
+  };
+  const recibos = corpo.recibos ?? [];
+  if (!recibos.length) return jsonResponse({ ok: true, atualizados: 0 });
+
+  const agora = new Date().toISOString();
+  const comandos = recibos.map((r) =>
+    env.DB.prepare(
+      `UPDATE messages SET status = ?, updated_at = ?
+        WHERE external_message_id = ?
+          AND status IN ('sending', 'sent', 'delivered')
+          AND status <> ?`,
+    ).bind(r.status, agora, r.externalId, r.status),
+  );
+  await env.DB.batch(comandos);
+
+  // avisa a tela, senão o tique só muda no próximo recarregamento
+  const conversas = await env.DB.prepare(
+    `SELECT DISTINCT conversation_id FROM messages
+      WHERE external_message_id IN (${recibos.map(() => "?").join(",")})`,
+  ).bind(...recibos.map((r) => r.externalId)).all<{ conversation_id: string }>();
+
+  for (const linha of conversas.results ?? []) {
+    try {
+      const sala = env.CONVERSATION_ROOM.get(env.CONVERSATION_ROOM.idFromName(linha.conversation_id));
+      await sala.fetch("https://conversation-room.internal/broadcast", {
+        method: "POST",
+        body: JSON.stringify({ type: "status", conversationId: linha.conversation_id }),
+      });
+    } catch { /* aviso é melhor esforço */ }
+  }
+
+  return jsonResponse({ ok: true, atualizados: recibos.length });
+}

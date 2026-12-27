@@ -1,6 +1,6 @@
 import { handleMetaWebhookGet, handleMetaWebhookPost } from "./routes/webhooks/meta";
 import { vigiarGateway } from "./vigia";
-import { handleSessao, handleEntrada, handleFila, handleFilaResultado } from "./routes/whatsapp-gateway";
+import { handleSessao, handleEntrada, handleFila, handleFilaResultado, handleRecibos } from "./routes/whatsapp-gateway";
 import { handleOrders, handleOrderDetail, handleOrderStages, handleCreateOrder, handleUpdateOrder, handleDeleteOrder } from "./routes/orders";
 import { handleOpenApi } from "./routes/openapi";
 import { handlePainel, handleEspera, handleAtendimentos, handleVendasConector, handleClientesPendentes, handleLerConversa, handleEnviarPeloConector } from "./routes/conector";
@@ -63,6 +63,7 @@ export default {
       // circulo. Cada rota se protege sozinha (PKCE, segredo do cliente).
       url.pathname === "/whatsapp/sessao" ||
       url.pathname === "/whatsapp/entrada" ||
+      url.pathname === "/whatsapp/recibos" ||
       url.pathname === "/whatsapp/fila" ||
       url.pathname.startsWith("/whatsapp/fila/") ||
       url.pathname === "/openapi.json" ||
@@ -98,6 +99,9 @@ export default {
     }
     if (url.pathname === "/whatsapp/entrada" && request.method === "POST") {
       return handleEntrada(env, request);
+    }
+    if (url.pathname === "/whatsapp/recibos" && request.method === "POST") {
+      return handleRecibos(env, request);
     }
     if (url.pathname === "/whatsapp/fila" && request.method === "GET") {
       return handleFila(env, request);
