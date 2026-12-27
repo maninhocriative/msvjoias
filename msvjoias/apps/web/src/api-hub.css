@@ -748,3 +748,30 @@
 .gpt-painel .gpt-criar { display: flex; gap: 9px; }
 .gpt-painel .gpt-criar input { flex: 1 1 auto; min-width: 0; }
 .gpt-urls .gpt-url:last-of-type { margin-bottom: 0; }
+
+/* ================= Diagnóstico =================
+ * Os cartões ficavam a 14px um do outro e liam como um bloco só. Mais
+ * espaço e borda própria separam o que é cada número.
+ */
+.diag-numeros {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  margin-bottom: 20px;
+}
+.diag-numeros > * { margin: 0; }
+
+.diag-atualizado {
+  align-items: center;
+  color: var(--accent-text);
+  display: inline-flex;
+  font-size: 12px;
+  gap: 5px;
+  /* aparece e some sem empurrar os botões ao lado */
+  animation: diag-surge 220ms ease;
+  white-space: nowrap;
+}
+@keyframes diag-surge {
+  from { opacity: 0; transform: translateX(6px); }
+  to { opacity: 1; transform: none; }
+}

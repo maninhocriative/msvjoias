@@ -5,9 +5,9 @@
  * carregar, não havia onde olhar. Aqui cada erro aparece com tela, rota,
  * status e quantas vezes aconteceu.
  */
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
-  Bug, CheckCheck, ChevronDown, ChevronRight, RefreshCw, Trash2, TriangleAlert,
+  Bug, Check, CheckCheck, ChevronDown, ChevronRight, Clock, Layers, RefreshCw, Trash2, TriangleAlert,
 } from "lucide-react";
 import { apiJson } from "../api/client";
 import {
@@ -43,11 +43,30 @@ export function DiagnosticoView() {
   const [expandido, setExpandido] = useState<string | null>(null);
   const invalidar = useInvalidar();
 
-  const { data, isLoading, error, refetch } = useApiQuery<Resposta>(
+  const { data, isLoading, isFetching, error, refetch } = useApiQuery<Resposta>(
     ["errors", verResolvidos],
     `/errors?resolvidos=${verResolvidos ? 1 : 0}`,
     { staleTime: 10_000 },
   );
+
+  /**
+   * "Atualizado agora", por alguns segundos.
+   *
+   * O botão buscava de verdade, mas quando nada mudava não havia sinal
+   * nenhum na tela — e clicar sem resposta parece botão quebrado. O aviso
+   * confirma que a busca aconteceu, mesmo quando o resultado é igual.
+   */
+  const [atualizadoEm, setAtualizadoEm] = useState<number | null>(null);
+  useEffect(() => {
+    if (!atualizadoEm) return;
+    const id = window.setTimeout(() => setAtualizadoEm(null), 2600);
+    return () => window.clearTimeout(id);
+  }, [atualizadoEm]);
+
+  async function atualizar() {
+    await refetch();
+    setAtualizadoEm(Date.now());
+  }
 
   async function resolver(id: string) {
     await apiJson(`/errors/${id}`, { method: "PATCH", body: JSON.stringify({ resolvido: true }) });
@@ -64,12 +83,17 @@ export function DiagnosticoView() {
 
   return (
     <>
-      <StatRow>
+      {/*
+        * Os números são sempre dos erros ABERTOS, mesmo olhando os resolvidos:
+        * é o que a pessoa precisa saber. O rótulo diz isso, senão parecia que
+        * o topo não acompanhava a lista.
+        */}
+      <div className="diag-numeros">
         <Stat icon={<Bug size={18} />} label="Erros abertos" value={r?.abertos ?? "—"} tone={r?.abertos ? "erro" : "ok"} />
-        <Stat icon={<RefreshCw size={18} />} label="Ocorrências" value={r?.ocorrencias ?? "—"} hint="Somadas" />
+        <Stat icon={<Layers size={18} />} label="Ocorrências" value={r?.ocorrencias ?? "—"} hint="Somadas" />
         <Stat icon={<TriangleAlert size={18} />} label="Fatais" value={r?.fatais ?? "—"} tone={r?.fatais ? "erro" : "neutro"} />
-        <Stat icon={<RefreshCw size={18} />} label="Últimas 24h" value={r?.ultimas24h ?? "—"} tone={r?.ultimas24h ? "aviso" : "neutro"} />
-      </StatRow>
+        <Stat icon={<Clock size={18} />} label="Últimas 24h" value={r?.ultimas24h ?? "—"} tone={r?.ultimas24h ? "aviso" : "neutro"} />
+      </div>
 
       <Card
         title={verResolvidos ? "Erros resolvidos" : "Erros abertos"}
@@ -77,10 +101,18 @@ export function DiagnosticoView() {
         padded={false}
         actions={
           <>
-            <Button size="sm" onClick={() => setVerResolvidos((v) => !v)}>
+            {atualizadoEm ? <span className="diag-atualizado"><Check size={13} />Atualizado agora</span> : null}
+            <Button size="sm" variant={verResolvidos ? "primary" : undefined} onClick={() => setVerResolvidos((v) => !v)}>
               {verResolvidos ? "Ver abertos" : "Ver resolvidos"}
             </Button>
-            <Button size="sm" icon={<RefreshCw size={14} />} onClick={() => void refetch()}>Atualizar</Button>
+            <Button
+              size="sm"
+              icon={<RefreshCw className={isFetching ? "spin" : undefined} size={14} />}
+              loading={isFetching}
+              onClick={() => void atualizar()}
+            >
+              Atualizar
+            </Button>
             {verResolvidos ? (
               <Button size="sm" variant="danger" icon={<Trash2 size={14} />} onClick={() => void limpar()}>Limpar</Button>
             ) : null}
