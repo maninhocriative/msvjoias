@@ -1,4 +1,5 @@
 import { handleMetaWebhookGet, handleMetaWebhookPost } from "./routes/webhooks/meta";
+import { handleMcp, handleRecursoProtegido, naoAutorizado } from "./routes/mcp";
 import { vigiarGateway } from "./vigia";
 import { handleSessao, handleEntrada, handleFila, handleFilaResultado, handleRecibos, handleMidiaRecebida } from "./routes/whatsapp-gateway";
 import { handleOrders, handleOrderDetail, handleOrderStages, handleCreateOrder, handleUpdateOrder, handleDeleteOrder } from "./routes/orders";
@@ -68,24 +69,52 @@ export default {
       url.pathname === "/whatsapp/fila" ||
       url.pathname.startsWith("/whatsapp/fila/") ||
       url.pathname === "/openapi.json" ||
+      url.pathname === "/.well-known/oauth-protected-resource" ||
       url.pathname === "/.well-known/oauth-authorization-server" ||
       url.pathname === "/.well-known/openid-configuration" ||
       url.pathname === "/oauth/authorize" ||
       url.pathname === "/oauth/token" ||
       url.pathname === "/oauth/revoke" ||
       (url.pathname === "/errors" && request.method === "POST");
+    // o cliente MCP precisa de OPTIONS liberado para o preflight
+    if (url.pathname === "/mcp" && request.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "access-control-allow-origin": "*",
+          "access-control-allow-methods": "GET,POST,DELETE,OPTIONS",
+          "access-control-allow-headers": "content-type,authorization,mcp-protocol-version,mcp-session-id",
+        },
+      });
+    }
+
     let principal: AuthPrincipal | null = null;
     if (!isPublicRequest) {
       principal = await authenticateRequest(env, request);
-      if (!principal) return jsonResponse({ error: "Unauthorized" }, { status: 401 });
+      if (!principal) {
+        /**
+         * O 401 do MCP carrega `WWW-Authenticate` apontando para a
+         * descoberta. Um 401 seco faria o ChatGPT pedir uma chave de API —
+         * que conector MCP não aceita — em vez de oferecer o login.
+         */
+        if (url.pathname === "/mcp") return naoAutorizado(request);
+        return jsonResponse({ error: "Unauthorized" }, { status: 401 });
+      }
       if (!principal.active || !principal.approved) {
         return jsonResponse({ error: "Acesso pendente de aprovação ou desativado" }, { status: 403 });
       }
     }
 
-    // Conector com escopo de leitura nao escreve, por mais que a pessoa que
-    // autorizou possa. Ler relatorio nao da direito de mandar mensagem.
-    if (principal?.conector && principal.somenteLeitura && request.method !== "GET") {
+    /* Conector com escopo de leitura nao escreve, por mais que a pessoa que
+     * autorizou possa. Ler relatorio nao da direito de mandar mensagem.
+     *
+     * O /mcp fica de fora desta trava porque JSON-RPC manda TUDO por POST,
+     * ate "me diga quem esta esperando". Barrar por metodo aqui deixaria o
+     * conector de leitura sem nenhuma ferramenta. Quem separa leitura de
+     * escrita la e a marca `escrita` de cada ferramenta, conferida duas
+     * vezes em routes/mcp.ts: ao listar e ao chamar. */
+    const souMcp = url.pathname === "/mcp" || url.pathname.startsWith("/mcp/");
+    if (principal?.conector && principal.somenteLeitura && request.method !== "GET" && !souMcp) {
       return jsonResponse(
         { error: "Este conector tem permissao apenas de leitura (escopo crm.read)." },
         { status: 403 },
@@ -142,6 +171,12 @@ export default {
       return handleDeleteOrder(env, decodeURIComponent(pedidoMatch[1]));
     }
 
+    /* ---------- MCP: o ChatGPT fala por aqui ---------- */
+    if (url.pathname === "/mcp") {
+      if (!can(principal!, "inbox")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+      return handleMcp(env, request, principal!);
+    }
+
     /* ---------- o que o conector pergunta ----------
      * Protegidas pelo login normal tambem: a tela pode usar as mesmas rotas.
      * O escopo crm.read ja barra os POST mais acima. */
@@ -178,6 +213,9 @@ export default {
     /* ---------- conector OAuth (ChatGPT e afins) ---------- */
     if (url.pathname === "/openapi.json") {
       return handleOpenApi(request);
+    }
+    if (url.pathname === "/.well-known/oauth-protected-resource") {
+      return handleRecursoProtegido(request);
     }
     if (url.pathname === "/.well-known/oauth-authorization-server" || url.pathname === "/.well-known/openid-configuration") {
       return handleOAuthMetadata(request);

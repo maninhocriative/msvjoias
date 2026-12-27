@@ -23,9 +23,20 @@ export type AuthPrincipal = {
   somenteLeitura?: boolean;
 };
 
+/**
+ * O que cada papel alcança.
+ *
+ * `master_admin` é o dono: tudo, inclusive Configurações (onde ficam TODOS
+ * os secrets do sistema) e Usuários (onde se dá e tira acesso).
+ *
+ * `admin` opera a loja inteira, mas não essas duas. A razão é concreta: o
+ * API Hub guarda as chaves de Cloudflare, Supabase, WhatsApp e pagamento —
+ * quem as alcança alcança o sistema todo, e isso é do dono. Vale na tela e
+ * no conector MCP, que lê desta mesma tabela.
+ */
 const rolePermissions: Record<AppRole, PermissionKey[]> = {
   master_admin: [...permissionKeys],
-  admin: [...permissionKeys],
+  admin: ["inbox", "customers", "catalog", "orders", "sales", "automations", "agents", "campaigns"],
   gerente: ["inbox", "customers", "catalog", "orders", "sales", "automations", "agents", "campaigns", "users"],
   gestor: ["inbox", "customers", "catalog", "orders", "sales", "campaigns"],
   vendedor: ["inbox", "customers", "catalog", "orders", "sales"]
