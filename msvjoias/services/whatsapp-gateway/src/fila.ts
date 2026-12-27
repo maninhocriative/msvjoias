@@ -58,13 +58,26 @@ export async function rodarUmaVez(): Promise<void> {
     if (!pendente) return;
 
     try {
+      /**
+       * `imediato: false` — explícito, não por omissão.
+       *
+       * Tudo que passa por esta fila é mensagem que o SISTEMA manda: bot,
+       * campanha, catálogo. Aqui o "digitando" e o intervalo entre envios não
+       * são enfeite: são a diferença entre um número que dura e um número
+       * bloqueado. Jamais passe `true` aqui.
+       *
+       * O caminho imediato existe só em `/enviar`, para a resposta de um
+       * atendente que já digitou de verdade.
+       */
+      const COM_RITMO_HUMANO = false;
+
       if (pendente.midiaUrl) {
         const tipo = pendente.tipo === "image" || pendente.tipo === "video" || pendente.tipo === "audio"
           ? pendente.tipo
           : "document";
-        await enviarMidia(pendente.telefone, pendente.midiaUrl, tipo, pendente.texto);
+        await enviarMidia(pendente.telefone, pendente.midiaUrl, tipo, pendente.texto, COM_RITMO_HUMANO);
       } else {
-        await enviarTexto(pendente.telefone, pendente.texto ?? "");
+        await enviarTexto(pendente.telefone, pendente.texto ?? "", COM_RITMO_HUMANO);
       }
       registrarEnvio();
       await avisarResultado(pendente.id, true, null);
