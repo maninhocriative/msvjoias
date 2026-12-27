@@ -101,3 +101,42 @@ describe("o card so diz Configurado quando e verdade", () => {
     expect([].every(() => false)).toBe(true);
   });
 });
+
+/**
+ * Renovação do token: a conexão não pode cair sozinha.
+ *
+ * O ChatGPT troca o refresh por um par novo a cada 8 horas. Antes, o refresh
+ * usado era revogado na hora — então bastava a resposta se perder no caminho
+ * (rede caindo, timeout, duas renovações ao mesmo tempo) para o ChatGPT ficar
+ * com um refresh morto e a conexão exigir reconectar à mão.
+ *
+ * A janela de carência resolve isso sem abrir a porta: refresh reapresentado
+ * logo depois é repetição; reapresentado muito depois é roubo, e derruba a
+ * família inteira.
+ */
+describe("renovacao do conector", () => {
+  it("tem janela de carencia para a troca que se perdeu", () => {
+    expect(oauth).toContain("CARENCIA_DO_REFRESH_MS");
+  });
+
+  it("fora da janela, trata como roubo e derruba a familia", () => {
+    expect(oauth).toContain("UPDATE oauth_tokens SET revoked = 1 WHERE family_id = ?");
+    expect(oauth).toContain("refresh reutilizado");
+  });
+
+  it("a familia atravessa as renovacoes", () => {
+    // sem isto, cada renovacao comecaria uma familia nova e a revogacao
+    // em cadeia nao alcancaria os tokens anteriores
+    expect(oauth).toContain("familia ?? id");
+  });
+
+  it("carencia nao ressuscita conector revogado pela pessoa", () => {
+    // um token rotacionado fica com revoked=1 de qualquer jeito; o que separa
+    // "resposta perdida" de "conector cortado" e sobrar alguem vivo na familia
+    expect(oauth).toContain('SELECT 1 AS ok FROM oauth_tokens WHERE family_id = ? AND revoked = 0');
+  });
+
+  it("revogacao explicita continua barrando de primeira", () => {
+    expect(oauth).toContain("registro.revoked && !registro.rotated_at");
+  });
+});

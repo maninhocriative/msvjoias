@@ -170,30 +170,80 @@ async function trocarCodigo(env: Env, forma: Record<string, string>, clientId: s
   return emitir(env, clientId, registro.user_id, registro.user_email, registro.scope);
 }
 
+/* Quanto tempo um refresh ja usado ainda e aceito.
+ *
+ * Existe porque a troca pode se perder no caminho: o CRM emite o par novo, a
+ * resposta nao chega, e o ChatGPT volta com o refresh antigo -- que, sem esta
+ * janela, ja estaria morto e exigiria reconectar a mao. Tambem cobre duas
+ * renovacoes disparadas ao mesmo tempo.
+ *
+ * Nao e frouxidao: o refresh antigo reapresentado DEPOIS da janela continua
+ * sendo tratado como roubo, e derruba a familia inteira. */
+const CARENCIA_DO_REFRESH_MS = 2 * 60 * 1000;
+
 async function renovar(env: Env, forma: Record<string, string>, clientId: string): Promise<Response> {
   const refresh = forma.refresh_token;
   if (!refresh) return jsonResponse({ error: "invalid_request" }, { status: 400 });
 
   const registro = await env.DB.prepare(
-    "SELECT id, user_id, user_email, scope FROM oauth_tokens WHERE refresh_hash = ? AND client_id = ? AND revoked = 0",
-  ).bind(await sha256(refresh), clientId).first<{ id: string; user_id: string; user_email: string | null; scope: string }>();
+    `SELECT id, user_id, user_email, scope, revoked, rotated_at, family_id
+       FROM oauth_tokens WHERE refresh_hash = ? AND client_id = ?`,
+  ).bind(await sha256(refresh), clientId).first<{
+    id: string; user_id: string; user_email: string | null; scope: string;
+    revoked: number; rotated_at: string | null; family_id: string | null;
+  }>();
   if (!registro) return jsonResponse({ error: "invalid_grant" }, { status: 400 });
 
-  // rotaciona: o refresh usado morre junto com o token velho
-  await env.DB.prepare("UPDATE oauth_tokens SET revoked = 1 WHERE id = ?").bind(registro.id).run();
-  return emitir(env, clientId, registro.user_id, registro.user_email, registro.scope);
+  const familia = registro.family_id ?? registro.id;
+
+  // Revogado de proposito (a pessoa cortou o conector): nao volta.
+  if (registro.revoked && !registro.rotated_at) {
+    return jsonResponse({ error: "invalid_grant" }, { status: 400 });
+  }
+
+  if (registro.rotated_at) {
+    const desde = Date.now() - new Date(registro.rotated_at).getTime();
+    if (desde > CARENCIA_DO_REFRESH_MS) {
+      /* Refresh velho reaparecendo muito depois: quem o guardou nao e quem
+       * esta usando a conexao. Derruba a cadeia toda e obriga a reconectar --
+       * incomodo de um lado, mas o outro lado e deixar o ladrao dentro. */
+      await env.DB.prepare("UPDATE oauth_tokens SET revoked = 1 WHERE family_id = ?").bind(familia).run();
+      return jsonResponse({ error: "invalid_grant", error_description: "refresh reutilizado" }, { status: 400 });
+    }
+    /* Dentro da janela foi a resposta que se perdeu, nao um ataque -- a menos
+     * que a pessoa tenha cortado o conector nesse meio tempo. Um token
+     * rotacionado fica com revoked=1 de qualquer jeito, entao nao da para
+     * distinguir olhando so para ele: o que separa os dois casos e sobrar
+     * alguem vivo na familia. Revogacao explicita derruba a familia inteira. */
+    const vivo = await env.DB.prepare(
+      "SELECT 1 AS ok FROM oauth_tokens WHERE family_id = ? AND revoked = 0 LIMIT 1",
+    ).bind(familia).first<{ ok: number }>();
+    if (!vivo) return jsonResponse({ error: "invalid_grant" }, { status: 400 });
+
+    return emitir(env, clientId, registro.user_id, registro.user_email, registro.scope, familia);
+  }
+
+  await env.DB.prepare("UPDATE oauth_tokens SET revoked = 1, rotated_at = ? WHERE id = ?")
+    .bind(new Date().toISOString(), registro.id).run();
+  return emitir(env, clientId, registro.user_id, registro.user_email, registro.scope, familia);
 }
 
-async function emitir(env: Env, clientId: string, userId: string, email: string | null, scope: string): Promise<Response> {
+async function emitir(
+  env: Env, clientId: string, userId: string, email: string | null, scope: string,
+  /** A familia de quem veio. Sem ela, comeca uma nova (primeira autorizacao). */
+  familia?: string,
+): Promise<Response> {
   const token = segredoAleatorio(32);
   const refresh = segredoAleatorio(32);
   const agora = new Date();
+  const id = crypto.randomUUID();
   await env.DB.prepare(
-    `INSERT INTO oauth_tokens (id, token_hash, refresh_hash, client_id, user_id, user_email, scope, expires_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO oauth_tokens (id, token_hash, refresh_hash, client_id, user_id, user_email, scope, expires_at, created_at, family_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(
-    crypto.randomUUID(), await sha256(token), await sha256(refresh), clientId, userId, email, scope,
+    id, await sha256(token), await sha256(refresh), clientId, userId, email, scope,
     new Date(agora.getTime() + VIDA_DO_TOKEN_S * 1000).toISOString(), agora.toISOString(),
+    familia ?? id,
   ).run();
   await env.DB.prepare("UPDATE oauth_clients SET last_used_at = ? WHERE client_id = ?").bind(agora.toISOString(), clientId).run();
 

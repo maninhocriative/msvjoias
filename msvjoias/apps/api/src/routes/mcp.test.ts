@@ -103,6 +103,9 @@ describe("inventario", () => {
   it("so estas ferramentas leem", () => {
     expect([...lidas].sort()).toEqual([
       "cadastros_pendentes",
+      "consultar_catalogo",
+      "consultar_clientes",
+      "consultar_pedidos",
       "consultar_vendas",
       "ler_conversa",
       "quem_esta_atendendo",
@@ -112,6 +115,43 @@ describe("inventario", () => {
   });
 
   it("so estas ferramentas escrevem", () => {
-    expect([...escritas].sort()).toEqual(["responder_no_chat"]);
+    expect([...escritas].sort()).toEqual([
+      "cadastrar_cliente",
+      "criar_pedido",
+      "registrar_venda",
+      "responder_no_chat",
+    ]);
+  });
+});
+
+/**
+ * As ações reusam as rotas da tela.
+ *
+ * Se o MCP tivesse a própria regra de registrar venda, passaria a existir um
+ * segundo caminho para o mesmo fato — e no dia em que um dos dois mudasse, o
+ * CRM teria duas verdades sobre quanto se vendeu.
+ */
+describe("acoes nao reimplementam regra", () => {
+  it("venda, pedido e cliente passam pelos handlers que a tela usa", () => {
+    expect(mcp).toContain("handleCreateSaleV2(");
+    expect(mcp).toContain("handleCreateOrder(");
+    expect(mcp).toContain("handleCreateCustomer(");
+  });
+
+  it("reais viram centavos num lugar so", () => {
+    // o modelo fala em reais; o banco guarda centavos
+    const conversoes = [...mcp.matchAll(/Math\.round\(\w+ \* 100\)/g)].length;
+    expect(conversoes).toBeGreaterThanOrEqual(3);
+  });
+
+  it("a busca usa o parametro que a rota le de verdade", () => {
+    // handleCustomers le "q"; mandar "busca" devolveria a lista inteira,
+    // parecendo que funcionou
+    expect(mcp).toContain("/customers?q=");
+    expect(mcp).not.toContain("/customers?busca=");
+  });
+
+  it("pedido recusa pago maior que o total antes de gravar", () => {
+    expect(mcp).toContain("O valor pago não pode passar do total do pedido.");
   });
 });

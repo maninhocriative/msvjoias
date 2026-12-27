@@ -4,6 +4,13 @@ import {
   handlePainel, handleEspera, handleAtendimentos, handleVendasConector,
   handleClientesPendentes, handleLerConversa, handleEnviarPeloConector,
 } from "./conector";
+/* As acoes reusam as MESMAS rotas da tela. Reescrever a regra aqui seria
+ * criar um segundo caminho para registrar venda -- e o dia em que um dos dois
+ * mudasse, o CRM passaria a ter duas verdades. */
+import { handleCreateSaleV2 } from "./sales-v2";
+import { handleCreateOrder, handleOrders } from "./orders";
+import { handleCreateCustomer, handleCustomers } from "./customers";
+import { handleCatalogSearch } from "./catalog";
 
 /**
  * Servidor MCP — é por aqui que o ChatGPT fala com o CRM.
@@ -138,6 +145,120 @@ const FERRAMENTAS: Ferramenta[] = [
     },
     permissao: "inbox",
     escrita: true,
+  },
+  {
+    name: "registrar_venda",
+    title: "Registrar uma venda",
+    description:
+      "Registra uma venda no CRM. Se o telefone for de alguém que já está na base, " +
+      "a venda entra no cadastro existente e na conversa dele; se não for, o cliente " +
+      "é cadastrado junto. Confirme o valor com a pessoa antes de registrar.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        cliente_nome: { type: "string", description: "Nome de quem comprou." },
+        produto: { type: "string", description: "O que foi vendido." },
+        valor_reais: { type: "number", description: "Valor total em reais, ex: 349.90." },
+        quantidade: { type: "number", description: "Quantas peças. Padrão 1." },
+        cliente_telefone: { type: "string", description: "Com DDD. Liga a venda ao cadastro e à conversa." },
+        canal: { type: "string", description: "presencial ou online." },
+        origem: { type: "string", description: "De onde veio o cliente, ex: trafego, indicacao." },
+      },
+      required: ["cliente_nome", "produto", "valor_reais"],
+      additionalProperties: false,
+    },
+    permissao: "sales",
+    escrita: true,
+  },
+  {
+    name: "criar_pedido",
+    title: "Abrir um pedido",
+    description:
+      "Abre um pedido (encomenda) no CRM, com o quanto já foi pago. Use para o que " +
+      "ainda vai ser produzido ou entregue — para o que já se concluiu, use registrar_venda.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        cliente_nome: { type: "string" },
+        produto: { type: "string" },
+        valor_reais: { type: "number", description: "Total do pedido em reais." },
+        pago_reais: { type: "number", description: "Quanto já foi pago. Padrão 0." },
+        cliente_telefone: { type: "string" },
+        observacao: { type: "string", description: "Gravação, tamanho, prazo combinado." },
+      },
+      required: ["cliente_nome", "produto", "valor_reais"],
+      additionalProperties: false,
+    },
+    permissao: "orders",
+    escrita: true,
+  },
+  {
+    name: "cadastrar_cliente",
+    title: "Cadastrar um cliente",
+    description:
+      "Põe alguém novo na base. Antes de usar, procure pelo telefone com " +
+      "consultar_clientes: cadastro repetido quebra o histórico da pessoa.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        nome: { type: "string" },
+        telefone: { type: "string", description: "Com DDD." },
+        email: { type: "string" },
+        observacao: { type: "string" },
+      },
+      required: ["nome"],
+      additionalProperties: false,
+    },
+    permissao: "customers",
+    escrita: true,
+  },
+  {
+    name: "consultar_clientes",
+    title: "Procurar cliente",
+    description:
+      "Procura na base por nome ou telefone, e devolve o cadastro com o histórico. " +
+      "Use antes de cadastrar alguém, para não duplicar.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        busca: { type: "string", description: "Parte do nome ou do telefone." },
+        limite: { type: "number", description: "Padrão 20." },
+      },
+      additionalProperties: false,
+    },
+    permissao: "customers",
+  },
+  {
+    name: "consultar_catalogo",
+    title: "Procurar no catálogo",
+    description:
+      "Procura peças no catálogo por nome, material ou categoria, com preço e estoque. " +
+      "Use para responder sobre disponibilidade e valor antes de prometer qualquer coisa.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        busca: { type: "string", description: "Ex: aliança tungstênio, cordão." },
+        limite: { type: "number", description: "Padrão 20." },
+      },
+      additionalProperties: false,
+    },
+    permissao: "catalog",
+  },
+  {
+    name: "consultar_pedidos",
+    title: "Ver os pedidos",
+    description:
+      "Lista os pedidos e em que etapa cada um está — serve para saber o que está " +
+      "em produção, o que espera pagamento e o que está pronto.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        etapa: { type: "string", description: "Filtra por etapa. Sem isso, traz todas." },
+        limite: { type: "number", description: "Padrão 30." },
+      },
+      additionalProperties: false,
+    },
+    permissao: "orders",
   },
 ];
 
@@ -333,6 +454,93 @@ async function chamarFerramenta(
           }),
           principal.email || principal.id,
         );
+        break;
+      }
+      case "registrar_venda": {
+        const reais = Number(args.valor_reais);
+        if (!Number.isFinite(reais) || reais <= 0) {
+          return conteudoDeErro(pedido.id, "Informe valor_reais maior que zero.");
+        }
+        r = await handleCreateSaleV2(
+          env,
+          comoPedido("/sales", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              clienteNome: String(args.cliente_nome ?? ""),
+              produtoNome: String(args.produto ?? ""),
+              // o CRM guarda centavos; reais vindos do modelo arredondam aqui,
+              // num lugar so, em vez de em cada chamada
+              valorCents: Math.round(reais * 100),
+              quantidade: Number(args.quantidade) || 1,
+              clienteTelefone: args.cliente_telefone ?? null,
+              canal: args.canal ?? "presencial",
+              origem: args.origem ?? "desconhecida",
+            }),
+          }),
+          principal,
+        );
+        break;
+      }
+      case "criar_pedido": {
+        const reais = Number(args.valor_reais);
+        if (!Number.isFinite(reais) || reais <= 0) {
+          return conteudoDeErro(pedido.id, "Informe valor_reais maior que zero.");
+        }
+        const pago = Number(args.pago_reais) || 0;
+        if (pago > reais) {
+          return conteudoDeErro(pedido.id, "O valor pago não pode passar do total do pedido.");
+        }
+        r = await handleCreateOrder(
+          env,
+          comoPedido("/orders", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              clienteNome: String(args.cliente_nome ?? ""),
+              produtoNome: String(args.produto ?? ""),
+              valorCents: Math.round(reais * 100),
+              pagoCents: Math.round(pago * 100),
+              clienteTelefone: args.cliente_telefone ?? null,
+              observacao: args.observacao ?? null,
+            }),
+          }),
+          principal.email || principal.id,
+        );
+        break;
+      }
+      case "cadastrar_cliente": {
+        const nomeCliente = String(args.nome ?? "").trim();
+        if (!nomeCliente) return conteudoDeErro(pedido.id, "Informe o nome.");
+        r = await handleCreateCustomer(
+          env,
+          comoPedido("/customers", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              nome: nomeCliente,
+              telefone: args.telefone ?? null,
+              email: args.email ?? null,
+              observacao: args.observacao ?? null,
+            }),
+          }),
+          principal,
+        );
+        break;
+      }
+      case "consultar_clientes": {
+        const q = encodeURIComponent(String(args.busca ?? ""));
+        r = await handleCustomers(env, comoPedido(`/customers?q=${q}&limit=${Number(args.limite) || 20}`));
+        break;
+      }
+      case "consultar_catalogo": {
+        const q = encodeURIComponent(String(args.busca ?? ""));
+        r = await handleCatalogSearch(env, comoPedido(`/catalog/search?q=${q}&limit=${Number(args.limite) || 20}`));
+        break;
+      }
+      case "consultar_pedidos": {
+        const etapa = args.etapa ? `&etapa=${encodeURIComponent(String(args.etapa))}` : "";
+        r = await handleOrders(env, comoPedido(`/orders?limit=${Number(args.limite) || 30}${etapa}`));
         break;
       }
       default:
