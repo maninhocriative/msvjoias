@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowLeft, Bot, Check, CheckCheck, CircleAlert, Clock3, Download, Facebook, Gift, Hand, Image, LoaderCircle, MessageCircle, Mic, MoreVertical, Paperclip, Plus, Search, Send, ShoppingBag, Smile, Square, Tags, Trash2, X } from "lucide-react";
 import { lerCentavos } from "./moeda";
 import { lerCardProduto, type CardProduto } from "./cardProduto";
+import { PlayerAudio } from "./PlayerAudio";
 import { htmlParaWhatsApp, separarFormatacao } from "./formatoWhatsApp";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -630,7 +631,18 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
                 onEnviar={confirmarEnvioDeMidia}
               />
             ) : null}
-            {recordedAudio ? <div className="wa-audio-draft"><audio controls preload="metadata" src={recordedAudio.url} /><button type="button" onClick={discardRecordedAudio} aria-label="Descartar audio"><X size={20} /></button><button className="send" type="button" onClick={sendRecordedAudio} aria-label="Enviar audio"><Send size={20} /></button></div> : null}
+            {recordedAudio ? (
+              <div className="wa-audio-draft">
+                <span className="wa-audio-draft-rotulo">Áudio gravado</span>
+                <PlayerAudio url={recordedAudio.url} segundos={null} />
+                <button className="wa-audio-draft-apagar" type="button" onClick={discardRecordedAudio} aria-label="Descartar áudio">
+                  <X size={17} />
+                </button>
+                <button className="wa-audio-draft-enviar" type="button" onClick={sendRecordedAudio} aria-label="Enviar áudio">
+                  <Send size={17} />Enviar
+                </button>
+              </div>
+            ) : null}
 {emojiOpen ? <div className="wa-emoji-picker" role="dialog" aria-label="Escolher emoji">{["😀","😂","😍","🥰","😊","👍","👏","🙏","❤️","🔥","🎉","✅","👀","😉","🤝","💎"].map((emoji) => <button key={emoji} onClick={() => { setDraft((value) => value + emoji); setEmojiOpen(false); composerRef.current?.focus(); }} type="button">{emoji}</button>)}</div> : null}
                         <footer className="wa-composer">
               <input ref={fileInputRef} type="file" multiple hidden onChange={(event) => handleFileChange(event.target.files)} />
@@ -1120,7 +1132,9 @@ function MediaPreview({ message }: { message: Message }) {
       </a>
     );
   }
-  if (isAudioMessage(message)) return <audio className="wa-audio-preview" src={message.media_url} controls preload="metadata" />;
+  if (isAudioMessage(message)) {
+    return <PlayerAudio url={message.media_url} segundos={message.media_seconds} deMim={message.direction === "outbound"} />;
+  }
   if (message.message_type === "video") {
     return <video className="wa-media-preview" src={message.media_url} controls preload="metadata" style={medida} />;
   }

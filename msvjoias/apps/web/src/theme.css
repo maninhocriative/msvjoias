@@ -45,6 +45,10 @@
   --wa-card-linha: rgb(255 255 255 / 12%);
   --wa-card-chip: rgb(255 255 255 / 9%);
   --wa-bubble-acoes: rgb(0 0 0 / 35%);
+  --wa-audio-botao: rgb(255 255 255 / 12%);
+  --wa-audio-icone: #e9edef;
+  --wa-audio-onda: rgb(255 255 255 / 28%);
+  --wa-audio-onda-tocada: #25d366;
   --scroll-thumb: #3b4a52;
   --scroll-thumb-hover: #55686f;
   --border-focus: #00a884;
@@ -136,6 +140,10 @@
   --wa-card-linha: rgb(0 0 0 / 10%);
   --wa-card-chip: rgb(0 0 0 / 6%);
   --wa-bubble-acoes: rgb(255 255 255 / 70%);
+  --wa-audio-botao: rgb(0 0 0 / 8%);
+  --wa-audio-icone: #111b21;
+  --wa-audio-onda: rgb(0 0 0 / 22%);
+  --wa-audio-onda-tocada: #00a884;
   --scroll-thumb: #c3ced4;
   --scroll-thumb-hover: #9aa8b0;
   --border-focus: #008069;
