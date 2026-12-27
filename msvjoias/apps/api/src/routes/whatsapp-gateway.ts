@@ -101,6 +101,9 @@ type Entrada = {
   texto: string | null;
   tipo: string;
   midiaMime: string | null;
+  largura?: number | null;
+  altura?: number | null;
+  segundos?: number | null;
   recebidaEm: string;
   deMim: boolean;
   contaId: string;
@@ -127,32 +130,42 @@ export async function handleEntrada(env: Env, request: Request): Promise<Respons
     const telefone = String(m.telefone ?? "").replace(/\D/g, "");
     if (!telefone) continue;
 
-    const jaExiste = await env.DB.prepare(
-      "SELECT id FROM messages WHERE external_message_id = ? LIMIT 1",
-    ).bind(m.externalId).first();
-    if (jaExiste) continue;
-
     const conversaId = await acharOuCriarConversa(env, telefone, m.nome, m.contaId, agora);
     const direcao = m.deMim ? "outbound" : "inbound";
 
+    /**
+     * `INSERT OR IGNORE` com índice único, em vez de consultar antes.
+     *
+     * Consultar e depois inserir deixa uma fresta: entre as duas chamadas cabe
+     * outra entrega do mesmo lote — e a entrega do gateway TEM retentativa,
+     * então lote repetido não é hipótese, é rotina. O banco recusa sozinho.
+     */
+    const inserida = await env.DB.prepare(
+      `INSERT OR IGNORE INTO messages (id, conversation_id, channel, direction, sender_type, body, message_type,
+                             media_mime_type, media_width, media_height, media_seconds,
+                             external_message_id, status, channel_account_id, created_at, updated_at)
+       VALUES (?, ?, 'whatsapp', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'delivered', ?, ?, ?)`,
+    ).bind(
+      crypto.randomUUID(), conversaId, direcao, m.deMim ? "human" : "customer",
+      m.texto ?? null, m.tipo || "text", m.midiaMime ?? null,
+      m.largura ?? null, m.altura ?? null, m.segundos ?? null,
+      m.externalId, m.contaId ?? null, m.recebidaEm || agora, agora,
+    ).run();
+
+    // já existia: nada a atualizar, e nada a avisar
+    if (!inserida.meta.changes) continue;
+
     await env.DB.batch([
       env.DB.prepare(
-        `INSERT INTO messages (id, conversation_id, channel, direction, sender_type, body, message_type,
-                               media_mime_type, external_message_id, status, channel_account_id, created_at, updated_at)
-         VALUES (?, ?, 'whatsapp', ?, ?, ?, ?, ?, ?, 'delivered', ?, ?, ?)`,
-      ).bind(
-        crypto.randomUUID(), conversaId, direcao, m.deMim ? "human" : "customer",
-        m.texto ?? null, m.tipo || "text", m.midiaMime ?? null, m.externalId,
-        m.contaId ?? null, m.recebidaEm || agora, agora,
-      ),
-      env.DB.prepare(
         `UPDATE conversations
-            SET last_message_text = ?, last_message_at = ?,
+            SET push_name = COALESCE(?, push_name),
+                last_message_text = ?, last_message_at = ?,
                 last_customer_message_at = CASE WHEN ? = 'inbound' THEN ? ELSE last_customer_message_at END,
                 unread_count = CASE WHEN ? = 'inbound' THEN unread_count + 1 ELSE unread_count END,
                 updated_at = ?
           WHERE id = ?`,
       ).bind(
+        m.nome ?? null,
         m.texto ?? `[${m.tipo}]`, m.recebidaEm || agora,
         direcao, m.recebidaEm || agora, direcao, agora, conversaId,
       ),

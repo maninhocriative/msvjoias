@@ -73,25 +73,60 @@ function decifrar(texto: string): Buffer | null {
   }
 }
 
-/** Guarda a pasta de sessão inteira no CRM. */
+/**
+ * Teto do que vale a pena guardar.
+ *
+ * O Baileys cria um arquivo por chave do Signal — numa conta com movimento
+ * isso chega a dezenas de milhares. Mandar tudo num PUT estoura o limite da
+ * requisição e a cópia falha calada, que foi o que aconteceu: 28 mil arquivos,
+ * `fetch failed`, e nenhuma cópia gravada.
+ *
+ * O que importa de verdade é o `creds.json`: com ele a sessão reconecta. As
+ * chaves de pré-troca e de app-state o WhatsApp renegocia sozinho.
+ */
+const LIMITE_BYTES = 700 * 1024;
+const ESSENCIAIS = ["creds.json"];
+
+/** Guarda a sessão no CRM, priorizando o que é indispensável. */
 export async function guardarSessao(): Promise<void> {
   try {
     const nomes = await fs.readdir(config.pastaSessao).catch(() => [] as string[]);
     if (!nomes.length) return;
 
     const arquivos: Arquivos = {};
-    for (const nome of nomes) {
+    let tamanho = 0;
+
+    // essenciais primeiro: nunca podem ficar de fora por falta de espaço
+    const ordenados = [
+      ...nomes.filter((n) => ESSENCIAIS.includes(n)),
+      ...nomes.filter((n) => !ESSENCIAIS.includes(n)),
+    ];
+
+    for (const nome of ordenados) {
       if (!nome.endsWith(".json")) continue;
-      arquivos[nome] = await fs.readFile(path.join(config.pastaSessao, nome), "utf8");
+      let conteudo: string;
+      try {
+        conteudo = await fs.readFile(path.join(config.pastaSessao, nome), "utf8");
+      } catch {
+        // o Baileys apaga chaves usadas enquanto lemos; o arquivo sumir aqui
+        // é rotina, não erro
+        continue;
+      }
+      if (!ESSENCIAIS.includes(nome) && tamanho + conteudo.length > LIMITE_BYTES) continue;
+      arquivos[nome] = conteudo;
+      tamanho += conteudo.length;
     }
     if (!Object.keys(arquivos).length) return;
 
     const comprimido = gzipSync(Buffer.from(JSON.stringify(arquivos)));
+    const corpo = cifrar(comprimido);
     const resposta = await chamarCrm({
       method: "PUT",
-      body: JSON.stringify({ sessao: cifrar(comprimido), contaId: config.contaId }),
+      body: JSON.stringify({ sessao: corpo, contaId: config.contaId }),
     });
-    if (!resposta.ok) console.error(`[sessao] CRM recusou a cópia: HTTP ${resposta.status}`);
+    if (!resposta.ok) {
+      console.error(`[sessao] CRM recusou a cópia: HTTP ${resposta.status} (${Math.round(corpo.length / 1024)} KB)`);
+    }
   } catch (erro) {
     // falha ao copiar não pode derrubar a conexão: só perde a cópia daquela vez
     console.error("[sessao] falha ao guardar:", String(erro).slice(0, 140));

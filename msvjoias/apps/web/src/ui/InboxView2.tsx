@@ -206,6 +206,20 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
       socket.onmessage = () => {
         queryClient.invalidateQueries({ queryKey: ["conversation-messages", selected.id] });
         queryClient.invalidateQueries({ queryKey: ["conversations"] });
+
+        /**
+         * A conversa está aberta na tela: a mensagem que acabou de chegar já
+         * foi lida. Sem isto o contador de não lidas subia e nunca zerava,
+         * porque só zerava ao CLICAR na conversa — e ninguém clica de novo
+         * numa conversa que já está aberta.
+         *
+         * Só vale com a aba à vista: com o navegador minimizado, ninguém leu.
+         */
+        if (!document.hidden) {
+          void updateConversationState(selected.id, "mark_read")
+            .then(() => queryClient.invalidateQueries({ queryKey: ["conversations"] }))
+            .catch(() => { /* zerar o contador não pode atrapalhar o chat */ });
+        }
       };
     });
     return () => { setTempoReal(false); socket?.close(); };

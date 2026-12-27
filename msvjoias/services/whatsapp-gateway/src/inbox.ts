@@ -16,6 +16,15 @@ export type MensagemRecebida = {
   texto: string | null;
   tipo: string;
   midiaMime: string | null;
+  /**
+   * Medidas da imagem/vídeo.
+   *
+   * O Baileys manda; guardar é o que impede a conversa de PULAR quando a foto
+   * carrega — sem elas o navegador não sabe a altura e só descobre no fim.
+   */
+  largura: number | null;
+  altura: number | null;
+  segundos: number | null;
   recebidaEm: string;
   deMim: boolean;
   contaId: string;
@@ -37,38 +46,92 @@ function textoDa(m: WAMessage): string | null {
   );
 }
 
-function tipoDa(m: WAMessage): { tipo: string; mime: string | null } {
+type Formato = { tipo: string; mime: string | null; largura: number | null; altura: number | null; segundos: number | null };
+
+function tipoDa(m: WAMessage): Formato {
   const c = m.message;
-  if (!c) return { tipo: "desconhecido", mime: null };
-  if (c.imageMessage) return { tipo: "image", mime: c.imageMessage.mimetype ?? null };
-  if (c.videoMessage) return { tipo: "video", mime: c.videoMessage.mimetype ?? null };
-  if (c.audioMessage) return { tipo: c.audioMessage.ptt ? "ptt" : "audio", mime: c.audioMessage.mimetype ?? null };
-  if (c.documentMessage) return { tipo: "document", mime: c.documentMessage.mimetype ?? null };
-  if (c.stickerMessage) return { tipo: "sticker", mime: c.stickerMessage.mimetype ?? null };
-  if (c.locationMessage) return { tipo: "location", mime: null };
-  if (c.contactMessage) return { tipo: "contact", mime: null };
-  return { tipo: "text", mime: null };
+  const vazio = { largura: null, altura: null, segundos: null };
+  if (!c) return { tipo: "desconhecido", mime: null, ...vazio };
+
+  if (c.imageMessage) {
+    return {
+      tipo: "image", mime: c.imageMessage.mimetype ?? null,
+      largura: c.imageMessage.width ?? null, altura: c.imageMessage.height ?? null, segundos: null,
+    };
+  }
+  if (c.videoMessage) {
+    return {
+      tipo: "video", mime: c.videoMessage.mimetype ?? null,
+      largura: c.videoMessage.width ?? null, altura: c.videoMessage.height ?? null,
+      segundos: c.videoMessage.seconds ?? null,
+    };
+  }
+  if (c.audioMessage) {
+    return {
+      tipo: c.audioMessage.ptt ? "ptt" : "audio", mime: c.audioMessage.mimetype ?? null,
+      largura: null, altura: null, segundos: c.audioMessage.seconds ?? null,
+    };
+  }
+  if (c.stickerMessage) {
+    return {
+      tipo: "sticker", mime: c.stickerMessage.mimetype ?? null,
+      largura: c.stickerMessage.width ?? null, altura: c.stickerMessage.height ?? null, segundos: null,
+    };
+  }
+  if (c.documentMessage) return { tipo: "document", mime: c.documentMessage.mimetype ?? null, ...vazio };
+  if (c.locationMessage) return { tipo: "location", mime: null, ...vazio };
+  if (c.contactMessage) return { tipo: "contact", mime: null, ...vazio };
+  return { tipo: "text", mime: null, ...vazio };
 }
 
-/** Entrega uma leva ao CRM. Falha não derruba a conexão: só perde a leva. */
+/**
+ * Entrega ao CRM, com retentativa.
+ *
+ * Uma falha de rede aqui perdia a mensagem do cliente para sempre — e o
+ * `fetch failed` acontece de verdade: o Worker hiberna, a rede oscila.
+ * Mensagem de cliente não é telemetria; perder uma é perder uma venda.
+ *
+ * Três tentativas com espera crescente. Se todas falharem, registra com o
+ * conteúdo, para dar para recuperar à mão pelo log.
+ */
 export async function entregarAoCrm(mensagens: MensagemRecebida[]): Promise<void> {
   if (!mensagens.length) return;
-  try {
-    const resposta = await fetch(`${config.crmUrl}/whatsapp/entrada`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${config.crmToken}`,
-      },
-      body: JSON.stringify({ mensagens }),
-      signal: AbortSignal.timeout(20_000),
-    });
-    if (!resposta.ok) {
-      console.error(`[inbox] CRM recusou ${mensagens.length} mensagens: HTTP ${resposta.status}`);
+
+  const esperas = [0, 2_000, 6_000];
+  for (let tentativa = 0; tentativa < esperas.length; tentativa += 1) {
+    if (esperas[tentativa]) await new Promise((ok) => setTimeout(ok, esperas[tentativa]));
+    try {
+      const resposta = await fetch(`${config.crmUrl}/whatsapp/entrada`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${config.crmToken}`,
+        },
+        body: JSON.stringify({ mensagens }),
+        signal: AbortSignal.timeout(30_000),
+      });
+
+      if (resposta.ok) {
+        if (tentativa > 0) console.log(`[inbox] entregue na tentativa ${tentativa + 1}`);
+        return;
+      }
+
+      // 4xx não melhora repetindo: é o pedido que está errado
+      if (resposta.status >= 400 && resposta.status < 500) {
+        console.error(`[inbox] CRM recusou ${mensagens.length} mensagens: HTTP ${resposta.status}`);
+        return;
+      }
+      console.warn(`[inbox] tentativa ${tentativa + 1}: HTTP ${resposta.status}`);
+    } catch (erro) {
+      console.warn(`[inbox] tentativa ${tentativa + 1} falhou: ${String(erro).slice(0, 120)}`);
     }
-  } catch (erro) {
-    console.error("[inbox] falha ao entregar:", String(erro).slice(0, 140));
   }
+
+  // o conteúdo vai para o log: é a última chance de não perder a mensagem
+  console.error(
+    "[inbox] NÃO ENTREGUE depois de 3 tentativas:",
+    JSON.stringify(mensagens.map((m) => ({ de: m.telefone, texto: m.texto?.slice(0, 80) }))),
+  );
 }
 
 /**
@@ -111,7 +174,7 @@ export function normalizar(m: WAMessage, telefoneResolvido?: string | null): Men
     return null;
   }
 
-  const { tipo, mime } = tipoDa(m);
+  const { tipo, mime, largura, altura, segundos } = tipoDa(m);
   const texto = textoDa(m);
 
   /**
@@ -137,6 +200,9 @@ export function normalizar(m: WAMessage, telefoneResolvido?: string | null): Men
     texto,
     tipo,
     midiaMime: mime,
+    largura,
+    altura,
+    segundos,
     recebidaEm: new Date(Number(m.messageTimestamp ?? 0) * 1000 || Date.now()).toISOString(),
     deMim: Boolean(m.key.fromMe),
     contaId: config.contaId,
