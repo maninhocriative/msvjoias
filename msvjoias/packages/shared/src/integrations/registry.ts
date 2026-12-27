@@ -308,27 +308,17 @@ export const INTEGRACOES: Integracao[] = [
     label: "ChatGPT (conector)",
     description: "Deixa o ChatGPT consultar o CRM: relatorios, vendas, clientes e catalogo.",
     group: "conector",
-    docsUrl: "https://platform.openai.com/docs/actions/authentication",
+    docsUrl: "https://modelcontextprotocol.io/",
     testable: false,
     connection: "oauth-gpt",
-    fields: [
-      {
-        key: "GPT_OAUTH_CLIENT_ID",
-        label: "Client ID",
-        type: "text",
-        help: "Gerado aqui embaixo. Cole no campo Client ID do conector no ChatGPT.",
-        required: false,
-        workerSecret: true,
-      },
-      {
-        key: "GPT_OAUTH_CLIENT_SECRET",
-        label: "Client Secret",
-        type: "secret",
-        help: "Gerado aqui embaixo e mostrado UMA vez. Se perder, gere outro — o anterior para de valer.",
-        required: false,
-        workerSecret: true,
-      },
-    ],
+    /* Sem campo nenhum de proposito.
+     *
+     * Antes este card pedia Client ID e Secret, porque o ChatGPT falava com o
+     * CRM por GPT Action e a pessoa colava tudo na mao. Agora o CRM e um
+     * servidor MCP com registro dinamico: o ChatGPT descobre, se cadastra e
+     * guarda a credencial sozinho. Nao ha o que salvar aqui — o painel
+     * ConectorGPT cuida do resto. */
+    fields: [],
   },
 ];
 

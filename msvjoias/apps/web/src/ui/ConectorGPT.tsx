@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, LoaderCircle, Plus, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
+import { Check, Copy, ExternalLink, LoaderCircle, Plus, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
 import { API_URL, apiJson } from "../api/client";
 
 /**
@@ -24,6 +24,13 @@ type Conector = {
   revoked: number;
   sessoes: number;
 };
+
+/** O que a pessoa cola no ChatGPT: dele sai toda a descoberta. */
+const MCP_URL = `${API_URL}/mcp`;
+
+/** Pagina onde se adiciona um conector. Nao existe link que ja abra o
+ * formulario preenchido — o maximo honesto e levar ate a porta certa. */
+const CONECTORES_CHATGPT = "https://chatgpt.com/#settings/Connectors";
 
 const RETORNOS_CHATGPT = [
   "https://chat.openai.com/aip/oauth/callback",
@@ -69,28 +76,42 @@ export function ConectorGPT() {
     });
   }
 
+  /* Copiar e abrir no mesmo clique: o endereco precisa estar na area de
+   * transferencia quando a pessoa chegar la, senao ela volta para buscar. */
+  function abrirNoChatGPT() {
+    copiar(MCP_URL, "mcp-abrir");
+    window.open(CONECTORES_CHATGPT, "_blank", "noopener,noreferrer");
+  }
+
   const conectores = lista.data ?? [];
 
   return (
     <div className="gpt-painel">
-      <section className="gpt-urls">
-        <h5>Endereços para colar no ChatGPT</h5>
-        {[
-          ["URL de autorização", `${API_URL}/oauth/authorize`],
-          ["URL do token", `${API_URL}/oauth/token`],
-          ["Escopo", "crm.read"]
-        ].map(([rotulo, valor]) => (
-          <div className="gpt-url" key={rotulo}>
-            <span>{rotulo}</span>
-            <code>{valor}</code>
-            <button onClick={() => copiar(valor, rotulo)} type="button" aria-label={`Copiar ${rotulo}`}>
-              {copiado === rotulo ? <Check size={14} /> : <Copy size={14} />}
-            </button>
-          </div>
-        ))}
+      <section className="gpt-conectar">
+        <h5>Conectar o ChatGPT</h5>
+        <p className="gpt-conectar-texto">
+          O ChatGPT descobre tudo sozinho a partir deste endereço: credencial, login e permissões.
+          Não há nada para preencher.
+        </p>
+        <div className="gpt-url destaque">
+          <span>Endereço do CRM</span>
+          <code>{MCP_URL}</code>
+          <button onClick={() => copiar(MCP_URL, "mcp")} type="button" aria-label="Copiar endereço do CRM">
+            {copiado === "mcp" ? <Check size={14} /> : <Copy size={14} />}
+          </button>
+        </div>
+        <button className="gpt-abrir" onClick={abrirNoChatGPT} type="button">
+          {copiado === "mcp-abrir" ? <Check size={16} /> : <ExternalLink size={16} />}
+          Copiar endereço e abrir o ChatGPT
+        </button>
+        <ol className="gpt-passos">
+          <li>O endereço acima já vai copiado.</li>
+          <li>No ChatGPT, clique em <strong>Criar</strong> e cole no campo de endereço do servidor MCP.</li>
+          <li>Aceite os termos, entre com a sua conta do CRM e autorize.</li>
+        </ol>
         <p className="gpt-dica">
-          Use <strong>crm.read</strong> para consulta e relatório. Só troque por <strong>crm.write</strong>
-          {" "}se quiser que o ChatGPT registre venda e envie mensagem.
+          Quem entrar define o que o conector enxerga: o seu vê tudo, o do Marcelo vê o que o papel
+          dele permite. Para dar só consulta, crie o usuário dele com perfil de leitura.
         </p>
       </section>
 
@@ -148,6 +169,10 @@ export function ConectorGPT() {
       </section>
 
       <section className="gpt-criar">
+        <h5>Credencial na mão</h5>
+        <p className="gpt-conectar-texto">
+          Só para outro agente que não seja o ChatGPT. Para o ChatGPT, use o botão acima.
+        </p>
         <input
           maxLength={60}
           onChange={(event) => setNome(event.target.value)}

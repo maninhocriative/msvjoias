@@ -5,7 +5,8 @@ import { handleSessao, handleEntrada, handleFila, handleFilaResultado, handleRec
 import { handleOrders, handleOrderDetail, handleOrderStages, handleCreateOrder, handleUpdateOrder, handleDeleteOrder } from "./routes/orders";
 import { handleOpenApi } from "./routes/openapi";
 import { handlePainel, handleEspera, handleAtendimentos, handleVendasConector, handleClientesPendentes, handleLerConversa, handleEnviarPeloConector } from "./routes/conector";
-import { handleOAuthMetadata, handleAuthorize, handleToken, handleRevoke, handleAutorizar, handleListarConectores, handleCriarConector, handleRevogarConector } from "./routes/oauth";
+import { handleOAuthMetadata, handleAuthorize, handleToken, handleRevoke, handleAutorizar, handleListarConectores, handleCriarConector, handleRevogarConector,
+  handleRegistrarCliente } from "./routes/oauth";
 import { handleListLabels, handleCreateLabel, handleDeleteLabel } from "./routes/lead-labels";
 import { processMetaWebhookBatch } from "./queues/meta-webhook";
 export { ConversationRoom } from "@msvjoias/realtime";
@@ -74,6 +75,7 @@ export default {
       url.pathname === "/.well-known/openid-configuration" ||
       url.pathname === "/oauth/authorize" ||
       url.pathname === "/oauth/token" ||
+      url.pathname === "/oauth/register" ||
       url.pathname === "/oauth/revoke" ||
       (url.pathname === "/errors" && request.method === "POST");
     // o cliente MCP precisa de OPTIONS liberado para o preflight
@@ -219,6 +221,9 @@ export default {
     }
     if (url.pathname === "/.well-known/oauth-authorization-server" || url.pathname === "/.well-known/openid-configuration") {
       return handleOAuthMetadata(request);
+    }
+    if (url.pathname === "/oauth/register" && request.method === "POST") {
+      return handleRegistrarCliente(env, request);
     }
     if (url.pathname === "/oauth/authorize" && request.method === "GET") {
       return handleAuthorize(env, request);

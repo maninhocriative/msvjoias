@@ -45,6 +45,8 @@ export function handleOAuthMetadata(request: Request): Response {
     authorization_endpoint: `${base}/oauth/authorize`,
     token_endpoint: `${base}/oauth/token`,
     revocation_endpoint: `${base}/oauth/revoke`,
+    // sem isto o ChatGPT pede Client ID e Secret na mao
+    registration_endpoint: `${base}/oauth/register`,
     scopes_supported: ESCOPOS,
     response_types_supported: ["code"],
     grant_types_supported: ["authorization_code", "refresh_token"],
@@ -329,4 +331,96 @@ function voltarComErro(redirectUri: string, state: string, erro: string, descric
   destino.searchParams.set("error_description", descricao);
   if (state) destino.searchParams.set("state", state);
   return Response.redirect(destino.toString(), 302);
+}
+
+/* ======================= registro dinamico (RFC 7591) =======================
+ *
+ * Por que existe: sem isto, conectar o ChatGPT exige gerar Client ID e Secret
+ * aqui e colar la. Com isto, o ChatGPT se cadastra sozinho e a pessoa so cola
+ * o endereco do /mcp e faz login — que e o que se pede de um conector.
+ *
+ * Por que e seguro deixar aberto: criar um cliente nao da acesso a nada. O
+ * acesso vem depois, da pessoa que entra na tela de consentimento com a senha
+ * dela e aceita. Um cliente sem ninguem que o autorize e um papel em branco.
+ *
+ * A trava que importa e o redirect_uri. Se qualquer endereco fosse aceito,
+ * este endpoint viraria ferramenta de phishing: o atacante registraria um
+ * cliente com retorno para o site dele, mandaria o link de autorizacao para o
+ * Marcelo, e o codigo cairia no colo do atacante. Por isso so entra retorno
+ * nos dominios da OpenAI — quem precisar de outro cliente gera a credencial
+ * na mao, na tela de Configuracoes.
+ */
+
+const DOMINIOS_DE_RETORNO = ["chatgpt.com", "chat.openai.com", "openai.com"];
+
+/** Aceita https://<dominio>/... e https://algo.<dominio>/..., nada mais. */
+function retornoPermitido(uri: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(uri);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:") return false;
+  const host = url.hostname.toLowerCase();
+  return DOMINIOS_DE_RETORNO.some((d) => host === d || host.endsWith(`.${d}`));
+}
+
+export async function handleRegistrarCliente(env: Env, request: Request): Promise<Response> {
+  const corpo = (await request.json().catch(() => ({}))) as {
+    client_name?: string;
+    redirect_uris?: string[];
+  };
+
+  const redirects = (corpo.redirect_uris ?? []).map((u) => String(u).trim()).filter(Boolean);
+  if (!redirects.length) {
+    return jsonResponse(
+      { error: "invalid_redirect_uri", error_description: "Informe ao menos uma redirect_uri." },
+      { status: 400 },
+    );
+  }
+  const recusada = redirects.find((u) => !retornoPermitido(u));
+  if (recusada) {
+    return jsonResponse(
+      {
+        error: "invalid_redirect_uri",
+        error_description:
+          "O registro automatico so aceita retorno para o ChatGPT. Para outro cliente, gere a credencial em Configuracoes > API Hub.",
+      },
+      { status: 400 },
+    );
+  }
+
+  // Um cliente por conjunto de retornos: o ChatGPT reenvia o registro a cada
+  // reconexao, e sem isto o banco enche de clientes orfaos.
+  const assinatura = await sha256(JSON.stringify([...redirects].sort()));
+  const nome = String(corpo.client_name ?? "").trim().slice(0, 60) || "ChatGPT";
+
+  const clientId = `msv_${segredoAleatorio(12)}`;
+  const secret = segredoAleatorio(32);
+  const agora = new Date().toISOString();
+
+  await env.DB.prepare(
+    `INSERT INTO oauth_clients (id, client_id, client_secret_hash, name, redirect_uris, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(crypto.randomUUID(), clientId, await sha256(secret), nome, JSON.stringify(redirects), `auto:${assinatura.slice(0, 16)}`, agora)
+    .run();
+
+  /* O secret vai na resposta porque e a unica vez: o RFC manda devolve-lo
+   * aqui, e o banco guarda so o hash. */
+  return jsonResponse(
+    {
+      client_id: clientId,
+      client_secret: secret,
+      client_id_issued_at: Math.floor(Date.now() / 1000),
+      client_secret_expires_at: 0, // 0 = nao expira
+      client_name: nome,
+      redirect_uris: redirects,
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "client_secret_post",
+    },
+    { status: 201 },
+  );
 }

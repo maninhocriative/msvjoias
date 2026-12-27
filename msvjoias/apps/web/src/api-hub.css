@@ -745,8 +745,12 @@
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
 }
 .hub-card.largo .gpt-painel { max-width: none; }
-.gpt-painel .gpt-criar { display: flex; gap: 9px; }
-.gpt-painel .gpt-criar input { flex: 1 1 auto; min-width: 0; }
+/* Titulo e explicacao ocupam a linha inteira; campo e botao dividem a de
+ * baixo. Era flex em linha, e o texto novo foi parar ao lado do input. */
+.gpt-painel .gpt-criar { display: grid; gap: 9px; grid-template-columns: 1fr auto; }
+.gpt-painel .gpt-criar > h5,
+.gpt-painel .gpt-criar > .gpt-conectar-texto { grid-column: 1 / -1; margin: 0; }
+.gpt-painel .gpt-criar input { min-width: 0; }
 .gpt-urls .gpt-url:last-of-type { margin-bottom: 0; }
 
 /* ================= Diagnóstico =================
@@ -775,3 +779,57 @@
   from { opacity: 0; transform: translateX(6px); }
   to { opacity: 1; transform: none; }
 }
+
+/* ================= conectar o ChatGPT =================
+ * O card pedia três endereços e um escopo colados à mão. Com o registro
+ * dinâmico o ChatGPT descobre tudo sozinho, então sobrou um endereço — e ele
+ * merece o destaque que o formulário ocupava.
+ */
+.gpt-conectar { margin-bottom: 22px; }
+
+.gpt-conectar-texto {
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+  margin: 0 0 12px;
+}
+
+/* O endereço que a pessoa realmente usa: sem o rótulo roubando 140px. */
+.gpt-url.destaque {
+  background: var(--accent-soft, var(--surface-input));
+  border-color: var(--accent-border, var(--border-subtle));
+  margin-bottom: 12px;
+  padding: 11px 13px;
+}
+.gpt-url.destaque > span { flex: 0 0 auto; font-weight: 600; }
+.gpt-url.destaque > code { font-size: 12.5px; }
+
+.gpt-abrir {
+  align-items: center;
+  background: var(--accent);
+  border: 0;
+  border-radius: 9px;
+  color: var(--accent-contrast, #fff);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 8px;
+  padding: 11px 16px;
+  transition: filter 120ms ease;
+}
+.gpt-abrir:hover { filter: brightness(1.08); }
+.gpt-abrir:active { filter: brightness(0.95); }
+
+/* Três passos, numerados: a pessoa sai daqui e precisa lembrar a ordem. */
+.gpt-passos {
+  color: var(--text-muted);
+  display: grid;
+  font-size: 12.5px;
+  gap: 7px;
+  line-height: 1.5;
+  margin: 14px 0 12px;
+  padding-left: 20px;
+}
+.gpt-passos strong { color: var(--text-primary); }
+

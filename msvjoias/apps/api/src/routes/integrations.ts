@@ -40,10 +40,17 @@ function exigirChaveMestra(env: Env): string | null {
 
 /** GET /integrations — todos os cards, com valores mascarados. */
 export async function handleIntegrations(env: Env): Promise<Response> {
-  const [secrets, status] = await Promise.all([
+  const [secrets, status, conectores] = await Promise.all([
     env.DB.prepare("SELECT provider, field_key, value_hint, value_length, updated_at, updated_by FROM integration_secrets").all<any>(),
     env.DB.prepare("SELECT * FROM integration_status").all<any>(),
+    /* O card do ChatGPT nao tem campo para preencher: quem diz se ele esta
+     * conectado e haver alguem autorizado de verdade. */
+    env.DB.prepare(
+      `SELECT COUNT(*) AS vivos FROM oauth_tokens
+        WHERE revoked = 0 AND expires_at > ?`,
+    ).bind(agora()).first<{ vivos: number }>(),
   ]);
+  const temConector = Number(conectores?.vivos ?? 0) > 0;
 
   const porProvider = new Map<string, any[]>();
   for (const s of secrets.results ?? []) {
@@ -65,7 +72,11 @@ export async function handleIntegrations(env: Env): Promise<Response> {
         updatedAt: salvo?.updated_at ?? null,
       };
     });
-    const obrigatoriosOk = campos.filter((c) => c.required).every((c) => c.preenchido);
+    /* Cuidado: `every` sobre lista vazia da true. Um card sem campos diria
+     * "Configurado" sem ninguem ter conectado nada — mentira na tela. */
+    const obrigatoriosOk = integ.connection === "oauth-gpt"
+      ? temConector
+      : campos.filter((c) => c.required).every((c) => c.preenchido);
     return {
       provider: integ.provider,
       label: integ.label,
