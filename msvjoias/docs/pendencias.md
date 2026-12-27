@@ -5,6 +5,26 @@ Ordem dentro de cada bloco = ordem sugerida de execução.
 
 ---
 
+## Conector do ChatGPT (MCP) — feito em 27/12
+
+Serve de referência para o que vem depois, não é pendência.
+
+O CRM é servidor MCP em `/mcp`. Conectar = colar o endereço no ChatGPT e
+entrar: o registro dinâmico cuida da credencial. Sete ferramentas, cada uma
+amarrada a uma permissão; a lista que o ChatGPT recebe já vem filtrada pelo
+papel de quem autorizou, e a chamada confere de novo.
+
+O papel `admin` perdeu Configurações e Usuários — era idêntico ao
+`master_admin`, e sem isso o conector do Marcelo não teria como ser menor
+que o do dono. Os secrets do API Hub ficam só com o dono.
+
+Falta, quando o Marcelo for usar:
+- [ ] criar o usuário dele com o papel `admin` em Usuários
+- [ ] ferramentas novas conforme ele pedir (o inventário em `mcp.test.ts`
+      obriga a declarar se cada uma escreve)
+
+---
+
 ## 1. Inbox / Chat ← PRÓXIMA TAREFA
 
 Combinado com o usuário em 26/12: é a **primeira coisa** da retomada.
