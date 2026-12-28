@@ -5,25 +5,111 @@ Ordem dentro de cada bloco = ordem sugerida de execução.
 
 ---
 
-## Conector do ChatGPT (MCP) — feito em 27/12
+## AMANHÃ, ANTES DE QUALQUER COISA
 
-Serve de referência para o que vem depois, não é pendência.
+O Thiago vai parear o chip da ACIUM (WhatsApp Business) no lugar do número
+pessoal dele.
+
+- [ ] **Apagar as conversas e mensagens de teste ANTES de parear.** São do
+      número pessoal e do "Maninho Criativos"; se ficarem, a base da loja
+      nasce com conversa que não é de cliente, e a IA vai analisá-las como
+      se fossem.
+- [ ] Conferir que o gateway reconectou com o número novo antes de ligar
+      qualquer automação.
+
+---
+
+## 1. Campanhas — falta o worker de envio
+
+A tela e o conector estão prontos (27/12). O que falta é quem tira as
+campanhas aprovadas da fila e entrega ao gateway.
+
+- [ ] Worker que respeita: teto da campanha, teto global da política, janela
+      de horário e o ritmo do próprio gateway
+- [ ] Gravar em `marketing_contacts` a cada envio — é o que faz a regra de
+      frequência valer entre campanhas
+- [ ] Substituir `{{primeiro_nome}}` no texto
+- [ ] Campanha com `product_sku` sai como CARD, pelo mesmo caminho do painel
+
+Decidido com ele: **a estratégia é do conector do ChatGPT**, não da tela e
+não de quem programa. O worker só executa o que foi aprovado.
+
+**O número que manda no desenho:** 2.005 dos 2.007 contatos estão parados há
+mais de 90 dias, importados do sistema antigo. Zero vendas, uma conversa.
+Disparar para essa base é o caminho mais curto para perder o número.
+
+---
+
+## 2. Agentes de IA — decidir o que fazer com os antigos
+
+Sobraram **Aline** e **Keila** no Supabase (`ai_agent_config`), ativos, de
+abril de 2026. O CRM novo **só os exibe** — nenhum código novo os usa para
+responder. Estão inertes, mas aparecem na tela.
+
+- [ ] Apagar ou desativar (decisão do Thiago)
+- [ ] A tela Agentes IA ainda é o `ResourceView` genérico, lendo do Supabase
+- [ ] Quando os agentes novos existirem: ligar a `orientacao_agente` da
+      campanha ao agente que atende quem responde
+
+---
+
+## 3. Rotinas de atendimento — base pronta, desligada
+
+Feita em 27/12, em homologação. Oito gatilhos no catálogo, **nenhum ligado**,
+envio real atrás de `ENVIO_REAL_DESLIGADO`.
+
+- [ ] Escolher qual gatilho ligar primeiro (decisão do Thiago)
+- [ ] Rotas HTTP de disparo manual e de aprovação
+- [ ] Ligar o redator de verdade no lugar do simulado
+
+---
+
+## 4. Telas que ainda usam o ResourceView genérico
+
+- [ ] **Automações**
+- [ ] **Agentes IA**
+- [ ] **Usuários**
+
+São tabelas despejando colunas do banco. Campanhas e Clientes já saíram
+dessa lista.
+
+---
+
+## 5. Pontas soltas
+
+- [ ] "Visto por último" real no chat (hoje é deduzido da última mensagem,
+      não da presença que o WhatsApp informa)
+- [ ] Rolagem para carregar mensagens antigas: o código existe, nunca foi
+      exercitado com conversa longa
+- [ ] Marca "MSV Joias / ACIUM" nos textos ao cliente
+- [ ] Organizar `.secrets/production.env` (pedido em 27/12, não feito)
+- [ ] Z-API como segundo número (card existe, nunca configurado)
+- [ ] O Render não puxa push sozinho: o auto-deploy está ligado, mas o
+      repositório foi ligado por URL pública, sem webhook do GitHub. Hoje
+      publica-se pelo card do CRM. Para ser automático de verdade, conectar
+      a conta GitHub no Render.
+
+---
+
+## Conector do ChatGPT (MCP) — referência, não pendência
 
 O CRM é servidor MCP em `/mcp`. Conectar = colar o endereço no ChatGPT e
-entrar: o registro dinâmico cuida da credencial. Sete ferramentas, cada uma
-amarrada a uma permissão; a lista que o ChatGPT recebe já vem filtrada pelo
-papel de quem autorizou, e a chamada confere de novo.
+entrar; o registro dinâmico cuida da credencial.
+
+**19 ferramentas**, cada uma amarrada a uma permissão. A lista que o ChatGPT
+recebe já vem filtrada pelo papel de quem autorizou, e a chamada confere de
+novo. As de escrita exigem escopo `crm.write`.
 
 O papel `admin` perdeu Configurações e Usuários — era idêntico ao
 `master_admin`, e sem isso o conector do Marcelo não teria como ser menor
-que o do dono. Os secrets do API Hub ficam só com o dono.
+que o do dono.
 
 Falta, quando o Marcelo for usar:
 - [ ] criar o usuário dele com o papel `admin` em Usuários
-- [ ] ferramentas novas conforme ele pedir (o inventário em `mcp.test.ts`
-      obriga a declarar se cada uma escreve)
 
 ---
+
+## Histórico dos blocos anteriores
 
 ## 1. Inbox / Chat ← PRÓXIMA TAREFA
 
