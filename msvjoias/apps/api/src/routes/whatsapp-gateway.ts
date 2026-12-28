@@ -569,3 +569,34 @@ function atualizarLegenda(legenda: string, nome: string, preco: string): string 
     // "💰 R$ 139,00"
     .replace(/💰\s*R\$\s*[\d.,]+/, `💰 ${preco}`);
 }
+
+/**
+ * POST /whatsapp/presenca — o gateway conta quem está online.
+ *
+ * Só chega de quem permite ver: a pessoa pode esconder "visto por último"
+ * nas configurações de privacidade dela. Quando não chega, a conversa fica
+ * sem presença registrada — e a tela precisa dizer "não dá para saber", em
+ * vez de inventar uma hora a partir da última mensagem.
+ */
+export async function handlePresenca(env: Env, request: Request): Promise<Response> {
+  if (!(await doGateway(env, request))) return recusar();
+
+  const corpo = (await request.json().catch(() => ({}))) as { telefone?: string; estado?: string };
+  const telefone = String(corpo.telefone ?? "").replace(/\D/g, "");
+  const estado = String(corpo.estado ?? "").trim();
+  if (!telefone || !estado) return jsonResponse({ error: "telefone e estado" }, { status: 400 });
+
+  /* O Baileys fala "available", "unavailable", "composing", "recording".
+   * Guardamos só online/offline: "digitando" já tem o próprio caminho no
+   * chat, e misturar os dois faria o visto por último piscar. */
+  const online = estado === "available" || estado === "composing" || estado === "recording";
+  const agora = new Date().toISOString();
+
+  await env.DB.prepare(
+    `UPDATE conversations
+        SET presence_status = ?, presence_at = ?, updated_at = ?
+      WHERE channel_customer_id = ?`,
+  ).bind(online ? "online" : "offline", agora, agora, telefone).run();
+
+  return jsonResponse({ ok: true });
+}

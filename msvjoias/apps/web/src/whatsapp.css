@@ -1557,3 +1557,8 @@
 }
 .wa-desconectado > button:hover { filter: brightness(1.08); }
 
+
+/* Sem informação de presença: discreto, porque é ausência de dado e não
+ * estado da pessoa. Antes a tela inventava uma hora a partir da última
+ * mensagem, o que parecia informação e não era. */
+.wa-presence.sem-dado { font-style: italic; opacity: .65; }

@@ -339,3 +339,44 @@ describe("o card nao diz erro sem ter havido erro", () => {
     expect(Boolean(null)).toBe(false);
   });
 });
+
+/**
+ * Presença de verdade, não deduzida.
+ *
+ * A tela dizia "visto por último às 14h" quando a pessoa tinha ESCRITO às
+ * 14h — não quando tinha aberto o WhatsApp. Quem abriu às 20h sem escrever
+ * aparecia como sumido desde as 14h. Era um palpite com cara de informação.
+ */
+describe("visto por ultimo vem do WhatsApp", () => {
+  const inbox = fs.readFileSync(path.join(aqui, "..", "..", "..", "web", "src", "ui", "InboxView2.tsx"), "utf8");
+  const sessao = fs.readFileSync(
+    path.join(aqui, "..", "..", "..", "..", "services", "whatsapp-gateway", "src", "session.ts"),
+    "utf8",
+  );
+
+  it("o gateway escuta o evento de presenca", () => {
+    expect(sessao).toContain('sock.ev.on("presence.update"');
+  });
+
+  it("assina a presenca de quem escreve", () => {
+    // sem presenceSubscribe o WhatsApp nao manda evento nenhum
+    expect(sessao).toContain("presenceSubscribe(de)");
+  });
+
+  it("a tela usa presence_at, nao a ultima mensagem", () => {
+    const fn = inbox.slice(inbox.indexOf("function Presence("));
+    const corpo = fn.slice(0, fn.indexOf("function relativeSeen"));
+    expect(corpo).toContain("conversation.presence_at");
+    expect(corpo).not.toContain("last_customer_message_at");
+  });
+
+  it("sem dado, diz que nao sabe em vez de chutar", () => {
+    const fn = inbox.slice(inbox.indexOf("function Presence("));
+    expect(fn.slice(0, 900)).toContain("Sem informação de presença");
+  });
+
+  it("falhar ao entregar presenca nao derruba a sessao", () => {
+    const fn = sessao.slice(sessao.indexOf("async function entregarPresenca"));
+    expect(fn.slice(0, 500)).toContain(".catch(()");
+  });
+});

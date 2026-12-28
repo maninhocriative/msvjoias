@@ -197,12 +197,46 @@ async function abrirDeVerdade(): Promise<void> {
     }
   });
 
+  /* Presenca de verdade, do WhatsApp.
+   *
+   * O "visto por ultimo" da tela era deduzido da ultima mensagem: quem
+   * escreveu as 14h aparecia como "visto as 14h", mesmo tendo aberto o
+   * WhatsApp as 20h sem escrever nada.
+   *
+   * So chega de quem PERMITE: a pessoa pode esconder isso nas configuracoes
+   * de privacidade dela, e nesse caso nunca recebemos evento nenhum. Quem
+   * consome precisa saber a diferenca entre "nao sei" e "sumido".
+   */
+  sock.ev.on("presence.update", async ({ id, presences }) => {
+    const telefone = digitosDoJid(id);
+    if (!telefone) return;
+
+    for (const [, p] of Object.entries(presences ?? {})) {
+      const estado = (p as { lastKnownPresence?: string })?.lastKnownPresence;
+      if (!estado) continue;
+      await entregarPresenca(telefone, estado);
+      break; // conversa de uma pessoa so tem uma presenca que importa
+    }
+  });
+
   sock.ev.on("messages.update", async (atualizacoes) => {
     await entregarRecibos(recibosDe(atualizacoes as never));
   });
 
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
     if (type !== "notify") return; // "append" é histórico, não mensagem nova
+
+    /* Pedir presenca de quem escreveu.
+     *
+     * Sem `presenceSubscribe` o WhatsApp nao manda evento de presenca
+     * nenhum -- a assinatura e por contato, nao global. Fazer aqui cobre
+     * exatamente quem importa: quem esta conversando com a loja. */
+    for (const m of messages) {
+      const de = m.key?.remoteJid;
+      if (de && !m.key?.fromMe) {
+        void sock?.presenceSubscribe(de).catch(() => { /* a pessoa pode ter escondido */ });
+      }
+    }
 
     const normalizadas = [];
     for (const m of messages) {
@@ -288,6 +322,16 @@ export async function encerrar(): Promise<void> {
  * O que importa para quem clicou já aconteceu quando a função retorna: a
  * sessão local foi solta e o estado mudou. O resto é faxina.
  */
+/** Conta ao CRM a presenca que o WhatsApp informou. */
+async function entregarPresenca(telefone: string, estado: string): Promise<void> {
+  await fetch(`${config.crmUrl}/whatsapp/presenca`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${config.crmToken}` },
+    body: JSON.stringify({ telefone, estado }),
+    signal: AbortSignal.timeout(8_000),
+  }).catch(() => { /* presenca e enfeite: nao pode derrubar a sessao */ });
+}
+
 export function desconectar(): void {
   const anterior = sock;
   sock = null;

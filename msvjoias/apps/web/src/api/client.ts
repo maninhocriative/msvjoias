@@ -34,6 +34,9 @@ export type Conversation = {
   last_message_text: string | null;
   last_message_at: string | null;
   last_customer_message_at?: string | null;
+  /** Presenca que o WhatsApp informou; so existe de quem permite ver. */
+  presence_status?: string | null;
+  presence_at?: string | null;
   next_followup_at: string | null;
   created_at: string;
   updated_at: string;

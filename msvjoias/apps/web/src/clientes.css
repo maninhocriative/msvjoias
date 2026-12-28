@@ -749,3 +749,34 @@
 .camp-hero ~ .ds-card {
   flex: 0 0 auto;
 }
+
+/* ================= Automações ================= */
+.auto-lista { display: grid; gap: 12px; }
+.auto-item {
+  align-items: center;
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--border-subtle);
+  border-radius: 12px;
+  display: flex;
+  gap: 16px;
+  padding: 15px 17px;
+}
+/* A borda verde à esquerda é o que deixa ver, de relance, o que está ligado
+ * — sem precisar ler etiqueta por etiqueta. */
+.auto-item.ligado { border-left-color: var(--accent); }
+.auto-item-texto { flex: 1; min-width: 0; }
+.auto-item-topo { align-items: center; display: flex; gap: 10px; margin-bottom: 5px; }
+.auto-item-topo strong { font-size: 14.5px; }
+.auto-item-texto p { color: var(--text-muted); font-size: 12.5px; line-height: 1.5; margin: 0; }
+.auto-item-uso {
+  align-items: center;
+  color: var(--text-muted);
+  display: flex;
+  font-size: 11.5px;
+  gap: 5px;
+  margin-top: 7px;
+}
+@media (max-width: 720px) {
+  .auto-item { align-items: stretch; flex-direction: column; }
+}

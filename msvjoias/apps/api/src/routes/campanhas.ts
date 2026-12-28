@@ -321,3 +321,74 @@ export async function handleAnaliseDeConversas(
     falas: lista,
   });
 }
+
+/* ===================== gatilhos das rotinas =====================
+ *
+ * São o que a tela de Automações mostra. Nasceram todos desligados em
+ * 27/12: a escolha de qual ligar primeiro é do Thiago, e ligar um gatilho
+ * é o que faz o sistema passar a falar com cliente sozinho.
+ */
+
+/** GET /automacoes — os gatilhos e o estado de cada um. */
+export async function handleListarGatilhos(env: Env): Promise<Response> {
+  const { results } = await env.DB.prepare(
+    `SELECT slug, label, description, enabled, config_json, updated_at
+       FROM routine_triggers ORDER BY label`,
+  ).all<any>();
+
+  /* Quantas execuções cada gatilho já gerou. Gatilho ligado sem execução
+   * nenhuma depois de dias é sinal de que a condição nunca bate — e isso
+   * não aparece em lugar nenhum se a tela só mostrar ligado/desligado. */
+  const { results: usos } = await env.DB.prepare(
+    `SELECT trigger_slug, COUNT(*) AS execucoes, MAX(created_at) AS ultima
+       FROM routine_runs GROUP BY trigger_slug`,
+  ).all<any>();
+  const porSlug = new Map((usos ?? []).map((u: any) => [u.trigger_slug, u]));
+
+  return jsonResponse({
+    gatilhos: (results ?? []).map((g: any) => ({
+      slug: g.slug,
+      nome: g.label,
+      descricao: g.description,
+      ligado: Boolean(g.enabled),
+      execucoes: Number(porSlug.get(g.slug)?.execucoes ?? 0),
+      ultima_execucao: porSlug.get(g.slug)?.ultima ?? null,
+      atualizado_em: g.updated_at,
+    })),
+    aviso:
+      "Ligar um gatilho faz o sistema propor mensagem sozinho. O rascunho " +
+      "ainda espera aprovação de uma pessoa, e o envio real continua desligado.",
+  });
+}
+
+/** PATCH /automacoes/:slug — liga ou desliga um gatilho. */
+export async function handleAlternarGatilho(
+  env: Env, slug: string, request: Request, principal: AuthPrincipal,
+): Promise<Response> {
+  const corpo = (await request.json().catch(() => ({}))) as { ligado?: boolean };
+  if (typeof corpo.ligado !== "boolean") {
+    return jsonResponse({ error: "Informe ligado: true ou false." }, { status: 422 });
+  }
+
+  const g = await env.DB.prepare("SELECT slug, label FROM routine_triggers WHERE slug = ?")
+    .bind(slug).first<{ slug: string; label: string }>();
+  if (!g) return jsonResponse({ error: "Gatilho não encontrado." }, { status: 404 });
+
+  await env.DB.prepare(
+    "UPDATE routine_triggers SET enabled = ?, updated_at = ? WHERE slug = ?",
+  ).bind(corpo.ligado ? 1 : 0, agora(), slug).run();
+
+  /* Ligar automação é decisão que muda o comportamento do sistema com
+   * cliente. Fica registrado quem mexeu — não para culpar ninguém, mas
+   * porque daqui a um mês alguém vai perguntar "desde quando isso roda?" */
+  await env.DB.prepare(
+    `INSERT INTO routine_run_events (id, run_id, status, reason, actor, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).bind(
+    crypto.randomUUID(), `gatilho:${slug}`,
+    corpo.ligado ? "gatilho_ligado" : "gatilho_desligado",
+    g.label, principal.email || principal.id, agora(),
+  ).run();
+
+  return jsonResponse({ ok: true, slug, ligado: corpo.ligado, nome: g.label });
+}

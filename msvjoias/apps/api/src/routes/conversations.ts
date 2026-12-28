@@ -27,6 +27,8 @@ export async function handleConversations(env: Env): Promise<Response> {
        last_message_text,
        last_message_at,
        last_customer_message_at,
+       presence_status,
+       presence_at,
        interest_detected_at,
        human_assigned_at,
        next_followup_at,

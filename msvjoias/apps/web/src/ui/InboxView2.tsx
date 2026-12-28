@@ -889,12 +889,37 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
   );
 }
 
+/**
+ * Presença: o que o WhatsApp informou, não o que dá para supor.
+ *
+ * Antes isto saía da última mensagem — quem escreveu às 14h aparecia como
+ * "visto às 14h", mesmo tendo aberto o WhatsApp às 20h sem escrever. Era
+ * uma hora inventada com cara de informação.
+ *
+ * Agora vem de `presence_at`, que o gateway recebe do WhatsApp. E só chega
+ * de quem permite: a pessoa pode esconder "visto por último" na privacidade
+ * dela. Quando não chega, a tela diz que não dá para saber — "não sei" é
+ * uma resposta melhor do que um palpite com cara de certeza.
+ */
 function Presence({ conversation, now }: { conversation: Conversation; now: number }) {
-  const seenAt = conversation.last_customer_message_at || conversation.last_message_at;
-  if (!seenAt) return <small className="wa-presence">Presenca ainda nao identificada</small>;
-  const elapsed = Math.max(0, now - new Date(seenAt).getTime());
-  if (elapsed <= 120_000) return <small className="wa-presence online"><i />Online agora</small>;
-  return <small className="wa-presence">Visto por ultimo {relativeSeen(elapsed, seenAt)}</small>;
+  const presenceAt = conversation.presence_at;
+
+  if (!presenceAt) {
+    return <small className="wa-presence sem-dado" title="O WhatsApp só informa de quem permite ver">
+      Sem informação de presença
+    </small>;
+  }
+
+  const desde = Math.max(0, now - new Date(presenceAt).getTime());
+
+  /* "online" com 2 minutos de idade ainda vale: o WhatsApp não manda um
+   * evento por segundo, e exigir atualização recente faria a bolinha
+   * piscar com a pessoa parada na conversa. */
+  if (conversation.presence_status === "online" && desde <= 120_000) {
+    return <small className="wa-presence online"><i />Online agora</small>;
+  }
+
+  return <small className="wa-presence">Visto por ultimo {relativeSeen(desde, presenceAt)}</small>;
 }
 
 function relativeSeen(elapsed: number, seenAt: string) {

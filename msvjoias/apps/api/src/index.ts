@@ -1,7 +1,7 @@
 import { handleMetaWebhookGet, handleMetaWebhookPost } from "./routes/webhooks/meta";
 import { handleMcp, handleRecursoProtegido, naoAutorizado } from "./routes/mcp";
 import { vigiarGateway } from "./vigia";
-import { handleSessao, handleEntrada, handleFila, handleFilaResultado, handleRecibos, handleMidiaRecebida } from "./routes/whatsapp-gateway";
+import { handleSessao, handleEntrada, handleFila, handleFilaResultado, handlePresenca, handleRecibos, handleMidiaRecebida } from "./routes/whatsapp-gateway";
 import { handleOrders, handleOrderDetail, handleOrderStages, handleCreateOrder, handleUpdateOrder, handleDeleteOrder } from "./routes/orders";
 import { handleOpenApi } from "./routes/openapi";
 import { handlePainel, handleEspera, handleAtendimentos, handleVendasConector, handleClientesPendentes, handleLerConversa, handleEnviarPeloConector } from "./routes/conector";
@@ -34,8 +34,9 @@ import { handleClearResolvedErrors, handleErrors, handleReportError, handleResol
 import { handleWhatsAppDisconnect, handleWhatsAppQr, handleWhatsAppStatus } from "./routes/whatsapp-connection";
 import { handleRenderDeploy, handleRenderStatus } from "./routes/render";
 import {
-  handleAnaliseDaBase, handleAprovarCampanha, handleCriarCampanha,
-  handleLerPolitica, handleListarCampanhas, handlePreviaDeCampanha, handleSalvarPolitica,
+  handleAlternarGatilho, handleAnaliseDaBase, handleAprovarCampanha, handleCriarCampanha,
+  handleLerPolitica, handleListarCampanhas, handleListarGatilhos, handlePreviaDeCampanha,
+  handleSalvarPolitica,
 } from "./routes/campanhas";
 import {
   handleCreateCustomer, handleCustomerDetail, handleCustomers,
@@ -72,6 +73,7 @@ export default {
       url.pathname === "/whatsapp/entrada" ||
       url.pathname === "/whatsapp/midia" ||
       url.pathname === "/whatsapp/recibos" ||
+      url.pathname === "/whatsapp/presenca" ||
       url.pathname === "/whatsapp/fila" ||
       url.pathname.startsWith("/whatsapp/fila/") ||
       url.pathname === "/openapi.json" ||
@@ -136,6 +138,9 @@ export default {
     }
     if (url.pathname === "/whatsapp/entrada" && request.method === "POST") {
       return handleEntrada(env, request);
+    }
+    if (url.pathname === "/whatsapp/presenca" && request.method === "POST") {
+      return handlePresenca(env, request);
     }
     if (url.pathname === "/whatsapp/midia" && request.method === "POST") {
       return handleMidiaRecebida(env, request);
@@ -454,6 +459,21 @@ export default {
     }
 
     // ---------- conexao do WhatsApp (QR no API Hub) ----------
+    /* Automacoes: os gatilhos das rotinas.
+     *
+     * Ler e de quem opera; LIGAR exige settings, porque ligar um gatilho
+     * faz o sistema passar a falar com cliente sozinho -- e isso nao e
+     * decisao de quem so atende. */
+    if (url.pathname === "/automacoes" && request.method === "GET") {
+      if (!principal?.permissions.automations) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
+      return handleListarGatilhos(env);
+    }
+    const gatilho = url.pathname.match(/^\/automacoes\/([^/]+)$/);
+    if (gatilho && request.method === "PATCH") {
+      if (!principal?.permissions.settings) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
+      return handleAlternarGatilho(env, decodeURIComponent(gatilho[1]), request, principal);
+    }
+
     /* Campanhas: quem tem a permissao campaigns.
      *
      * A politica fica com quem tambem tem settings -- mudar o intervalo
