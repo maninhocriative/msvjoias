@@ -1,5 +1,6 @@
 import type { Env } from "../types";
 import { urlDaImagem } from "../catalogo/card";
+import { responderSePuder } from "../agentes/motor";
 import { jsonResponse } from "../http/cors";
 import { decifrar } from "../services/secret-crypto";
 
@@ -204,6 +205,24 @@ export async function handleEntrada(env: Env, request: Request): Promise<Respons
     } catch (erro) {
       console.error("[entrada] aviso de tempo real falhou:", String(erro).slice(0, 120));
     }
+  }
+
+  /* O agente responde depois de tudo gravado e avisado.
+   *
+   * Depois, e não antes: a mensagem do cliente precisa estar salva e na
+   * tela mesmo que a IA falhe. Uma vez por conversa, não por mensagem --
+   * quem manda três mensagens seguidas recebe uma resposta, não três.
+   *
+   * `responderSePuder` nunca lança: erro aqui faria a entrega da mensagem
+   * falhar, e o gateway tentaria de novo, duplicando a conversa. */
+  const base = new URL(request.url).origin;
+  const conversasComMensagemNova = [...new Set(
+    avisos.filter((a) => !a.mensagem.deMim).map((a) => a.conversaId),
+  )];
+
+  for (const conversaId of conversasComMensagemNova) {
+    const r = await responderSePuder(env, conversaId, base);
+    if (!r.respondeu) console.log(`[agente] não respondeu ${conversaId}: ${r.motivo}`);
   }
 
   return jsonResponse({ ok: true, gravadas, recebidas: mensagens.length });

@@ -174,15 +174,25 @@ export function AgentesView() {
                 />
               </Field>
 
-              <Field label="Modelo" hint={MODELOS.find((m) => m.id === form.modelo)?.nota}>
-                <select
-                  className="ds-input"
+              {/* Texto livre, não lista fechada: modelo novo sai toda
+                * semana, e uma lista fixa viraria a razão de não poder usar
+                * o que acabou de sair. O provedor sai do nome — nomes que
+                * começam com "claude" vão para a Anthropic, o resto para a
+                * OpenAI. */}
+              <Field
+                label="Modelo"
+                hint="O nome exato do modelo. Começando com 'claude' usa a Anthropic; o resto, a OpenAI."
+              >
+                <Input
+                  list="modelos-sugeridos"
+                  placeholder="gpt-4.1-mini"
                   value={form.modelo}
                   onChange={(e) => setForm((f) => ({ ...f, modelo: e.target.value }))}
-                >
-                  {MODELOS.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
-                </select>
+                />
               </Field>
+              <datalist id="modelos-sugeridos">
+                {MODELOS.map((m) => <option key={m.id} value={m.id}>{m.nota}</option>)}
+              </datalist>
 
               <Field
                 label="Instruções"
