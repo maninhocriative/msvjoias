@@ -1,7 +1,7 @@
 import { handleMetaWebhookGet, handleMetaWebhookPost } from "./routes/webhooks/meta";
 import { handleMcp, handleRecursoProtegido, naoAutorizado } from "./routes/mcp";
 import { vigiarGateway } from "./vigia";
-import { handleSessao, handleEntrada, handleFila, handleFilaResultado, handlePresenca, handleRecibos, handleMidiaRecebida } from "./routes/whatsapp-gateway";
+import { handleSessao, handleEntrada, handleFila, handleFilaResultado, handlePresenca, handleConversasAtivas, handleRecibos, handleMidiaRecebida } from "./routes/whatsapp-gateway";
 import { handleOrders, handleOrderDetail, handleOrderStages, handleCreateOrder, handleUpdateOrder, handleDeleteOrder } from "./routes/orders";
 import { handleOpenApi } from "./routes/openapi";
 import { handlePainel, handleEspera, handleAtendimentos, handleVendasConector, handleClientesPendentes, handleLerConversa, handleEnviarPeloConector } from "./routes/conector";
@@ -74,6 +74,7 @@ export default {
       url.pathname === "/whatsapp/midia" ||
       url.pathname === "/whatsapp/recibos" ||
       url.pathname === "/whatsapp/presenca" ||
+      url.pathname === "/whatsapp/conversas-ativas" ||
       url.pathname === "/whatsapp/fila" ||
       url.pathname.startsWith("/whatsapp/fila/") ||
       url.pathname === "/openapi.json" ||
@@ -138,6 +139,9 @@ export default {
     }
     if (url.pathname === "/whatsapp/entrada" && request.method === "POST") {
       return handleEntrada(env, request);
+    }
+    if (url.pathname === "/whatsapp/conversas-ativas" && request.method === "GET") {
+      return handleConversasAtivas(env, request);
     }
     if (url.pathname === "/whatsapp/presenca" && request.method === "POST") {
       return handlePresenca(env, request);

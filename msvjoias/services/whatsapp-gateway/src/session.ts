@@ -156,6 +156,14 @@ async function abrirDeVerdade(): Promise<void> {
       tentativas = 0;
       mudar("conectado");
       await guardarSessao();
+      /* Assina a presenca das conversas ativas assim que a sessao abre.
+       *
+       * O `presenceSubscribe` so acontecia quando chegava mensagem nova --
+       * e se ninguem escreve, nunca se assina e nunca se sabe a presenca de
+       * ninguem. A tela ficava em "sem informacao" para sempre, o que
+       * parecia defeito e era so falta de pedido. */
+      void assinarConversasAtivas();
+
       if (!copiaPeriodica) {
         // cópia periódica: as chaves do Signal mudam durante a conversa, e a
         // cópia só de `creds.update` ficaria defasada
@@ -322,6 +330,35 @@ export async function encerrar(): Promise<void> {
  * O que importa para quem clicou já aconteceu quando a função retorna: a
  * sessão local foi solta e o estado mudou. O resto é faxina.
  */
+/**
+ * Pede ao WhatsApp a presenca de quem conversou com a loja ha pouco.
+ *
+ * A assinatura e por contato, nao global, e nao sobrevive a reconexao: por
+ * isso roda toda vez que a sessao abre. Limitado as conversas recentes
+ * porque assinar milhares de contatos de uma vez e o tipo de coisa que o
+ * WhatsApp trata como comportamento de robo.
+ */
+async function assinarConversasAtivas(): Promise<void> {
+  try {
+    const r = await fetch(`${config.crmUrl}/whatsapp/conversas-ativas`, {
+      headers: { authorization: `Bearer ${config.crmToken}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!r.ok) return;
+
+    const { telefones } = (await r.json()) as { telefones?: string[] };
+    for (const telefone of (telefones ?? []).slice(0, 50)) {
+      const jid = `${telefone}@s.whatsapp.net`;
+      await sock?.presenceSubscribe(jid).catch(() => { /* pode estar escondido */ });
+      // um respiro entre pedidos: rajada parece robo
+      await new Promise((ok) => setTimeout(ok, 250));
+    }
+    console.log(`[sessao] presenca assinada de ${(telefones ?? []).length} conversas`);
+  } catch (erro) {
+    console.warn("[sessao] nao consegui assinar presencas:", String(erro).slice(0, 120));
+  }
+}
+
 /** Conta ao CRM a presenca que o WhatsApp informou. */
 async function entregarPresenca(telefone: string, estado: string): Promise<void> {
   await fetch(`${config.crmUrl}/whatsapp/presenca`, {

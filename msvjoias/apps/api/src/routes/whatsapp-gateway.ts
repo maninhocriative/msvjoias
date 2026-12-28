@@ -600,3 +600,26 @@ export async function handlePresenca(env: Env, request: Request): Promise<Respon
 
   return jsonResponse({ ok: true });
 }
+
+/**
+ * GET /whatsapp/conversas-ativas — quem o gateway deve acompanhar.
+ *
+ * Só as conversas recentes: assinar presença de milhares de contatos de uma
+ * vez é o tipo de coisa que o WhatsApp lê como comportamento de robô, e o
+ * que interessa é quem está conversando agora.
+ */
+export async function handleConversasAtivas(env: Env, request: Request): Promise<Response> {
+  if (!(await doGateway(env, request))) return recusar();
+
+  const { results } = await env.DB.prepare(
+    `SELECT DISTINCT channel_customer_id AS telefone
+       FROM conversations
+      WHERE channel_customer_id IS NOT NULL
+        AND channel_customer_id != ''
+        AND last_message_at >= datetime('now', '-14 days')
+      ORDER BY last_message_at DESC
+      LIMIT 50`,
+  ).all<{ telefone: string }>();
+
+  return jsonResponse({ telefones: (results ?? []).map((r) => r.telefone) });
+}
