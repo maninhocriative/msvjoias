@@ -22,6 +22,7 @@ import { useAuth } from "../auth/AuthContext";
 import type { ResourceName } from "../api/client";
 import { InboxView2 } from "./InboxView2";
 import { ResourceView } from "./ResourceView";
+import { CampanhasView } from "./CampanhasView";
 import { LoginView, PendingAccessView } from "./LoginView";
 import { UserManagementView } from "./UserManagementView";
 import { SalesView } from "./SalesView";
@@ -135,6 +136,8 @@ export function App() {
           <SettingsView />
         ) : safeView === "customers" ? (
           <CustomersView onNavigate={setActiveView} />
+        ) : safeView === "campaigns" ? (
+          <CampanhasView />
         ) : (
           <ResourceView resource={safeView as ResourceName} />
         )}

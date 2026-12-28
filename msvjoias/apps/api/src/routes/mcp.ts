@@ -15,6 +15,10 @@ import { handleCatalogSearch } from "./catalog";
  * um produto nao pode ter preco ou foto diferente dependendo de por onde se
  * pergunta. */
 import { cardDoProduto, cardsPorBusca, MOTIVO_DA_FALTA } from "../catalogo/card";
+import {
+  handleAnaliseDaBase, handleAprovarCampanha, handleCriarCampanha,
+  handleListarCampanhas, handlePreviaDeCampanha,
+} from "./campanhas";
 
 /**
  * Servidor MCP — é por aqui que o ChatGPT fala com o CRM.
@@ -231,6 +235,68 @@ const FERRAMENTAS: Ferramenta[] = [
       additionalProperties: false,
     },
     permissao: "customers",
+  },
+  {
+    name: "analisar_base_de_clientes",
+    title: "Quem está na hora de receber",
+    description:
+      "Lê a base e diz quantos clientes falaram com a loja há pouco, quantos estão " +
+      "parados, quantos pediram para não receber, e se AGORA é hora de enviar — " +
+      "janela de horário e quanto já saiu hoje. Use isto ANTES de propor qualquer " +
+      "campanha: a resposta já vem com a leitura do risco.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    permissao: "campaigns",
+  },
+  {
+    name: "simular_campanha",
+    title: "Quem receberia, sem enviar nada",
+    description:
+      "Monta o público para os filtros dados e devolve quantos receberiam, quantos " +
+      "seriam recusados e por quê (pediu para sair, recebeu há pouco, está em " +
+      "atendimento). Não cria nem envia nada. Use para ajustar o filtro antes de criar.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        parado_ha_dias: { type: "number", description: "Só quem está sem falar há pelo menos tantos dias." },
+        ativo_nos_ultimos_dias: { type: "number", description: "Só quem falou nos últimos tantos dias." },
+        ja_comprou: { type: "boolean", description: "true = só quem já comprou; false = só quem nunca comprou." },
+        limite: { type: "number", description: "Teto de pessoas. Padrão 500." },
+      },
+      additionalProperties: false,
+    },
+    permissao: "campaigns",
+  },
+  {
+    name: "criar_campanha",
+    title: "Criar campanha (em rascunho)",
+    description:
+      "Cria a campanha em RASCUNHO, com o público já calculado. Não envia nada: " +
+      "uma pessoa precisa aprovar depois. Confirme o texto com quem pediu antes de criar.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        nome: { type: "string" },
+        objetivo: { type: "string", description: "Para que serve, em uma frase." },
+        mensagem: { type: "string", description: "O texto. Use {{primeiro_nome}} para o nome de quem recebe." },
+        produto_sku: { type: "string", description: "SKU, quando a campanha mostra uma peça." },
+        parado_ha_dias: { type: "number" },
+        ativo_nos_ultimos_dias: { type: "number" },
+        ja_comprou: { type: "boolean" },
+        limite: { type: "number" },
+        teto_por_dia: { type: "number", description: "Quantas por dia, no máximo. Padrão 30." },
+      },
+      required: ["nome"],
+      additionalProperties: false,
+    },
+    permissao: "campaigns",
+    escrita: true,
+  },
+  {
+    name: "listar_campanhas",
+    title: "Ver as campanhas",
+    description: "Lista as campanhas com status, quantos receberam e quem aprovou.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    permissao: "campaigns",
   },
   {
     name: "ver_produto",
@@ -657,6 +723,53 @@ async function chamarFerramenta(
       case "consultar_clientes": {
         const q = encodeURIComponent(String(args.busca ?? ""));
         r = await handleCustomers(env, comoPedido(`/customers?q=${q}&limit=${Number(args.limite) || 20}`));
+        break;
+      }
+      case "analisar_base_de_clientes":
+        r = await handleAnaliseDaBase(env);
+        break;
+      case "simular_campanha":
+        r = await handlePreviaDeCampanha(env, comoPedido("/campanhas/previa", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ filtros: {
+            paradoHaDias: args.parado_ha_dias,
+            ativoNosUltimosDias: args.ativo_nos_ultimos_dias,
+            jaComprou: args.ja_comprou,
+            limite: args.limite,
+          } }),
+        }));
+        break;
+      case "listar_campanhas":
+        r = await handleListarCampanhas(env);
+        break;
+      case "criar_campanha": {
+        const nomeCampanha = String(args.nome ?? "").trim();
+        if (!nomeCampanha) return conteudoDeErro(pedido.id, "Informe o nome da campanha.");
+        if (!args.mensagem && !args.produto_sku) {
+          return conteudoDeErro(pedido.id, "Informe a mensagem ou o produto que a campanha vai mostrar.");
+        }
+        r = await handleCriarCampanha(
+          env,
+          comoPedido("/campanhas", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              nome: nomeCampanha,
+              objetivo: args.objetivo ?? null,
+              mensagem: args.mensagem ?? null,
+              produto_sku: args.produto_sku ?? null,
+              teto_por_dia: args.teto_por_dia,
+              filtros: {
+                paradoHaDias: args.parado_ha_dias,
+                ativoNosUltimosDias: args.ativo_nos_ultimos_dias,
+                jaComprou: args.ja_comprou,
+                limite: args.limite,
+              },
+            }),
+          }),
+          principal,
+        );
         break;
       }
       case "consultar_catalogo": {

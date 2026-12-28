@@ -936,3 +936,206 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ================= Campanhas =================
+ * A tela começa pelo risco, não pelo botão de criar: a base tem 2.005
+ * contatos parados há mais de 90 dias, e disparar para eles é como se perde
+ * o número. O alerta vem antes de qualquer coisa que envie mensagem.
+ */
+.camp-tela { display: grid; gap: 20px; max-width: 1100px; }
+
+.camp-hero {
+  align-items: center;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  display: flex;
+  gap: 14px;
+  padding: 18px 20px;
+}
+.camp-hero-icone {
+  align-items: center;
+  background: var(--accent-soft, rgba(16,163,127,.12));
+  border-radius: 11px;
+  color: var(--accent);
+  display: flex;
+  height: 40px;
+  justify-content: center;
+  width: 40px;
+}
+.camp-hero h2 { font-size: 19px; margin: 0; }
+.camp-hero p { color: var(--text-muted); font-size: 13px; margin: 3px 0 0; }
+
+.camp-janela {
+  align-items: center;
+  border-radius: 20px;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 6px;
+  margin-left: auto;
+  padding: 6px 13px;
+}
+.camp-janela.ok { background: rgba(16,163,127,.15); color: var(--accent); }
+.camp-janela.fechada { background: rgba(217,164,65,.15); color: #d9a441; }
+
+/* O alerta do risco. Borda à esquerda e não cor de fundo inteira: precisa
+ * ser lido, não ignorado como enfeite. */
+.camp-alerta {
+  background: rgba(217,83,79,.08);
+  border: 1px solid rgba(217,83,79,.25);
+  border-left: 3px solid #d9534f;
+  border-radius: 11px;
+  display: flex;
+  gap: 12px;
+  padding: 15px 17px;
+}
+.camp-alerta svg { color: #d9534f; flex: 0 0 auto; margin-top: 2px; }
+.camp-alerta strong { display: block; font-size: 14px; margin-bottom: 5px; }
+.camp-alerta p { color: var(--text-muted); font-size: 12.5px; line-height: 1.55; margin: 0; }
+
+.camp-faixas {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+.camp-faixa {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-top: 3px solid var(--border-subtle);
+  border-radius: 11px;
+  padding: 14px 16px;
+}
+.camp-faixa b { display: block; font-size: 24px; font-weight: 700; }
+.camp-faixa span { color: var(--text-muted); font-size: 12px; }
+.camp-faixa.tom-quente { border-top-color: var(--accent); }
+.camp-faixa.tom-morno  { border-top-color: #6ea8d9; }
+.camp-faixa.tom-frio   { border-top-color: #d9a441; }
+.camp-faixa.tom-gelado { border-top-color: #d9534f; }
+
+.camp-regras {
+  align-items: center;
+  background: var(--surface-input);
+  border-radius: 10px;
+  color: var(--text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  gap: 9px;
+  padding: 12px 15px;
+}
+.camp-regras b { color: var(--text-primary); }
+.camp-motivo { color: #d9a441; font-style: normal; width: 100%; }
+
+.camp-montar, .camp-form, .camp-lista {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 18px 20px;
+}
+.camp-montar h3, .camp-form h3, .camp-lista h3 {
+  align-items: center;
+  display: flex;
+  font-size: 14px;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+.camp-filtros { align-items: end; display: flex; flex-wrap: wrap; gap: 12px; }
+.camp-filtros label {
+  align-items: center;
+  color: var(--text-muted);
+  display: flex;
+  font-size: 12.5px;
+  gap: 7px;
+}
+.camp-filtros input, .camp-form input, .camp-form textarea {
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  color: var(--text-primary);
+  padding: 8px 10px;
+}
+.camp-filtros input { width: 78px; }
+.camp-filtros button, .camp-criar, .camp-aprovar, .camp-form-acoes button {
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  color: var(--text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 15px;
+}
+.camp-criar, .camp-aprovar, .camp-form-acoes .primario {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--text-on-accent, #fff);
+}
+.camp-filtros button:disabled, .camp-form-acoes button:disabled { cursor: not-allowed; opacity: .55; }
+
+.camp-previa {
+  border-top: 1px solid var(--border-subtle);
+  display: grid;
+  gap: 11px;
+  margin-top: 15px;
+  padding-top: 15px;
+}
+.camp-previa-conta { font-size: 14px; }
+.camp-previa-conta b { color: var(--accent); font-size: 19px; }
+.camp-previa-conta span { color: var(--text-muted); }
+
+/* Os motivos da recusa ficam à vista: "mandei para 2.000 e só 300 saíram"
+ * sem explicação é o que faz alguém desligar as travas. */
+.camp-motivos { display: grid; gap: 5px; list-style: none; margin: 0; padding: 0; }
+.camp-motivos li { color: var(--text-muted); font-size: 12.5px; }
+.camp-motivos b { color: var(--text-primary); }
+
+.camp-form { display: grid; gap: 11px; }
+.camp-form textarea { font-family: inherit; resize: vertical; }
+.camp-teto { align-items: center; color: var(--text-muted); display: flex; font-size: 12.5px; gap: 7px; }
+.camp-teto input { width: 72px; }
+.camp-form-acoes { display: flex; gap: 10px; justify-content: flex-end; }
+.camp-nota { color: var(--text-muted); font-size: 12px; margin: 0; }
+
+.camp-lista { display: grid; gap: 11px; }
+.camp-item {
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+}
+.camp-item-topo { align-items: center; display: flex; gap: 10px; }
+.camp-item-objetivo { color: var(--text-muted); font-size: 12.5px; margin: 0; }
+.camp-item-numeros { color: var(--text-muted); display: flex; font-size: 12.5px; gap: 16px; }
+.camp-item-numeros b { color: var(--text-primary); }
+.camp-item-quem { align-items: center; color: var(--text-muted); display: flex; font-size: 11.5px; gap: 5px; }
+.camp-aprovar { justify-self: start; }
+
+.camp-chip {
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  margin-left: auto;
+  padding: 3px 10px;
+  text-transform: capitalize;
+}
+.camp-chip.tom-ok { background: rgba(16,163,127,.15); color: var(--accent); }
+.camp-chip.tom-atencao { background: rgba(217,164,65,.15); color: #d9a441; }
+.camp-chip.tom-erro { background: rgba(217,83,79,.15); color: #e06c6c; }
+.camp-chip.tom-neutro { background: var(--surface-card); color: var(--text-muted); }
+
+.camp-vazio {
+  align-items: center;
+  color: var(--text-muted);
+  display: flex;
+  font-size: 12.5px;
+  gap: 7px;
+  margin: 0;
+}
+.camp-vazio.erro { color: #e06c6c; }

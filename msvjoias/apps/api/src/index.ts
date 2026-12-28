@@ -34,6 +34,10 @@ import { handleClearResolvedErrors, handleErrors, handleReportError, handleResol
 import { handleWhatsAppDisconnect, handleWhatsAppQr, handleWhatsAppStatus } from "./routes/whatsapp-connection";
 import { handleRenderDeploy, handleRenderStatus } from "./routes/render";
 import {
+  handleAnaliseDaBase, handleAprovarCampanha, handleCriarCampanha,
+  handleLerPolitica, handleListarCampanhas, handlePreviaDeCampanha, handleSalvarPolitica,
+} from "./routes/campanhas";
+import {
   handleCreateCustomer, handleCustomerDetail, handleCustomers,
   handleCustomerTags, handleCustomerCashback, handleFindCustomerByPhone, handleUpdateCustomer,
 } from "./routes/customers";
@@ -450,6 +454,41 @@ export default {
     }
 
     // ---------- conexao do WhatsApp (QR no API Hub) ----------
+    /* Campanhas: quem tem a permissao campaigns.
+     *
+     * A politica fica com quem tambem tem settings -- mudar o intervalo
+     * minimo ou a janela de horario afeta todas as campanhas e mexe no
+     * risco do numero, entao nao e decisao de quem so opera. */
+    if (url.pathname === "/campanhas/analise" && request.method === "GET") {
+      if (!principal?.permissions.campaigns) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
+      return handleAnaliseDaBase(env);
+    }
+    if (url.pathname === "/campanhas/previa" && request.method === "POST") {
+      if (!principal?.permissions.campaigns) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
+      return handlePreviaDeCampanha(env, request);
+    }
+    if (url.pathname === "/campanhas/politica" && request.method === "GET") {
+      if (!principal?.permissions.campaigns) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
+      return handleLerPolitica(env);
+    }
+    if (url.pathname === "/campanhas/politica" && request.method === "PUT") {
+      if (!principal?.permissions.settings) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
+      return handleSalvarPolitica(env, request, principal);
+    }
+    if (url.pathname === "/campanhas" && request.method === "GET") {
+      if (!principal?.permissions.campaigns) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
+      return handleListarCampanhas(env);
+    }
+    if (url.pathname === "/campanhas" && request.method === "POST") {
+      if (!principal?.permissions.campaigns) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
+      return handleCriarCampanha(env, request, principal);
+    }
+    const aprovarCampanha = url.pathname.match(/^\/campanhas\/([^/]+)\/aprovar$/);
+    if (aprovarCampanha && request.method === "POST") {
+      if (!principal?.permissions.campaigns) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
+      return handleAprovarCampanha(env, decodeURIComponent(aprovarCampanha[1]), principal);
+    }
+
     /* O Render so para quem cuida da infraestrutura: a chave dali publica
      * codigo, e publicar codigo nao e tarefa de atendimento. */
     if (url.pathname === "/render/status" && request.method === "GET") {

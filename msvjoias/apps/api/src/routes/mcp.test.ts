@@ -102,15 +102,18 @@ describe("inventario", () => {
 
   it("so estas ferramentas leem", () => {
     expect([...lidas].sort()).toEqual([
+      "analisar_base_de_clientes",
       "cadastros_pendentes",
       "consultar_catalogo",
       "consultar_clientes",
       "consultar_pedidos",
       "consultar_vendas",
       "ler_conversa",
+      "listar_campanhas",
       "quem_esta_atendendo",
       "quem_esta_esperando",
       "resumo_do_dia",
+      "simular_campanha",
       "ver_produto",
     ]);
   });
@@ -118,6 +121,7 @@ describe("inventario", () => {
   it("so estas ferramentas escrevem", () => {
     expect([...escritas].sort()).toEqual([
       "cadastrar_cliente",
+      "criar_campanha",
       "criar_pedido",
       "registrar_venda",
       "responder_no_chat",
