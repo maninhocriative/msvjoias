@@ -32,6 +32,7 @@ import {
 } from "./routes/integrations";
 import { handleClearResolvedErrors, handleErrors, handleReportError, handleResolveError } from "./routes/errors";
 import { handleWhatsAppDisconnect, handleWhatsAppQr, handleWhatsAppStatus } from "./routes/whatsapp-connection";
+import { handleRenderDeploy, handleRenderStatus } from "./routes/render";
 import {
   handleCreateCustomer, handleCustomerDetail, handleCustomers,
   handleCustomerTags, handleCustomerCashback, handleFindCustomerByPhone, handleUpdateCustomer,
@@ -449,6 +450,17 @@ export default {
     }
 
     // ---------- conexao do WhatsApp (QR no API Hub) ----------
+    /* O Render so para quem cuida da infraestrutura: a chave dali publica
+     * codigo, e publicar codigo nao e tarefa de atendimento. */
+    if (url.pathname === "/render/status" && request.method === "GET") {
+      if (!principal?.permissions.settings) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
+      return handleRenderStatus(env);
+    }
+    if (url.pathname === "/render/deploy" && request.method === "POST") {
+      if (!principal?.permissions.settings) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
+      return handleRenderDeploy(env, principal.email || principal.id);
+    }
+
     if (url.pathname === "/whatsapp/connection" && request.method === "GET") {
       if (!can(principal!, "settings")) return jsonResponse({ error: "Forbidden" }, { status: 403 });
       return handleWhatsAppStatus(env);

@@ -33,7 +33,7 @@ export type Integracao = {
   /** rota que testa a conexao de verdade */
   testable: boolean;
   /** painel extra no card (ex: QR Code do WhatsApp) */
-  connection?: "whatsapp-qr" | "oauth-gpt";
+  connection?: "whatsapp-qr" | "oauth-gpt" | "render";
   fields: CampoIntegracao[];
 };
 
@@ -319,6 +319,50 @@ export const INTEGRACOES: Integracao[] = [
      * guarda a credencial sozinho. Nao ha o que salvar aqui — o painel
      * ConectorGPT cuida do resto. */
     fields: [],
+  },
+  {
+    provider: "render",
+    label: "Render (gateway do WhatsApp)",
+    description: "Publica e acompanha o gateway: estado do servico, ultimos deploys e subir versao nova.",
+    group: "infra",
+    docsUrl: "https://render.com/docs/api",
+    testable: true,
+    connection: "render",
+    fields: [
+      {
+        key: "RENDER_API_KEY",
+        label: "API Key",
+        type: "secret",
+        placeholder: "rnd_...",
+        help: "Render > Account Settings > API Keys. Da acesso de leitura e de publicar.",
+        required: true,
+        workerSecret: true,
+      },
+      {
+        key: "RENDER_SERVICE_ID",
+        label: "Service ID",
+        type: "text",
+        placeholder: "srv-...",
+        help: "Aparece no topo da pagina do servico, abaixo do nome.",
+        required: true,
+        workerSecret: true,
+        pattern: "^srv-[a-z0-9]+$",
+      },
+      {
+        /* O hook dispara deploy sem precisar da API Key.
+         *
+         * Guardado alem da chave de proposito: se a chave for revogada, ou
+         * se o Render mudar a API, ainda da para publicar. Deploy travado e
+         * o tipo de coisa que acontece justamente no dia ruim. */
+        key: "RENDER_DEPLOY_HOOK",
+        label: "Deploy Hook",
+        type: "secret",
+        placeholder: "https://api.render.com/deploy/srv-...",
+        help: "Render > Settings > Deploy Hook. Opcional: serve de segunda via para publicar.",
+        required: false,
+        workerSecret: true,
+      },
+    ],
   },
 ];
 

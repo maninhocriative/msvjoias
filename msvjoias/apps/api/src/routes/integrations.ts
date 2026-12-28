@@ -310,6 +310,19 @@ async function testarProvedor(provider: string, v: Record<string, string>): Prom
         const j: any = await r.json();
         return j?.success ? { ok: true, mensagem: "Conexão com a Cloudflare ok" } : { ok: false, mensagem: resumoErro(j) };
       }
+      case "render": {
+        if (!v.RENDER_API_KEY || !v.RENDER_SERVICE_ID) return { ok: false, mensagem: "API Key ou Service ID em falta" };
+        const r = await fetch(`https://api.render.com/v1/services/${v.RENDER_SERVICE_ID}`, {
+          headers: { accept: "application/json", Authorization: `Bearer ${v.RENDER_API_KEY}` },
+        });
+        /* Separar 401 de 404 poupa a busca errada: chave recusada e um
+         * problema, Service ID de outra conta e outro bem diferente. */
+        if (r.status === 401) return { ok: false, mensagem: "API Key recusada pelo Render" };
+        if (r.status === 404) return { ok: false, mensagem: "Service ID não existe nesta conta" };
+        if (!r.ok) return { ok: false, mensagem: `HTTP ${r.status}` };
+        const svc: any = await r.json().catch(() => ({}));
+        return { ok: true, mensagem: `Conectado a "${svc?.name ?? v.RENDER_SERVICE_ID}"` };
+      }
       case "supabase": {
         if (!v.SUPABASE_URL || !v.SUPABASE_SERVICE_ROLE_KEY) return { ok: false, mensagem: "URL ou Service Role Key em falta" };
         const r = await fetch(`${v.SUPABASE_URL}/rest/v1/`, {

@@ -17,6 +17,7 @@ import { useAuth } from "../auth/AuthContext";
 import { useTheme, type ThemePreference } from "../theme/ThemeContext";
 import { WhatsAppConnection } from "./WhatsAppConnection";
 import { ConectorGPT } from "./ConectorGPT";
+import { RenderPainel } from "./RenderPainel";
 import { DiagnosticoView } from "./DiagnosticoView";
 
 type Campo = {
@@ -344,6 +345,7 @@ function CardIntegracao({ card, onMudou }: { card: Card; onMudou: () => void }) 
 
       {card.connection === "whatsapp-qr" ? <WhatsAppConnection /> : null}
       {card.connection === "oauth-gpt" ? <ConectorGPT /> : null}
+      {card.connection === "render" ? <RenderPainel /> : null}
 
       <div className="hub-card-foot">
         <button type="button" className="hub-btn hub-btn-primary" disabled={!sujo || ocupado !== null} onClick={() => void salvar()}>

@@ -4,6 +4,29 @@ import { getStatus } from "./session.js";
 import { podeEnviar, registrarEnvio, registrarFalha } from "./ritmo.js";
 
 /**
+ * Este erro foi o WhatsApp recusando, ou foi o caminho até ele?
+ *
+ * Só o primeiro conta para a pausa de proteção. A lista é de causas que
+ * acontecem ANTES de a mensagem chegar ao WhatsApp — se nenhuma bate, o
+ * erro é tratado como recusa, que é o lado seguro de errar.
+ */
+export function ehQuedaDeConexao(motivo: string): boolean {
+  const m = motivo.toLowerCase();
+  return [
+    "desconectado",
+    "not connected",
+    "connection closed",
+    "connection terminated",
+    "socket",
+    "timed out",
+    "timeout",
+    "econnreset",
+    "enotfound",
+    "fetch failed",
+  ].some((p) => m.includes(p));
+}
+
+/**
  * A fila de saída.
  *
  * O CRM nunca envia direto: coloca na outbox e este laço retira UMA mensagem
@@ -82,9 +105,26 @@ export async function rodarUmaVez(): Promise<void> {
       registrarEnvio();
       await avisarResultado(pendente.id, true, null);
     } catch (erro) {
-      registrarFalha();
       const motivo = String(erro instanceof Error ? erro.message : erro).slice(0, 200);
-      console.error(`[fila] falhou ao enviar ${pendente.id}: ${motivo}`);
+
+      /* Queda de conexao NAO conta como falha de envio.
+       *
+       * A pausa de uma hora existe para um perigo especifico: o WhatsApp
+       * recusando as mensagens, que e o aviso que vem antes do bloqueio do
+       * numero. Insistir ali queima o numero.
+       *
+       * Mas o gateway cair -- rede, reinicio do Render, conflito de sessao --
+       * nao diz nada sobre como o WhatsApp ve o numero. Contando junto, tres
+       * oscilacoes de rede paravam a loja por uma hora, com o numero
+       * perfeitamente saudavel. Aconteceu no primeiro teste de card: a
+       * conexao oscilou, as tres tentativas falharam e o envio ficou pausado
+       * ate as 01:30. */
+      if (ehQuedaDeConexao(motivo)) {
+        console.warn(`[fila] ${pendente.id} nao saiu porque a conexao caiu; nao conta como falha de envio`);
+      } else {
+        registrarFalha();
+        console.error(`[fila] falhou ao enviar ${pendente.id}: ${motivo}`);
+      }
       await avisarResultado(pendente.id, false, motivo);
     }
   } finally {

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { estadoDoRitmo, podeEnviar, registrarEnvio, registrarFalha, zerarRitmo } from "./ritmo";
 import { conferirSpintax, girar } from "./spintax";
 import { jidDe, tempoDigitando } from "./sender";
+import { ehQuedaDeConexao } from "./fila";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -205,5 +206,60 @@ describe("o QR na tela esta sempre vivo", () => {
     const aoAbrir = sessao.slice(sessao.indexOf('u.connection === "open"'));
     expect(aoAbrir.slice(0, 220)).toContain("pararVigiaDoQr()");
     expect(sessao).toContain("pararVigiaDoQr();\n  restaurou = false;");
+  });
+});
+
+/**
+ * Pausa de proteção: para o perigo certo.
+ *
+ * A pausa de uma hora depois de três falhas existe para um perigo
+ * específico: o WhatsApp recusando as mensagens, que é o aviso que vem antes
+ * do número ser bloqueado. Insistir ali queima o número.
+ *
+ * Mas o gateway cair não diz nada sobre como o WhatsApp vê o número. No
+ * primeiro teste de card a conexão oscilou, as três tentativas falharam com
+ * "WhatsApp desconectado", e o envio ficou pausado por uma hora — com o
+ * número perfeitamente saudável. A trava estava protegendo do que não era
+ * ameaça e parando a loja.
+ */
+describe("queda de conexao nao e recusa do WhatsApp", () => {
+  it("reconhece as quedas conhecidas", () => {
+    for (const motivo of [
+      "WhatsApp desconectado. Leia o QR Code no API Hub.",
+      "Connection Closed",
+      "socket hang up",
+      "request timed out",
+      "ECONNRESET",
+      "fetch failed",
+    ]) {
+      expect(ehQuedaDeConexao(motivo)).toBe(true);
+    }
+  });
+
+  it("recusa de verdade continua contando", () => {
+    // na duvida, erra para o lado seguro: trata como recusa
+    for (const motivo of [
+      "rate-overlimit",
+      "forbidden: number not allowed",
+      "bad request: invalid jid",
+      "erro desconhecido",
+    ]) {
+      expect(ehQuedaDeConexao(motivo)).toBe(false);
+    }
+  });
+
+  it("a fila so chama registrarFalha quando nao e queda", () => {
+    const fila = fs.readFileSync(path.join(aqui, "fila.ts"), "utf8");
+    const trecho = fila.slice(fila.indexOf("} catch (erro) {"));
+    const ateOFim = trecho.slice(0, trecho.indexOf("avisarResultado(pendente.id, false"));
+    expect(ateOFim).toContain("if (ehQuedaDeConexao(motivo))");
+    expect(ateOFim).toContain("} else {\n        registrarFalha();");
+  });
+
+  it("o CRM fica sabendo da falha de qualquer jeito", () => {
+    // nao contar para a pausa nao e o mesmo que esconder: a mensagem
+    // continua marcada como nao enviada
+    const fila = fs.readFileSync(path.join(aqui, "fila.ts"), "utf8");
+    expect(fila).toContain("await avisarResultado(pendente.id, false, motivo);");
   });
 });

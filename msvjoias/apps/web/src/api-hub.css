@@ -833,3 +833,106 @@
 }
 .gpt-passos strong { color: var(--text-primary); }
 
+
+/* ================= painel do Render =================
+ * Mostra o commit que está no ar, não só "funcionando": serviço no ar com a
+ * correção parada no GitHub foi o que aconteceu aqui, e nada na tela dizia.
+ */
+.render-painel { display: grid; gap: 12px; }
+
+.render-linha { align-items: center; display: flex; gap: 8px; font-size: 13px; }
+.render-linha > span { color: var(--text-muted); }
+.render-linha > em {
+  background: var(--surface-input);
+  border-radius: 5px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-style: normal;
+  padding: 2px 7px;
+}
+
+.render-deploy {
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
+  border-left-width: 3px;
+  border-radius: 9px;
+  padding: 11px 13px;
+}
+.render-deploy.tom-ok { border-left-color: var(--accent); }
+.render-deploy.tom-andando { border-left-color: #d9a441; }
+.render-deploy.tom-erro { border-left-color: #d9534f; }
+
+.render-deploy-topo { align-items: center; display: flex; gap: 8px; font-size: 13px; }
+.render-deploy-topo > strong { text-transform: capitalize; }
+.render-deploy-topo code,
+.render-item code {
+  background: var(--surface-card, rgba(255,255,255,.05));
+  border-radius: 4px;
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  padding: 1px 6px;
+}
+.render-quando { color: var(--text-muted); font-size: 11.5px; margin-left: auto; }
+.render-msg { color: var(--text-muted); font-size: 12px; margin: 7px 0 0; }
+
+.render-aviso {
+  align-items: flex-start;
+  color: var(--text-muted);
+  display: flex;
+  font-size: 12px;
+  gap: 7px;
+  line-height: 1.5;
+  margin: 0;
+}
+.render-aviso svg { flex: 0 0 auto; margin-top: 2px; }
+
+.render-publicar {
+  align-items: center;
+  background: var(--accent);
+  border: 0;
+  border-radius: 9px;
+  color: var(--text-on-accent, #fff);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 8px;
+  justify-self: start;
+  padding: 10px 15px;
+}
+.render-publicar:disabled { cursor: not-allowed; opacity: .55; }
+
+.render-vazio {
+  align-items: center;
+  color: var(--text-muted);
+  display: flex;
+  font-size: 12.5px;
+  gap: 7px;
+  margin: 0;
+}
+.render-vazio.erro { color: #e06c6c; }
+
+.render-historico > summary {
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 4px 0;
+}
+.render-item {
+  align-items: center;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+  padding: 7px 0;
+}
+.render-ponto { border-radius: 50%; flex: 0 0 auto; height: 7px; width: 7px; }
+.render-ponto.tom-ok { background: var(--accent); }
+.render-ponto.tom-andando { background: #d9a441; }
+.render-ponto.tom-erro { background: #d9534f; }
+.render-item-msg {
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
