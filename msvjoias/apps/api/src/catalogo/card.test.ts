@@ -318,3 +318,24 @@ describe("editar produto alcanca a busca e os cards", () => {
     expect(fn).toContain("num");
   });
 });
+
+/**
+ * Ausência de resposta não é resposta negativa.
+ *
+ * A linha de status nasce quando o card é salvo, com `last_check_*` vazio, e
+ * `Boolean(null)` é false — então "nunca testado" era lido como "testou e
+ * reprovou". O card do Render apareceu "Com erro" estando perfeitamente
+ * configurado e já listando os deploys. O rótulo mentia sobre o estado.
+ */
+describe("o card nao diz erro sem ter havido erro", () => {
+  const integrations = fs.readFileSync(path.join(aqui, "..", "routes", "integrations.ts"), "utf8");
+
+  it("so ha ultimo teste se um teste aconteceu", () => {
+    expect(integrations).toContain("st?.last_check_at");
+  });
+
+  it("a armadilha de Boolean(null) e real", () => {
+    // a prova, para quem mexer aqui depois
+    expect(Boolean(null)).toBe(false);
+  });
+});

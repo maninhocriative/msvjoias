@@ -88,7 +88,15 @@ export async function handleIntegrations(env: Env): Promise<Response> {
       campos,
       configurado: obrigatoriosOk,
       enabled: Boolean(st?.enabled),
-      ultimoTeste: st ? { em: st.last_check_at, ok: Boolean(st.last_check_ok), mensagem: st.last_check_message } : null,
+      /* Só conta como teste se um teste aconteceu.
+       *
+       * A linha de status nasce ao salvar o card, com last_check_* vazio, e
+       * `Boolean(null)` é false — então "nunca testado" virava "testou e
+       * reprovou", e o card do Render apareceu "Com erro" estando correto.
+       * Ausência de resposta não é resposta negativa. */
+      ultimoTeste: st?.last_check_at
+        ? { em: st.last_check_at, ok: Boolean(st.last_check_ok), mensagem: st.last_check_message }
+        : null,
       ultimaPublicacao: st ? { em: st.last_push_at, ok: Boolean(st.last_push_ok), mensagem: st.last_push_message } : null,
     };
   });

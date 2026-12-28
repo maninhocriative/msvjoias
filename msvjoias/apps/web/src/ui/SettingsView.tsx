@@ -287,8 +287,16 @@ function CardIntegracao({ card, onMudou }: { card: Card; onMudou: () => void }) 
           const editando = valores[campo.key] !== undefined;
           const aberto = Boolean(revelados[campo.key]);
           const ehSecret = campo.type === "secret";
+          /* Campo salvo precisa parecer salvo, inclusive os de texto.
+           *
+           * Antes só os secretos ganhavam máscara; um Service ID gravado
+           * aparecia idêntico a um vazio, porque o placeholder tem a cara de
+           * um valor. A pessoa salva, recarrega, vê o campo "vazio" e salva
+           * de novo sem saber se funcionou. */
           const mascara = campo.preenchido
-            ? `${"•".repeat(Math.min(16, Math.max(6, (campo.length ?? 8) - 4)))}${campo.hint ?? ""}`
+            ? ehSecret
+              ? `${"•".repeat(Math.min(16, Math.max(6, (campo.length ?? 8) - 4)))}${campo.hint ?? ""}`
+              : `salvo · termina em ${campo.hint ?? "…"}`
             : "";
 
           return (
