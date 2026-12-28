@@ -103,6 +103,7 @@ describe("inventario", () => {
   it("so estas ferramentas leem", () => {
     expect([...lidas].sort()).toEqual([
       "analisar_base_de_clientes",
+      "analisar_conversas",
       "cadastros_pendentes",
       "consultar_catalogo",
       "consultar_clientes",

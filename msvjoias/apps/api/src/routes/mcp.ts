@@ -16,7 +16,7 @@ import { handleCatalogSearch } from "./catalog";
  * pergunta. */
 import { cardDoProduto, cardsPorBusca, MOTIVO_DA_FALTA } from "../catalogo/card";
 import {
-  handleAnaliseDaBase, handleAprovarCampanha, handleCriarCampanha,
+  handleAnaliseDaBase, handleAnaliseDeConversas, handleAprovarCampanha, handleCriarCampanha,
   handleListarCampanhas, handlePreviaDeCampanha,
 } from "./campanhas";
 
@@ -248,6 +248,24 @@ const FERRAMENTAS: Ferramenta[] = [
     permissao: "campaigns",
   },
   {
+    name: "analisar_conversas",
+    title: "O que o pessoal está falando",
+    description:
+      "Lê as conversas recentes e devolve sobre o que os clientes têm falado, quem " +
+      "ficou sem resposta e quem demonstrou interesse e não voltou. Use junto com " +
+      "analisar_base_de_clientes para decidir a estratégia: a base diz QUEM existe, " +
+      "isto diz o que eles querem.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        dias: { type: "number", description: "Olhar os últimos tantos dias. Padrão 30." },
+        limite: { type: "number", description: "Quantas conversas no máximo. Padrão 40." },
+      },
+      additionalProperties: false,
+    },
+    permissao: "inbox",
+  },
+  {
     name: "simular_campanha",
     title: "Quem receberia, sem enviar nada",
     description:
@@ -279,6 +297,13 @@ const FERRAMENTAS: Ferramenta[] = [
         objetivo: { type: "string", description: "Para que serve, em uma frase." },
         mensagem: { type: "string", description: "O texto. Use {{primeiro_nome}} para o nome de quem recebe." },
         produto_sku: { type: "string", description: "SKU, quando a campanha mostra uma peça." },
+        orientacao_agente: {
+          type: "string",
+          description:
+            "Como o agente deve conduzir quem responder: tom, o que oferecer, quando passar " +
+            "para uma pessoa. Sem isto o agente atende quem respondeu como contato novo, sem " +
+            "saber por que foi procurado. Escreva sempre que criar campanha.",
+        },
         parado_ha_dias: { type: "number" },
         ativo_nos_ultimos_dias: { type: "number" },
         ja_comprou: { type: "boolean" },
@@ -740,6 +765,11 @@ async function chamarFerramenta(
           } }),
         }));
         break;
+      case "analisar_conversas":
+        r = await handleAnaliseDeConversas(
+          env, Number(args.dias) || 30, Number(args.limite) || 40,
+        );
+        break;
       case "listar_campanhas":
         r = await handleListarCampanhas(env);
         break;
@@ -759,6 +789,7 @@ async function chamarFerramenta(
               objetivo: args.objetivo ?? null,
               mensagem: args.mensagem ?? null,
               produto_sku: args.produto_sku ?? null,
+              orientacao_agente: args.orientacao_agente ?? null,
               teto_por_dia: args.teto_por_dia,
               filtros: {
                 paradoHaDias: args.parado_ha_dias,

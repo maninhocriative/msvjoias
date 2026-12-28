@@ -106,7 +106,7 @@ export async function handleCriarCampanha(
 ): Promise<Response> {
   const corpo = (await request.json().catch(() => ({}))) as {
     nome?: string; objetivo?: string; mensagem?: string; produto_sku?: string;
-    filtros?: Filtros; teto_por_dia?: number;
+    orientacao_agente?: string; filtros?: Filtros; teto_por_dia?: number;
   };
 
   const nome = String(corpo.nome ?? "").trim();
@@ -132,11 +132,13 @@ export async function handleCriarCampanha(
   const teto = Math.min(politica.teto_dia, Math.max(1, Math.round(corpo.teto_por_dia ?? 30)));
 
   await env.DB.prepare(
-    `INSERT INTO campaigns (id, nome, objetivo, status, mensagem, product_sku, publico_json,
-                            teto_por_dia, criada_por, total_previsto, total_pulado, created_at, updated_at)
-     VALUES (?, ?, ?, 'rascunho', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO campaigns (id, nome, objetivo, status, mensagem, product_sku, orientacao_agente,
+                            publico_json, teto_por_dia, criada_por, total_previsto, total_pulado,
+                            created_at, updated_at)
+     VALUES (?, ?, ?, 'rascunho', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(
     id, nome, corpo.objetivo ?? null, mensagem || null, corpo.produto_sku ?? null,
+    corpo.orientacao_agente ?? null,
     JSON.stringify(corpo.filtros ?? {}), teto, principal.email || principal.id,
     resumo.vao_receber, resumo.recusados, ts, ts,
   ).run();
@@ -171,7 +173,7 @@ export async function handleCriarCampanha(
 /** GET /campanhas — a lista. */
 export async function handleListarCampanhas(env: Env): Promise<Response> {
   const { results } = await env.DB.prepare(
-    `SELECT id, nome, objetivo, status, mensagem, product_sku, teto_por_dia,
+    `SELECT id, nome, objetivo, status, mensagem, product_sku, orientacao_agente, teto_por_dia,
             total_previsto, total_enviado, total_pulado,
             criada_por, aprovada_por, aprovada_em, created_at
        FROM campaigns ORDER BY created_at DESC LIMIT 50`,
@@ -245,4 +247,77 @@ export async function handleSalvarPolitica(
 /** GET /campanhas/politica */
 export async function handleLerPolitica(env: Env): Promise<Response> {
   return jsonResponse({ politica: await lerPolitica(env) });
+}
+
+/**
+ * GET /campanhas/conversas — o que o pessoal anda falando.
+ *
+ * A análise da base diz QUEM existe; esta diz o que eles querem. Sem as
+ * duas, a estratégia vira palpite: dá para saber que 2.005 pessoas estão
+ * paradas sem fazer ideia do que fazia elas conversarem.
+ */
+export async function handleAnaliseDeConversas(
+  env: Env, dias = 30, limite = 40,
+): Promise<Response> {
+  const janela = `-${Math.max(1, Math.round(dias))} days`;
+  const teto = Math.min(200, Math.max(1, Math.round(limite)));
+
+  const panorama = await env.DB.prepare(
+    `SELECT
+       COUNT(*) AS conversas,
+       SUM(CASE WHEN last_customer_message_at > COALESCE(last_agent_message_at, '') THEN 1 ELSE 0 END) AS sem_resposta,
+       SUM(CASE WHEN human_takeover = 1 THEN 1 ELSE 0 END) AS com_atendente,
+       SUM(CASE WHEN stage IS NOT NULL AND stage != '' THEN 1 ELSE 0 END) AS com_etapa
+     FROM conversations
+     WHERE last_message_at >= datetime('now', ?)`,
+  ).bind(janela).first<any>();
+
+  /* As últimas mensagens de cliente, não as da loja: é o que eles pedem que
+   * interessa para decidir campanha, não o que a loja respondeu. */
+  const { results: falas } = await env.DB.prepare(
+    `SELECT c.customer_name AS cliente, c.stage AS etapa,
+            c.last_customer_message_at AS quando,
+            (SELECT m.body FROM messages m
+              WHERE m.conversation_id = c.id AND m.direction = 'inbound'
+              ORDER BY m.created_at DESC LIMIT 1) AS ultima_fala,
+            (c.last_customer_message_at > COALESCE(c.last_agent_message_at, '')) AS esperando
+       FROM conversations c
+      WHERE c.last_message_at >= datetime('now', ?)
+      ORDER BY c.last_message_at DESC
+      LIMIT ?`,
+  ).bind(janela, teto).all<any>();
+
+  const lista = (falas ?? []).map((f: any) => ({
+    cliente: f.cliente ?? null,
+    etapa: f.etapa ?? null,
+    quando: f.quando ?? null,
+    esperando_resposta: Boolean(f.esperando),
+    // corta a fala: o modelo precisa do assunto, não da conversa inteira
+    disse: String(f.ultima_fala ?? "").slice(0, 180),
+  }));
+
+  const esperando = lista.filter((l) => l.esperando_resposta).length;
+  const leitura = [
+    `${panorama?.conversas ?? 0} conversas nos últimos ${dias} dias.`,
+    esperando ? `${esperando} ainda esperam resposta.` : "Nenhuma esperando resposta.",
+    Number(panorama?.com_atendente ?? 0) > 0
+      ? `${panorama.com_atendente} com atendente no comando — essas ficam fora de campanha.`
+      : "Nenhuma com atendente no comando.",
+  ];
+
+  if (!lista.length) {
+    leitura.push(
+      "Não há conversa no período. Sem histórico de conversa, campanha para a base antiga " +
+      "é tiro no escuro: não dá para saber o que fazia essas pessoas falarem com a loja.",
+    );
+  }
+
+  return jsonResponse({
+    resumo: leitura.join(" "),
+    periodo_dias: dias,
+    conversas: Number(panorama?.conversas ?? 0),
+    esperando_resposta: esperando,
+    com_atendente: Number(panorama?.com_atendente ?? 0),
+    falas: lista,
+  });
 }
