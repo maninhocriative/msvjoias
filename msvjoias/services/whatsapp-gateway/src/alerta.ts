@@ -22,9 +22,28 @@ export type Aviso = {
   codigo?: number | null;
 };
 
+/**
+ * Reconexão bem-sucedida é boa notícia, não defeito.
+ *
+ * Ela estava indo para o diagnóstico como erro, e apareceu 52 vezes numa
+ * tarde: a lista de problemas abertos virou uma lista de "o sistema se
+ * recuperou sozinho". Quando tudo é erro, nada é erro — e a queda de verdade
+ * fica escondida no meio da boa notícia repetida.
+ *
+ * Continua no log do gateway e no webhook de alerta, para quem acompanha a
+ * saúde da conexão. O que muda é não poluir a tela onde se procura defeito.
+ */
+const BOA_NOTICIA = new Set(["recuperacao"]);
+
 export async function alertar(aviso: Aviso): Promise<void> {
   const texto = textoDo(aviso);
   console.log(`[alerta] ${texto}`);
+
+  if (BOA_NOTICIA.has(aviso.tipo)) {
+    // só o webhook, se houver: o diagnóstico é para problema
+    await avisarWebhook(texto, aviso);
+    return;
+  }
 
   // o CRM registra sempre: é lá que a pessoa vai procurar
   await fetch(`${config.crmUrl}/errors`, {
@@ -39,6 +58,10 @@ export async function alertar(aviso: Aviso): Promise<void> {
     signal: AbortSignal.timeout(10_000),
   }).catch(() => {});
 
+  await avisarWebhook(texto, aviso);
+}
+
+async function avisarWebhook(texto: string, aviso: Aviso): Promise<void> {
   if (!config.alertaWebhook) return;
   await fetch(config.alertaWebhook, {
     method: "POST",

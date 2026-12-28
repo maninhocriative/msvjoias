@@ -263,3 +263,35 @@ describe("queda de conexao nao e recusa do WhatsApp", () => {
     expect(fila).toContain("await avisarResultado(pendente.id, false, motivo);");
   });
 });
+
+/**
+ * O diagnóstico é para problema.
+ *
+ * "WhatsApp reconectado" ia para a lista de erros abertos e apareceu 52
+ * vezes numa tarde: a tela de problemas virou uma lista de "o sistema se
+ * recuperou sozinho". Quando tudo é erro, nada é erro, e a queda de verdade
+ * fica escondida no meio da boa notícia repetida.
+ */
+describe("boa noticia nao entra como erro", () => {
+  const alerta = fs.readFileSync(path.join(aqui, "alerta.ts"), "utf8");
+
+  it("recuperacao nao vai para o diagnostico", () => {
+    expect(alerta).toContain("const BOA_NOTICIA");
+    expect(alerta).toContain('BOA_NOTICIA.has(aviso.tipo)');
+  });
+
+  it("queda, deslogado e precisa_qr continuam indo", () => {
+    // sao os que exigem alguem fazer alguma coisa
+    const set = alerta.slice(alerta.indexOf("const BOA_NOTICIA"), alerta.indexOf("export async function alertar"));
+    for (const tipo of ["queda", "deslogado", "precisa_qr"]) {
+      expect(set).not.toContain(`"${tipo}"`);
+    }
+  });
+
+  it("a boa noticia continua no log e no webhook", () => {
+    // tirar do diagnostico nao e esconder de quem acompanha a conexao
+    expect(alerta).toContain("console.log(`[alerta] ${texto}`)");
+    const trecho = alerta.slice(alerta.indexOf("if (BOA_NOTICIA.has"));
+    expect(trecho.slice(0, 200)).toContain("avisarWebhook");
+  });
+});

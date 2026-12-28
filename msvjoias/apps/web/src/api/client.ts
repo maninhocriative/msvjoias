@@ -334,8 +334,21 @@ export async function apiJson<T>(path: string, init: RequestInit = {}): Promise<
     const payload = (await response.json().catch(() => null)) as { error?: string; erros?: Record<string, string> } | null;
     const erro = new Error(payload?.error || `Falha na requisição (HTTP ${response.status})`);
     if (payload?.erros) (erro as Error & { erros?: Record<string, string> }).erros = payload.erros;
-    // 401 nao e defeito: e sessao vencida, e o apiFetch ja trata renovando
-    if (response.status !== 401) {
+    /* O que NÃO entra no diagnóstico, porque não é defeito:
+     *
+     * 401 — sessão vencida; o apiFetch já renova sozinho.
+     *
+     * 503 de card não preenchido — é o estado normal de uma integração que
+     * ainda não foi configurada. Registrar isso como erro encheu a tela de
+     * diagnóstico de falso positivo: o card do Render apareceu 6 vezes como
+     * "erro" só por estar esperando a chave. Quando tudo é erro, nada é
+     * erro, e o problema de verdade se perde no meio.
+     *
+     * Erro de rede e os demais status continuam sendo registrados. */
+    const aindaNaoConfigurado =
+      response.status === 503 && /não configurad|nao configurad|em falta|Preencha/i.test(erro.message);
+
+    if (response.status !== 401 && !aindaNaoConfigurado) {
       void registrarErro({ mensagem: erro.message, rota: path, httpStatus: response.status });
     }
     throw erro;
