@@ -40,16 +40,25 @@ Disparar para essa base é o caminho mais curto para perder o número.
 
 ---
 
-## 2. Agentes de IA — decidir o que fazer com os antigos
+## 2. Agentes de IA — tela pronta, falta criar os agentes
 
-Sobraram **Aline** e **Keila** no Supabase (`ai_agent_config`), ativos, de
-abril de 2026. O CRM novo **só os exibe** — nenhum código novo os usa para
-responder. Estão inertes, mas aparecem na tela.
+Feito em 27/12: tabela `agents` no **D1**, tela em cards com foto, e as
+rotas de criar, editar, ligar e apagar.
 
-- [ ] Apagar ou desativar (decisão do Thiago)
-- [ ] A tela Agentes IA ainda é o `ResourceView` genérico, lendo do Supabase
-- [ ] Quando os agentes novos existirem: ligar a `orientacao_agente` da
-      campanha ao agente que atende quem responde
+**Onde rodam, e por quê:** na Cloudflare, lendo o que entra de agora em
+diante. O agente roda no Worker e lê a conversa a cada mensagem — dados no
+Supabase seriam uma ida à internet por leitura, e o plano free de lá pausa o
+projeto depois de uma semana parado, o que derrubaria o atendimento sem
+aviso. As 43.735 mensagens antigas ficam no Supabase para o agente
+**consultar em campanha**, não como memória dele. Sem migração.
+
+Aline e Keila foram apagadas; cópia em `docs/arquivo/`.
+
+- [ ] Criar os agentes da loja (nome, foto, papel, instruções)
+- [ ] Ligar o agente ao chat: hoje a tabela existe mas nada consulta ela na
+      hora de responder
+- [ ] Ligar a `orientacao_agente` da campanha ao agente que atende quem
+      responde
 
 ---
 
