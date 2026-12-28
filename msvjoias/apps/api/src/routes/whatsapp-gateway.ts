@@ -322,6 +322,17 @@ export async function handleFilaResultado(env: Env, id: string, request: Request
       env.DB.prepare("UPDATE messages SET status = 'sent', updated_at = ? WHERE id = ? OR external_message_id = ?")
         .bind(agora, id, id),
     ]);
+
+    /* Card de catálogo não passa por `messages`: o painel enfileira direto
+     * em `outbox_messages`, e a conversa nunca ficava sabendo. O atendente
+     * abria o chat e via o cliente respondendo "que pingente bonito" sem ver
+     * pingente nenhum — e, pior, o próximo card era montado sem saber o que
+     * já tinha sido mostrado.
+     *
+     * Então, no envio confirmado, se a conversa não tem essa mensagem, ela
+     * é criada aqui. `external_message_id` é o id da fila: reentrega do
+     * aviso não duplica. */
+    await registrarNaConversa(env, id, agora);
     return jsonResponse({ ok: true });
   }
 
@@ -456,4 +467,57 @@ function extensaoDe(mime: string, nome: string): string {
   if (porMime[limpo]) return porMime[limpo];
   const doNome = nome.match(/(\.[A-Za-z0-9]{1,6})$/)?.[1];
   return doNome ? doNome.toLowerCase() : "";
+}
+
+
+/**
+ * Põe na conversa a mensagem que saiu pela fila, quando ela ainda não existe.
+ *
+ * Silencioso de propósito: o envio já aconteceu, e falhar aqui não pode
+ * desfazer isso nem fazer o gateway tentar de novo. O pior caso é o card não
+ * aparecer no chat — ruim, mas melhor do que mandar duas vezes.
+ */
+async function registrarNaConversa(env: Env, outboxId: string, agora: string): Promise<void> {
+  try {
+    const ja = await env.DB.prepare(
+      "SELECT id FROM messages WHERE id = ? OR external_message_id = ?",
+    ).bind(outboxId, outboxId).first<{ id: string }>();
+    if (ja) return;
+
+    const item = await env.DB.prepare(
+      `SELECT conversation_id, channel, message_type, body, payload_json, product_sku
+         FROM outbox_messages WHERE id = ?`,
+    ).bind(outboxId).first<any>();
+    if (!item?.conversation_id) return;
+
+    let imageKey: string | null = null;
+    try {
+      imageKey = item.payload_json ? (JSON.parse(item.payload_json).imageKey ?? null) : null;
+    } catch { imageKey = null; }
+
+    await env.DB.prepare(
+      /* `updated_at` é NOT NULL nesta tabela. Faltava, o banco recusava a
+       * linha, e o catch abaixo engolia o erro: o card saía no WhatsApp e
+       * sumia do chat sem deixar rastro. Erro silencioso é o pior tipo. */
+      `INSERT INTO messages (id, conversation_id, channel, direction, sender_type, sender_id,
+                             body, message_type, media_storage_key, external_message_id,
+                             status, metadata_json, created_at, updated_at)
+       VALUES (?, ?, ?, 'outbound', 'system', ?, ?, ?, ?, ?, 'sent', ?, ?, ?)`,
+    ).bind(
+      crypto.randomUUID(), item.conversation_id, item.channel ?? "whatsapp", outboxId,
+      item.body ?? null, item.message_type ?? "text", imageKey, outboxId,
+      JSON.stringify({ origem: "fila", sku: item.product_sku ?? null }),
+      agora, agora,
+    ).run();
+
+    await env.DB.prepare(
+      `UPDATE conversations
+          SET last_message_text = ?, last_message_at = ?, last_agent_message_at = ?, updated_at = ?
+        WHERE id = ?`,
+    ).bind(
+      (item.body ?? "").slice(0, 200), agora, agora, agora, item.conversation_id,
+    ).run();
+  } catch (erro) {
+    console.error("[fila] não consegui pôr a mensagem na conversa:", String(erro).slice(0, 160));
+  }
 }

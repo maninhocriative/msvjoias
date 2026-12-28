@@ -189,3 +189,92 @@ describe("o banco de teste nao inventa coluna", () => {
     expect(colunasDe(migracao, "catalog_product_sizes").has("stock")).toBe(true);
   });
 });
+
+/**
+ * O card precisa aparecer no chat.
+ *
+ * O painel enfileira o card direto em `outbox_messages`, sem passar por
+ * `messages` — então a conversa nunca ficava sabendo. No teste real o card
+ * chegou no WhatsApp e o cliente respondeu elogiando a peça, mas no chat do
+ * CRM só aparecia a resposta dele: o atendente via alguém comentando um
+ * pingente sem ver pingente nenhum.
+ */
+describe("o que sai pela fila entra na conversa", () => {
+  const gw = fs.readFileSync(path.join(aqui, "..", "routes", "whatsapp-gateway.ts"), "utf8");
+
+  it("o envio confirmado registra a mensagem", () => {
+    expect(gw).toContain("async function registrarNaConversa");
+    expect(gw).toContain("await registrarNaConversa(env, id, agora)");
+  });
+
+  it("nao duplica se o aviso chegar duas vezes", () => {
+    const fn = gw.slice(gw.indexOf("async function registrarNaConversa"));
+    expect(fn).toContain("SELECT id FROM messages WHERE id = ? OR external_message_id = ?");
+    expect(fn).toContain("if (ja) return;");
+  });
+
+  it("guarda a foto do card junto", () => {
+    const fn = gw.slice(gw.indexOf("async function registrarNaConversa"));
+    expect(fn).toContain("media_storage_key");
+    expect(fn).toContain("JSON.parse(item.payload_json).imageKey");
+  });
+
+  it("falhar aqui nao desfaz o envio nem pede nova tentativa", () => {
+    // a mensagem ja saiu: estourar agora faria o gateway mandar de novo
+    const fn = gw.slice(gw.indexOf("async function registrarNaConversa"));
+    expect(fn).toContain("} catch (erro) {");
+    expect(fn).not.toContain("throw");
+  });
+
+  it("a conversa sobe na lista, como em qualquer mensagem", () => {
+    const fn = gw.slice(gw.indexOf("async function registrarNaConversa"));
+    expect(fn).toContain("UPDATE conversations");
+    expect(fn).toContain("last_message_at");
+  });
+});
+
+/**
+ * O INSERT precisa preencher tudo que a tabela exige.
+ *
+ * Faltava `updated_at`, que é NOT NULL. O banco recusava a linha, o `catch`
+ * engolia o erro, e o card saía no WhatsApp e sumia do chat sem deixar
+ * rastro. Gastei dois disparos para o número do Thiago antes de olhar o
+ * schema — e esse é o custo de depender de teste manual para o que uma
+ * conferência de colunas pega sozinha.
+ */
+describe("o INSERT na conversa preenche o obrigatorio", () => {
+  const gw = fs.readFileSync(path.join(aqui, "..", "routes", "whatsapp-gateway.ts"), "utf8");
+  const schema = fs.readFileSync(
+    path.join(aqui, "..", "..", "..", "..", "packages", "db", "d1", "migrations", "0001_initial_operational_schema.sql"),
+    "utf8",
+  );
+
+  /** Colunas NOT NULL de `messages` que não têm valor padrão. */
+  function obrigatoriasDeMessages(): string[] {
+    const i = schema.indexOf("CREATE TABLE IF NOT EXISTS messages (");
+    const corpo = schema.slice(schema.indexOf("(", i) + 1, schema.indexOf(");", i));
+    return corpo.split("\n")
+      .map((l) => l.trim())
+      .filter((l) => /NOT NULL/i.test(l) && !/DEFAULT/i.test(l))
+      .map((l) => l.split(/\s/)[0])
+      .filter((c) => c && !/^(FOREIGN|PRIMARY|UNIQUE|CHECK)/i.test(c));
+  }
+
+  it("nenhuma coluna obrigatoria fica de fora", () => {
+    const fn = gw.slice(gw.indexOf("async function registrarNaConversa"));
+    const insert = fn.slice(fn.indexOf("INSERT INTO messages"), fn.indexOf("VALUES"));
+
+    const faltando = obrigatoriasDeMessages().filter((col) => {
+      // direction e sender_type vão escritos no próprio VALUES
+      if (["direction", "sender_type"].includes(col)) return false;
+      return !insert.includes(col);
+    });
+
+    expect(faltando).toEqual([]);
+  });
+
+  it("updated_at esta la, que foi a que faltou", () => {
+    const fn = gw.slice(gw.indexOf("async function registrarNaConversa"));
+    expect(fn.slice(0, fn.indexOf("VALUES") + 400)).toContain("updated_at");
+  });
+});
