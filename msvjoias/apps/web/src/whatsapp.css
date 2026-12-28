@@ -524,16 +524,17 @@
 .wa-shell {
   border: none;
   box-shadow: none;
-  /* lista entre 300 e 420px, ocupando ~30% — e nao 390px cravado */
-  grid-template-columns: clamp(300px, 30%, 420px) minmax(0, 1fr) 320px;
-}
-.wa-shell.details-closed {
-  grid-template-columns: clamp(300px, 30%, 420px) minmax(0, 1fr);
+  /* Duas colunas: lista e conversa.
+   *
+   * A terceira, de 320px, foi embora com o painel de dados — tudo que ela
+   * mostrava já está no cabeçalho da conversa. O que era dela agora é do
+   * chat, que é onde a largura faz falta: card de produto, foto e áudio
+   * cabem melhor. */
+  grid-template-columns: clamp(300px, 28%, 420px) minmax(0, 1fr);
 }
 
 @media (max-width: 1100px) {
   .wa-shell { grid-template-columns: clamp(280px, 34%, 360px) minmax(0, 1fr); }
-  .wa-side-panel { display: none; }
 }
 
 
@@ -747,15 +748,49 @@
   width: 300px;
   max-width: 78%;
 }
+/* Foto que o cliente mandou: proporção natural, nada cortado.
+ *
+ * Pode ser comprovante, print de conversa, foto de documento — cortar ou
+ * encolher some com a informação que a pessoa quis mostrar. Aqui a altura
+ * acompanha a imagem, como no WhatsApp. */
 .wa-bubble.com-foto > .wa-media-preview,
 .wa-bubble.com-foto > img {
-  aspect-ratio: 1 / 1;
   background: var(--wa-foto-fundo);
   border-radius: 6px;
+  display: block;
   height: auto;
   margin: 0 0 6px;
+  max-height: 340px;
   max-width: none;
   object-fit: contain;
+  width: 100%;
+}
+
+/* Card de produto: a foto PREENCHE, sem faixa sobrando.
+ *
+ * Era quadrada com `contain`, e as fotos do catálogo são 4:5 — sobravam
+ * faixas escuras dos dois lados, que na tela leem como defeito, não como
+ * enquadramento. Com a proporção 4:5, que é a das fotos de produto, `cover`
+ * preenche sem cortar nada delas.
+ *
+ * Para uma foto fora dessa proporção o corte é pelo centro, que é onde a
+ * peça está em foto de catálogo. Vale mais do que a faixa preta: o card é
+ * vitrine, e vitrine com tarja parece erro. */
+.wa-bubble.com-foto.card-produto > .wa-media-preview,
+.wa-bubble.com-foto.card-produto > img {
+  aspect-ratio: 4 / 5;
+  max-height: none;
+  object-fit: cover;
+  object-position: center;
+}
+
+/* A prévia é um contêiner; a imagem dentro dela precisa da mesma regra,
+ * senão a foto volta a flutuar no meio da caixa. */
+.wa-bubble.com-foto.card-produto > .wa-media-preview img,
+.wa-bubble.com-foto.card-produto > .wa-media-preview > * {
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
   width: 100%;
 }
 .wa-bubble.com-foto > small { padding-right: 4px; }
@@ -1521,3 +1556,4 @@
   padding: 8px 14px;
 }
 .wa-desconectado > button:hover { filter: brightness(1.08); }
+

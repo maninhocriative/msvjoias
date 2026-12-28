@@ -292,17 +292,32 @@ export async function handleFila(env: Env, request: Request): Promise<Response> 
    * Derivar em vez de guardar a URL pronta tambem resolve a troca de foto:
    * um card enfileirado ontem sai hoje com a imagem atual do produto. */
   const base = new URL(request.url).origin;
-  const mensagens = (results ?? []).map((m: any) => {
+  const mensagens = await Promise.all((results ?? []).map(async (m: any) => {
     let midiaUrl: string | null = null;
+    let sku: string | null = null;
     try {
       const payload = m.payload_json ? JSON.parse(m.payload_json) : {};
       // mediaUrl explicita (anexo que ja veio com endereco) continua valendo
       midiaUrl = payload.mediaUrl ?? urlDaImagem(base, payload.imageKey ?? null);
+      sku = payload.sku ?? null;
     } catch {
       midiaUrl = null; // payload torto não pode impedir o texto de sair
     }
-    return { id: m.id, telefone: m.telefone, texto: m.texto, tipo: m.tipo, midiaUrl };
-  });
+
+    /* Preço e nome saem do catálogo AGORA, não de quando o card foi montado.
+     *
+     * A legenda era gravada pronta na fila. Um reajuste entre enfileirar e
+     * enviar fazia o cliente receber o preço velho — e preço errado dito por
+     * escrito no WhatsApp é promessa que a loja vai ter de honrar ou
+     * desdizer. Mesmo motivo da foto, que já nasce aqui. */
+    let texto = m.texto;
+    if (sku) {
+      const atual = await precoENomeAtuais(env, sku);
+      if (atual) texto = atualizarLegenda(m.texto ?? "", atual.nome, atual.preco);
+    }
+
+    return { id: m.id, telefone: m.telefone, texto, tipo: m.tipo, midiaUrl };
+  }));
 
   return jsonResponse({ mensagens });
 }
@@ -520,4 +535,37 @@ async function registrarNaConversa(env: Env, outboxId: string, agora: string): P
   } catch (erro) {
     console.error("[fila] não consegui pôr a mensagem na conversa:", String(erro).slice(0, 160));
   }
+}
+
+
+/** Nome e preço que o catálogo tem agora para este SKU. */
+async function precoENomeAtuais(
+  env: Env, sku: string,
+): Promise<{ nome: string; preco: string } | null> {
+  const p = await env.DB.prepare(
+    "SELECT name, price_cents FROM catalog_products WHERE sku = ?",
+  ).bind(sku).first<{ name: string; price_cents: number }>();
+  if (!p) return null;
+  return {
+    nome: p.name,
+    preco: (Number(p.price_cents ?? 0) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }),
+  };
+}
+
+/**
+ * Troca nome e preço na legenda já montada, deixando o resto intacto.
+ *
+ * Remontar a legenda inteira aqui significaria repetir a regra de montagem
+ * num segundo lugar — e aí as duas versões divergiriam com o tempo. Trocar
+ * só as duas linhas que envelhecem mantém uma montagem só.
+ */
+function atualizarLegenda(legenda: string, nome: string, preco: string): string {
+  return legenda
+    // "*1. Nome do Produto*" — preserva a numeração do lote
+    .replace(/^\*(\d+\.\s*)?[^*]*\*/m, (m) => {
+      const num = m.match(/^\*(\d+\.\s*)/)?.[1] ?? "";
+      return `*${num}${nome}*`;
+    })
+    // "💰 R$ 139,00"
+    .replace(/💰\s*R\$\s*[\d.,]+/, `💰 ${preco}`);
 }

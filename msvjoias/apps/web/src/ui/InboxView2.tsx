@@ -3,7 +3,7 @@ import { lerCentavos } from "./moeda";
 import { lerCardProduto, type CardProduto } from "./cardProduto";
 import { PlayerAudio } from "./PlayerAudio";
 import { htmlParaWhatsApp, separarFormatacao } from "./formatoWhatsApp";
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiJson, API_URL, createLeadLabel, createSale, fetchCatalogProducts, fetchConversations, fetchLeadLabels, fetchMessagePage, fetchResource, sendConversationMessage, updateConversationState, updateConversationTags, uploadMedia, type Conversation, type LeadLabel, type Message, type MessagePage } from "../api/client";
 import type { ViewId } from "./App";
@@ -48,7 +48,6 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
   const [presenceNow, setPresenceNow] = useState(Date.now());
   const [messageSearchOpen, setMessageSearchOpen] = useState(false);
   const [messageSearch, setMessageSearch] = useState("");
-  const [detailsOpen, setDetailsOpen] = useState(false);
   // qual modal de acao esta aberto no cabecalho da conversa
   const [painel, setPainel] = useState<"etiquetas" | "dados" | null>(null);
   /**
@@ -348,7 +347,17 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
     })();
   }
 
-  useEffect(() => {
+  /* useLayoutEffect, não useEffect: aqui está o "pulinho".
+   *
+   * useEffect roda DEPOIS da pintura — o navegador desenhava a conversa no
+   * topo e só então ela saltava para o fim, e esse salto é o que se vê.
+   * useLayoutEffect roda antes de pintar, então a conversa já nasce na
+   * posição certa.
+   *
+   * Além disso, a lista fica invisível até o primeiro posicionamento: sem
+   * isso, o quadro em que as mensagens existem mas a altura ainda não foi
+   * medida aparece como um tremor. */
+  useLayoutEffect(() => {
     const wall = wallRef.current;
     if (!wall) return;
     if (selected?.id !== lastSelectedRef.current) {
@@ -363,6 +372,26 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
       setNewMessageCount((count) => count + 1);
     }
   }, [messages.length, selected?.id]);
+
+  /* Conversa aberta na tela é conversa lida.
+   *
+   * O contador subia quando chegava mensagem com o chat ABERTO, e nada o
+   * zerava de novo: ficava a bolinha verde de "não lida" numa conversa que a
+   * pessoa estava lendo naquele instante. Só marca quando a aba está à
+   * vista e a rolagem está no fim — se a pessoa subiu para ler o histórico,
+   * a mensagem nova de fato ainda não foi lida. */
+  useEffect(() => {
+    if (!selected?.id) return;
+    if (!Number(selected.unread_count ?? 0)) return;
+    if (document.hidden || !nearBottomRef.current) return;
+
+    const id = selected.id;
+    queryClient.setQueryData<Conversation[]>(["conversations"], (current = []) =>
+      current.map((item) => (item.id === id ? { ...item, unread_count: 0 } : item)));
+    void updateConversationState(id, "mark_read")
+      .then(() => queryClient.invalidateQueries({ queryKey: ["conversations"] }))
+      .catch(() => { /* o contador volta no próximo refetch; não trava a leitura */ });
+  }, [selected?.id, selected?.unread_count, queryClient]);
 
   useEffect(() => {
     if (!selected?.id) return;
@@ -588,7 +617,7 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
   }
 
   return (
-    <section className={`wa-shell${mobileChatOpen ? " mobile-chat-open" : ""}${detailsOpen ? "" : " details-closed"}`} aria-label="Inbox">
+    <section className={`wa-shell${mobileChatOpen ? " mobile-chat-open" : ""}`} aria-label="Inbox">
       <aside className="wa-chat-list">
         <header className="wa-list-top">
           <div>
@@ -680,7 +709,8 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
               </div>
               <span className={selected.automation_paused ? "wa-mode human" : "wa-mode"}>{selected.automation_paused ? "Humano" : "IA ativa"}</span>
               <button className={messageSearchOpen ? "active" : ""} onClick={() => setMessageSearchOpen((open) => !open)} type="button" aria-label="Pesquisar na conversa"><Search size={20} /></button>
-              <button className={detailsOpen ? "active" : ""} onClick={() => setDetailsOpen((open) => !open)} type="button" aria-label="Dados da conversa"><MoreVertical size={20} /></button>
+              {/* Os três pontinhos saíram com a coluna da direita: abriam a
+                * mesma coisa que o botão "Dados e atendimento" aqui do lado. */}
             </header>
 
             {messageSearchOpen ? <div className="wa-message-search"><Search size={17} /><input autoFocus value={messageSearch} onChange={(event) => setMessageSearch(event.target.value)} placeholder="Pesquisar nesta conversa" /><span>{deferredMessageSearch ? `${visibleMessages.length} resultado${visibleMessages.length === 1 ? "" : "s"}` : ""}</span><button onClick={() => { setMessageSearch(""); setMessageSearchOpen(false); }} type="button" aria-label="Fechar busca"><X size={18} /></button></div> : null}
@@ -821,9 +851,13 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
         )}
       </section>
 
-      <aside className={`wa-side-panel${detailsOpen ? "" : " hidden"}`}>
-        {selected ? <><CustomerPanel conversation={selected} pending={actionMutation.isPending} error={actionMutation.error?.message} onAction={(action) => actionMutation.mutate(action)} onNavigate={onNavigate} onOpenCatalog={() => setCatalogOpen(true)} onOpenSale={() => setSaleOpen(true)} /><ConversationTags tags={selected.tags ?? []} pending={tagMutation.isPending} onChange={(tags) => tagMutation.mutate(tags)} /></> : null}
-      </aside>
+      {/* A coluna da direita saiu.
+        *
+        * Tudo que vivia ali — etapa, agente, status, assumir, devolver para
+        * a IA, pedido, cobrança, catálogo e etiquetas — já está no cabeçalho
+        * da conversa, em botões que abrem o que a pessoa pediu. Manter os
+        * dois era mostrar a mesma coisa duas vezes e roubar do chat a
+        * largura que ele precisa para respirar. */}
       {painel === "etiquetas" && selected ? (
         <ModalEtiquetas
           conversa={selected}

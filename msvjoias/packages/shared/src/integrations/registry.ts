@@ -322,8 +322,15 @@ export const INTEGRACOES: Integracao[] = [
   },
   {
     provider: "render",
-    label: "Render (gateway do WhatsApp)",
-    description: "Publica e acompanha o gateway: estado do servico, ultimos deploys e subir versao nova.",
+    /* O nome precisa separar este card do card do WhatsApp.
+     *
+     * "Render (gateway do WhatsApp)" fazia parecer que os dois tratavam da
+     * mesma coisa, e o Thiago perguntou por que estava duplicado. Nao esta:
+     * o card de Mensageria conecta o NUMERO (endereco do gateway, token e o
+     * QR do pareamento); este cuida do SERVIDOR onde esse gateway roda --
+     * publicar versao nova e ver se subiu. */
+    label: "Render (hospedagem)",
+    description: "Servidor onde o gateway do WhatsApp roda: ver deploys e publicar versao nova. Nao conecta numero — isso e no card do WhatsApp, em Mensageria.",
     group: "infra",
     docsUrl: "https://render.com/docs/api",
     testable: true,

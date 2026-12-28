@@ -81,9 +81,18 @@ export function RenderPainel() {
   }
 
   if (status.error) {
+    /* A API responde "preencha em Configurações > API Hub" — que é onde a
+     * pessoa já está quando lê isto. Mandar alguém para a tela em que ele
+     * está é o tipo de recado que faz o sistema parecer bobo. Aqui a frase
+     * aponta para os campos logo acima. */
+    const bruto = status.error instanceof Error ? status.error.message : "Falha ao consultar";
+    const faltaPreencher = /não configurad|nao configurad/i.test(bruto);
     return (
       <p className="render-vazio erro">
-        <CircleAlert size={15} /> {status.error instanceof Error ? status.error.message : "Falha ao consultar"}
+        <CircleAlert size={15} />
+        {faltaPreencher
+          ? "Preencha a API Key e o Service ID acima e salve para ver os deploys aqui."
+          : bruto}
       </p>
     );
   }

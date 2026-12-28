@@ -401,7 +401,38 @@ export async function handleUpdateCatalogProduct(env: Env, id: string, request: 
   params.push(new Date().toISOString(), id);
   await env.DB.prepare(`UPDATE catalog_products SET ${campos.join(", ")} WHERE id = ?`).bind(...(params as any[])).run();
 
-  return jsonResponse({ produto: await env.DB.prepare("SELECT * FROM catalog_products WHERE id = ?").bind(id).first() });
+  /* Mudou o nome? Os sinônimos de busca precisam mudar junto.
+   *
+   * Eles nascem do nome e do SKU, e até agora só na criação. Renomear uma
+   * peça deixava a IA achando pelo nome ANTIGO e cega para o novo — e nada
+   * na tela mostrava isso, porque o catálogo exibia o nome certo o tempo
+   * todo. O cliente pedia pelo nome novo e ouvia que não tinha.
+   *
+   * Só os de origem 'nome' são refeitos: sinônimo escrito à mão é decisão de
+   * alguém, e apagar isso seria desfazer trabalho sem avisar. */
+  const mudouONome = corpo?.nome !== undefined || corpo?.sinonimos !== undefined;
+  if (mudouONome) {
+    const atual = await env.DB.prepare("SELECT name, sku FROM catalog_products WHERE id = ?")
+      .bind(id).first<{ name: string; sku: string }>();
+    if (atual) {
+      const ts = new Date().toISOString();
+      const novos = aliasesDoProduto(atual.name, atual.sku, corpo?.sinonimos);
+      const statements = [
+        env.DB.prepare("DELETE FROM catalog_product_aliases WHERE product_id = ? AND origem = 'nome'").bind(id),
+        ...novos.map((alias) =>
+          env.DB.prepare(
+            "INSERT OR IGNORE INTO catalog_product_aliases (id, product_id, alias, origem, created_at) VALUES (?, ?, ?, 'nome', ?)",
+          ).bind(crypto.randomUUID(), id, alias, ts),
+        ),
+      ];
+      await env.DB.batch(statements);
+    }
+  }
+
+  return jsonResponse({
+    produto: await env.DB.prepare("SELECT * FROM catalog_products WHERE id = ?").bind(id).first(),
+    aliasesRefeitos: mudouONome,
+  });
 }
 
 /**

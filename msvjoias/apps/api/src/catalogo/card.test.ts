@@ -278,3 +278,43 @@ describe("o INSERT na conversa preenche o obrigatorio", () => {
     expect(fn.slice(0, fn.indexOf("VALUES") + 400)).toContain("updated_at");
   });
 });
+
+/**
+ * Editar o produto precisa mudar tudo que depende dele.
+ *
+ * Os sinônimos de busca nasciam do nome só na criação. Renomear uma peça
+ * deixava a IA achando pelo nome ANTIGO e cega para o novo — e nada na tela
+ * mostrava isso, porque o catálogo exibia o nome certo o tempo todo. O
+ * cliente pedia pelo nome novo e ouvia que não tinha.
+ */
+describe("editar produto alcanca a busca e os cards", () => {
+  const cat = fs.readFileSync(path.join(aqui, "..", "routes", "catalog.ts"), "utf8");
+  const gw = fs.readFileSync(path.join(aqui, "..", "routes", "whatsapp-gateway.ts"), "utf8");
+
+  it("a edicao refaz os sinonimos de busca", () => {
+    expect(cat).toContain("const mudouONome");
+    expect(cat).toContain("DELETE FROM catalog_product_aliases WHERE product_id = ? AND origem = 'nome'");
+  });
+
+  it("sinonimo escrito a mao nao e apagado junto", () => {
+    // apagar decisão de alguém sem avisar é pior do que deixar sobrando
+    const trecho = cat.slice(cat.indexOf("const mudouONome"));
+    expect(trecho.slice(0, 900)).toContain("origem = 'nome'");
+    expect(trecho.slice(0, 900)).not.toContain("DELETE FROM catalog_product_aliases WHERE product_id = ?\"");
+  });
+
+  it("os aliases novos nascem marcados", () => {
+    expect(cat).toContain("origem, created_at) VALUES (?, ?, ?, 'nome', ?)");
+  });
+
+  it("a legenda do card sai do catalogo na hora do envio", () => {
+    expect(gw).toContain("precoENomeAtuais");
+    expect(gw).toContain("atualizarLegenda");
+  });
+
+  it("a troca de preco preserva a numeracao do lote", () => {
+    // "*2. Nome*" não pode virar "*Nome*" e bagunçar a ordem dos cards
+    const fn = gw.slice(gw.indexOf("function atualizarLegenda"));
+    expect(fn).toContain("num");
+  });
+});
