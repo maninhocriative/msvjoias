@@ -37,6 +37,8 @@ const INTERVALO_STATUS_MS = 5_000;
 export function WhatsAppConnection() {
   const [status, setStatus] = useState<Status | null>(null);
   const [qr, setQr] = useState<string | null>(null);
+  /** Segundos que faltam para este código vencer, segundo o gateway. */
+  const [restam, setRestam] = useState<number | null>(null);
   const [buscandoQr, setBuscandoQr] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [desconectando, setDesconectando] = useState(false);
@@ -62,8 +64,12 @@ export function WhatsAppConnection() {
   const lerQr = useCallback(async () => {
     setBuscandoQr(true);
     try {
-      const r = await apiJson<{ qrDataUrl: string | null; status: string; conectado: boolean }>("/whatsapp/connection/qr");
+      const r = await apiJson<{
+        qrDataUrl: string | null; status: string; conectado: boolean;
+        expiraEmSegundos: number | null;
+      }>("/whatsapp/connection/qr");
       setQr(r.qrDataUrl);
+      setRestam(r.expiraEmSegundos);
       setErro(null);
       if (r.conectado) {
         setMostrarQr(false);
@@ -90,11 +96,24 @@ export function WhatsAppConnection() {
       return;
     }
     void lerQr();
-    timerQr.current = window.setInterval(() => void lerQr(), INTERVALO_QR_MS);
+    /* Busca de 3 em 3 segundos enquanto o QR aparece.
+     *
+     * O intervalo fixo de 18s era quase a vida inteira do código: o que
+     * chegava na tela podia ter nascido 17 segundos antes e vencer na mão de
+     * quem apontou a câmera. Pedir mais vezes é barato -- a resposta é um
+     * data URL pequeno -- e garante que o código mostrado é o atual. */
+    timerQr.current = window.setInterval(() => void lerQr(), 3_000);
     return () => {
       if (timerQr.current) window.clearInterval(timerQr.current);
     };
   }, [mostrarQr, lerQr]);
+
+  // conta regressiva entre uma busca e outra, para a tela não ficar parada
+  useEffect(() => {
+    if (!mostrarQr || restam === null) return;
+    const t = window.setInterval(() => setRestam((v) => (v === null ? null : Math.max(0, v - 1))), 1_000);
+    return () => window.clearInterval(t);
+  }, [mostrarQr, restam]);
 
   async function desconectar() {
     if (desconectando) return;
@@ -159,7 +178,13 @@ export function WhatsAppConnection() {
                 <li>Toque em <strong>Aparelhos conectados</strong></li>
                 <li>Toque em <strong>Conectar aparelho</strong> e aponte para este código</li>
               </ol>
-              <p className="wa-qr-aviso">O código se renova sozinho a cada 18 segundos.</p>
+              <p className="wa-qr-aviso">
+                {restam === null
+                  ? "O código se renova sozinho."
+                  : restam > 0
+                    ? `Este código vale por mais ${restam}s — a tela troca sozinha.`
+                    : "Trocando o código..."}
+              </p>
             </>
           ) : (
             <div className="wa-qr-vazio">

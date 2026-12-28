@@ -4,7 +4,7 @@ import { config, conferirConfig } from "./config.js";
 import { ligarFila, rodarUmaVez } from "./fila.js";
 import { estadoDoRitmo } from "./ritmo.js";
 import { enviarTexto, jidDe } from "./sender.js";
-import { desconectar, encerrar, getQr, getSocket, getStatus, iniciar } from "./session.js";
+import { desconectar, encerrar, getQr, getQrIdadeMs, getSocket, getStatus, iniciar } from "./session.js";
 
 /**
  * Gateway do WhatsApp da MSV Joias.
@@ -54,7 +54,13 @@ app.get("/status", (_req, res) => {
 
 app.get("/qr", (_req, res) => {
   const estado = getStatus();
-  res.json({ qrDataUrl: getQr(), status: estado.status, error: estado.error });
+  // idadeMs deixa a tela saber quanto resta deste codigo, em vez de chutar
+  res.json({
+    qrDataUrl: getQr(),
+    status: estado.status,
+    error: estado.error,
+    idadeMs: getQrIdadeMs(),
+  });
 });
 
 app.post("/disconnect", (_req, res) => {

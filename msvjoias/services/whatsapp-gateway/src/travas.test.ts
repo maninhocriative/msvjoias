@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { estadoDoRitmo, podeEnviar, registrarEnvio, registrarFalha, zerarRitmo } from "./ritmo";
 import { conferirSpintax, girar } from "./spintax";
 import { jidDe, tempoDigitando } from "./sender";
+import fs from "node:fs";
+import path from "node:path";
+
+const aqui = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
 
 /**
  * Estas travas sao o que separa "sistema funcionando" de "numero bloqueado".
@@ -125,5 +129,43 @@ describe("endereco do WhatsApp", () => {
   it("recusa numero curto ou longo demais", () => {
     expect(() => jidDe("123")).toThrow(/inválido/i);
     expect(() => jidDe("1".repeat(20))).toThrow(/inválido/i);
+  });
+});
+
+/**
+ * O pareamento que parecia falhar.
+ *
+ * O código 515 é o que o WhatsApp manda LOGO DEPOIS de o QR ser lido com
+ * sucesso: "pareou, agora reinicie a sessão". Tratá-lo como queda fazia duas
+ * coisas ruins de uma vez — contava tentativa, então a espera subia até 60
+ * segundos, e durante essa espera nenhum QR novo era gerado. Quem estava com
+ * o celular na mão via o código vencer e concluía que não tinha funcionado,
+ * quando na verdade tinha.
+ */
+describe("reinicio depois do pareamento", () => {
+  const sessao = fs.readFileSync(path.join(aqui, "session.ts"), "utf8");
+
+  it("515 reinicia na hora, sem contar tentativa", () => {
+    expect(sessao).toContain("codigo === DisconnectReason.restartRequired");
+    const trecho = sessao.slice(sessao.indexOf("DisconnectReason.restartRequired"));
+    const ateORetorno = trecho.slice(0, trecho.indexOf("return;"));
+    expect(ateORetorno).not.toContain("tentativas += 1");
+    expect(ateORetorno).toContain("500");
+  });
+
+  it("a espera crescente continua valendo para queda de verdade", () => {
+    expect(sessao).toContain("tentativas += 1");
+    expect(sessao).toContain("esperaDaTentativa()");
+  });
+
+  it("o QR guarda quando nasceu", () => {
+    expect(sessao).toContain("qrEm = Date.now()");
+    expect(sessao).toContain("getQrIdadeMs");
+  });
+
+  it("conectar limpa a idade junto com o QR", () => {
+    // idade sobrando faria a tela calcular tempo de um código que nao existe
+    const aoAbrir = sessao.slice(sessao.indexOf('u.connection === "open"'));
+    expect(aoAbrir.slice(0, 200)).toContain("qrEm = null");
   });
 });

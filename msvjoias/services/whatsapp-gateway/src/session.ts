@@ -29,6 +29,13 @@ const logger = pino({ level: "silent" }) as never;
 let sock: Socket | null = null;
 let status: Status = "desconectado";
 let qrAtual: string | null = null;
+/* Quando este QR foi gerado.
+ *
+ * O WhatsApp troca o codigo a cada ~20s. Sem saber a idade do que esta
+ * guardado, a tela mostra um codigo que pode estar a um segundo de vencer --
+ * a pessoa aponta a camera e ele morre na mao dela. Com o instante, a tela
+ * sabe quando buscar outro. */
+let qrEm: number | null = null;
 let erro: string | null = null;
 let abrindo: Promise<void> | null = null;
 let restaurou = false;
@@ -38,6 +45,8 @@ let tentativas = 0;
 export const getSocket = () => sock;
 export const getStatus = () => ({ status, error: erro, qrReady: qrAtual !== null });
 export const getQr = () => qrAtual;
+/** Ha quantos ms este QR existe. null quando nao ha QR. */
+export const getQrIdadeMs = () => (qrEm === null ? null : Date.now() - qrEm);
 
 function mudar(novo: Status, motivo: string | null = null, codigo: number | null = null) {
   const anterior = status;
@@ -105,11 +114,13 @@ async function abrirDeVerdade(): Promise<void> {
   sock.ev.on("connection.update", async (u) => {
     if (u.qr) {
       qrAtual = await QRCode.toDataURL(u.qr, { margin: 1, width: 320 });
+      qrEm = Date.now();
       mudar("aguardando_qr", "Leia o QR Code para parear o número.");
     }
 
     if (u.connection === "open") {
       qrAtual = null;
+      qrEm = null;
       tentativas = 0;
       mudar("conectado");
       await guardarSessao();
@@ -132,6 +143,18 @@ async function abrirDeVerdade(): Promise<void> {
         mudar("desconectado", "Desconectado pelo aparelho.", codigo);
         await alertar({ tipo: "deslogado", status: "desconectado", motivo: null, codigo });
         setTimeout(() => { void iniciar(); }, 3_000);
+        return;
+      }
+
+      /* 515 nao e queda: e o que o WhatsApp manda LOGO DEPOIS de parear o
+       * QR com sucesso, pedindo que a sessao reinicie. Tratar como falha
+       * fazia duas coisas ruins de uma vez: contava tentativa, entao a
+       * espera crescia ate 60s, e durante essa espera nenhum QR novo era
+       * gerado -- o codigo na tela vencia e a pessoa achava que o pareamento
+       * tinha falhado, quando na verdade tinha dado certo. */
+      if (codigo === DisconnectReason.restartRequired) {
+        mudar("conectando", "Pareado. Reiniciando a sessão.", codigo);
+        setTimeout(() => { void iniciar(); }, 500);
         return;
       }
 

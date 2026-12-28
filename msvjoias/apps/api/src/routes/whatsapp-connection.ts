@@ -107,15 +107,26 @@ export async function handleWhatsAppQr(env: Env): Promise<Response> {
 
   try {
     const r = await chamarGateway(gw, "/qr");
-    const c = r.corpo as { qrDataUrl?: string | null; status?: string };
+    const c = r.corpo as { qrDataUrl?: string | null; status?: string; idadeMs?: number | null };
     if (!r.ok) return jsonResponse({ error: `Gateway respondeu HTTP ${r.status}`, detalhe: c }, { status: 502 });
+
+    /* Quanto ainda resta DESTE codigo.
+     *
+     * Antes devolviamos 20 fixo, o que e um palpite: o codigo entregue podia
+     * ter nascido ha 19 segundos e morrer na mao de quem apontou a camera.
+     * Com a idade que o gateway informa, a conta e a de verdade. */
+    const VIDA_DO_QR_S = 20;
+    const idadeS = typeof c?.idadeMs === "number" ? Math.floor(c.idadeMs / 1000) : null;
+    const restante = c?.qrDataUrl
+      ? (idadeS === null ? VIDA_DO_QR_S : Math.max(0, VIDA_DO_QR_S - idadeS))
+      : null;
 
     return jsonResponse({
       qrDataUrl: c?.qrDataUrl ?? null,
       status: c?.status ?? "desconhecido",
       conectado: c?.status === "conectado",
-      // o QR do WhatsApp Web troca a cada ~20s; a tela deve repuxar
-      expiraEmSegundos: c?.qrDataUrl ? 20 : null,
+      expiraEmSegundos: restante,
+      idadeSegundos: idadeS,
     });
   } catch (e) {
     return jsonResponse({ error: `Falha ao buscar o QR: ${String(e).slice(0, 160)}` }, { status: 502 });
