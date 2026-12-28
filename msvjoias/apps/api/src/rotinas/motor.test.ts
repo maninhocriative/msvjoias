@@ -296,9 +296,11 @@ describe("card de produto", () => {
 
   function comProduto(opcoes?: { semFoto?: boolean; semPreco?: boolean; fotoSumida?: boolean }) {
     banco.exec(`
-      INSERT INTO catalog_products (id, sku, name, description, price_cents, stock)
-      VALUES ('prod-1', '${SKU}', 'Pingente Inox Redondo', 'Foto eternizada em pingente.',
-              ${opcoes?.semPreco ? 0 : 13900}, 4);
+      INSERT INTO catalog_products (id, sku, category_slug, name, description, price_cents)
+      VALUES ('prod-1', '${SKU}', 'pingentes', 'Pingente Inox Redondo', 'Foto eternizada em pingente.',
+              ${opcoes?.semPreco ? 0 : 13900});
+      INSERT INTO catalog_product_sizes (id, product_id, size, stock)
+      VALUES ('t1', 'prod-1', 'unico', 4);
     `);
     if (!opcoes?.semFoto) {
       banco.exec(`

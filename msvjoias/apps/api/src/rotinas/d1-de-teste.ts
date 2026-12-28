@@ -104,9 +104,17 @@ export function montarBanco(): D1DeTeste {
     );
     CREATE UNIQUE INDEX idx_messages_external ON messages(external_message_id)
       WHERE external_message_id IS NOT NULL;
+    /* Copiado da migracao 0007, incluindo o que NAO existe: catalog_products
+     * nao tem coluna stock. Inventar a coluna aqui foi o que deixou passar
+     * uma consulta quebrada para producao. */
     CREATE TABLE catalog_products (
-      id TEXT PRIMARY KEY, sku TEXT, name TEXT, description TEXT,
-      price_cents INTEGER, stock INTEGER
+      id TEXT PRIMARY KEY, sku TEXT NOT NULL, category_slug TEXT,
+      name TEXT NOT NULL, description TEXT, price_cents INTEGER NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE TABLE catalog_product_sizes (
+      id TEXT PRIMARY KEY, product_id TEXT NOT NULL, size TEXT NOT NULL,
+      stock INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE catalog_product_images (
       id TEXT PRIMARY KEY, product_id TEXT, r2_key TEXT, content_type TEXT,

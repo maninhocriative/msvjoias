@@ -65,8 +65,17 @@ type LinhaProduto = {
   r2_key: string | null; content_type: string | null;
 };
 
+/* O estoque nao fica no produto: fica por TAMANHO, em
+ * catalog_product_sizes -- que e como joia se vende mesmo (anel 16 acabou,
+ * anel 18 tem). O que o card mostra e a soma, para responder "tem?"; quem
+ * precisa saber qual tamanho pergunta ao catalogo.
+ *
+ * Escrevi `p.stock` na primeira versao, por achar que existia. O teste nao
+ * pegou porque eu havia criado a tabela de teste com a coluna: o teste
+ * provou a minha suposicao, nao o banco. So apareceu ao chamar de verdade. */
 const SELECT_BASE = `
-  SELECT p.id, p.sku, p.name, p.description, p.price_cents, p.stock,
+  SELECT p.id, p.sku, p.name, p.description, p.price_cents,
+         (SELECT SUM(s.stock) FROM catalog_product_sizes s WHERE s.product_id = p.id) AS stock,
          i.r2_key, i.content_type
     FROM catalog_products p
     LEFT JOIN catalog_product_images i

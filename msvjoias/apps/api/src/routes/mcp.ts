@@ -303,6 +303,23 @@ export function handleRecursoProtegido(request: Request): Response {
   );
 }
 
+/**
+ * Bytes para base64, em blocos.
+ *
+ * Byte a byte derruba o Worker: numa foto de 1 MB sao um milhao de
+ * concatenacoes de string, e o limite de CPU estoura antes da resposta sair
+ * -- do lado de fora isso aparece como "a conexao caiu", sem erro nenhum
+ * para explicar. Em blocos de 32 KB a mesma foto sai em milissegundos.
+ */
+function paraBase64(bytes: Uint8Array): string {
+  const BLOCO = 0x8000;
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += BLOCO) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + BLOCO));
+  }
+  return btoa(bin);
+}
+
 function resposta(corpo: unknown, status = 200): Response {
   return new Response(corpo === null ? null : JSON.stringify(corpo), {
     status,
@@ -340,6 +357,27 @@ export function naoAutorizado(request: Request): Response {
 }
 
 export async function handleMcp(env: Env, request: Request, principal: AuthPrincipal): Promise<Response> {
+  /* Qualquer erro aqui dentro sai como JSON-RPC, com os cabeçalhos de CORS.
+   *
+   * Sem isto, uma exceção vira a resposta de erro padrão do runtime, que não
+   * carrega CORS — e do lado do cliente aparece como "a conexão falhou". Foi
+   * o que aconteceu com uma consulta que citava uma coluna inexistente:
+   * gastei um tempo procurando problema de rede, porque o erro de verdade
+   * não chegava a ser dito. Um erro precisa chegar nomeado. */
+  try {
+    return await servirMcp(env, request, principal);
+  } catch (erro) {
+    const detalhe = erro instanceof Error ? erro.message : String(erro);
+    console.error("[mcp] falhou:", detalhe);
+    return resposta({
+      jsonrpc: "2.0",
+      id: null,
+      error: { code: -32603, message: `Erro interno do CRM: ${detalhe.slice(0, 300)}` },
+    }, 500);
+  }
+}
+
+async function servirMcp(env: Env, request: Request, principal: AuthPrincipal): Promise<Response> {
   if (request.method === "GET") {
     // o cliente pode abrir um canal SSE; não usamos streaming, então 405 com
     // Allow diz a ele para seguir só com POST
@@ -469,11 +507,9 @@ async function chamarFerramenta(
            * resposta inteira falhar -- sem foto E sem dados, que e pior do
            * que foto por link. */
           if (bytes.byteLength <= 4 * 1024 * 1024) {
-            let bin = "";
-            for (const b of bytes) bin += String.fromCharCode(b);
             conteudo.push({
               type: "image",
-              data: btoa(bin),
+              data: paraBase64(bytes),
               mimeType: card.contentType || "image/jpeg",
             });
           } else {

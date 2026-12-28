@@ -106,3 +106,86 @@ describe("o ChatGPT recebe foto, nao chave nem so link", () => {
     expect(mcp).toContain("cardsPorBusca(env");
   });
 });
+
+/**
+ * A conversão da foto para base64.
+ *
+ * O primeiro jeito foi byte a byte, e derrubou o Worker: um milhão de
+ * concatenações numa foto de 1 MB estoura o limite de CPU, e a resposta
+ * simplesmente não sai — do lado de fora parece queda de conexão, sem erro
+ * nenhum para explicar. Só apareceu porque exercitei no navegador em vez de
+ * confiar no "compilou".
+ */
+describe("a foto grande nao pode derrubar a resposta", () => {
+  it("a conversao e em blocos, nao byte a byte", () => {
+    expect(mcp).toContain("function paraBase64");
+    expect(mcp).toContain("bytes.subarray(i, i + BLOCO)");
+    expect(mcp).not.toContain("for (const b of bytes) bin +=");
+  });
+
+  it("o bloco e grande o bastante para valer a pena", () => {
+    expect(mcp).toContain("const BLOCO = 0x8000");
+  });
+});
+
+/**
+ * O erro tem de chegar dizendo o que é.
+ *
+ * A consulta do card citava `p.stock`, coluna que não existe — o estoque
+ * fica por tamanho, em outra tabela. A exceção saía sem cabeçalho de CORS,
+ * e no navegador aparecia como "Failed to fetch". Procurei rede durante um
+ * tempo por causa de um erro de SQL que ninguém dizia em voz alta.
+ */
+describe("erro do MCP chega nomeado", () => {
+  it("a entrada do MCP embrulha tudo e responde JSON-RPC", () => {
+    expect(mcp).toContain("async function servirMcp");
+    expect(mcp).toContain("return await servirMcp(env, request, principal)");
+    expect(mcp).toContain("code: -32603");
+  });
+
+  it("o erro sai pela mesma funcao que poe os cabecalhos de CORS", () => {
+    const entrada = mcp.slice(mcp.indexOf("export async function handleMcp"));
+    const corpo = entrada.slice(0, entrada.indexOf("async function servirMcp"));
+    expect(corpo).toContain("return resposta(");
+  });
+});
+
+/**
+ * O schema de teste precisa ser o schema de verdade.
+ *
+ * Eu criei a tabela de teste com uma coluna `stock` que o banco não tem, e
+ * o teste passou provando a minha suposição. Daqui em diante, se a migração
+ * e o teste discordarem sobre as colunas, é o teste que cai.
+ */
+describe("o banco de teste nao inventa coluna", () => {
+  const fake = fs.readFileSync(path.join(aqui, "..", "rotinas", "d1-de-teste.ts"), "utf8");
+  const migracao = fs.readFileSync(
+    path.join(aqui, "..", "..", "..", "..", "packages", "db", "d1", "migrations", "0007_catalog.sql"),
+    "utf8",
+  );
+
+  function colunasDe(sql: string, tabela: string): Set<string> {
+    const i = sql.indexOf(`CREATE TABLE IF NOT EXISTS ${tabela} (`);
+    const j = i >= 0 ? i : sql.indexOf(`CREATE TABLE ${tabela} (`);
+    const corpo = sql.slice(sql.indexOf("(", j) + 1, sql.indexOf(");", j));
+    return new Set(
+      corpo.split("\n")
+        .map((l) => l.trim().replace(/--.*$/, "").trim())
+        .filter((l) => l && !/^(FOREIGN|PRIMARY|UNIQUE|CHECK|CONSTRAINT)/i.test(l))
+        .map((l) => l.split(/[\s(]/)[0])
+        .filter(Boolean),
+    );
+  }
+
+  it("catalog_products de teste nao tem coluna que a migracao nao tem", () => {
+    const reais = colunasDe(migracao, "catalog_products");
+    const teste = colunasDe(fake, "catalog_products");
+    const inventadas = [...teste].filter((c) => !reais.has(c));
+    expect(inventadas).toEqual([]);
+  });
+
+  it("o estoque continua morando por tamanho", () => {
+    expect(colunasDe(migracao, "catalog_products").has("stock")).toBe(false);
+    expect(colunasDe(migracao, "catalog_product_sizes").has("stock")).toBe(true);
+  });
+});
