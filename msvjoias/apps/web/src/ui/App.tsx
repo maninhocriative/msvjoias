@@ -24,6 +24,7 @@ import { InboxView2 } from "./InboxView2";
 import { ResourceView } from "./ResourceView";
 import { CampanhasView } from "./CampanhasView";
 import { AutomacoesView } from "./AutomacoesView";
+import { AgentesView } from "./AgentesView";
 import { LoginView, PendingAccessView } from "./LoginView";
 import { UserManagementView } from "./UserManagementView";
 import { SalesView } from "./SalesView";
@@ -141,6 +142,8 @@ export function App() {
           <CampanhasView />
         ) : safeView === "automations" ? (
           <AutomacoesView />
+        ) : safeView === "agents" ? (
+          <AgentesView />
         ) : (
           <ResourceView resource={safeView as ResourceName} />
         )}

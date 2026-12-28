@@ -780,3 +780,102 @@
 @media (max-width: 720px) {
   .auto-item { align-items: stretch; flex-direction: column; }
 }
+
+/* ================= Agentes de IA =================
+ * Cards com foto: o agente conversa com cliente, e um rosto é mais fácil de
+ * reconhecer de relance do que uma linha de tabela.
+ */
+.agentes-grade {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+}
+
+.agente-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-top: 3px solid var(--border-subtle);
+  border-radius: 14px;
+  display: grid;
+  gap: 12px;
+  padding: 17px 18px;
+}
+/* A faixa verde no topo mostra quem está ligado sem precisar ler etiqueta. */
+.agente-card.ligado { border-top-color: var(--accent); }
+
+.agente-card-topo { align-items: center; display: flex; gap: 12px; }
+.agente-avatar {
+  align-items: center;
+  background: var(--surface-input);
+  border-radius: 50%;
+  color: var(--text-muted);
+  display: flex;
+  flex: 0 0 auto;
+  height: 46px;
+  justify-content: center;
+  overflow: hidden;
+  width: 46px;
+}
+.agente-avatar img { height: 100%; object-fit: cover; width: 100%; }
+.agente-card-nome { flex: 1; min-width: 0; }
+.agente-card-nome strong { display: block; font-size: 15px; }
+.agente-card-nome small {
+  color: var(--text-muted);
+  display: block;
+  font-size: 12px;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agente-card-dados { display: flex; gap: 20px; margin: 0; }
+.agente-card-dados dt {
+  align-items: center;
+  color: var(--text-muted);
+  display: flex;
+  font-size: 11px;
+  gap: 4px;
+}
+.agente-card-dados dd { font-size: 13px; font-weight: 600; margin: 3px 0 0; }
+
+.agente-card-instrucoes {
+  background: var(--surface-input);
+  border-radius: 9px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0;
+  max-height: 72px;
+  overflow: hidden;
+  padding: 10px 12px;
+  position: relative;
+}
+/* Agente sem instrução ligado atende sem saber o que dizer: o aviso precisa
+ * parecer aviso, não texto cinza igual aos outros. */
+.agente-card-instrucoes.vazio { color: #d9a441; font-style: italic; }
+
+.agente-card-acoes { display: flex; gap: 8px; }
+
+/* A foto no formulário: redonda, do tamanho que vai aparecer no chat. */
+.agente-foto-campo { align-items: center; display: flex; gap: 14px; }
+.agente-foto-botao {
+  align-items: center;
+  background: var(--surface-input);
+  border: 1px dashed var(--border-subtle);
+  border-radius: 50%;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 3px;
+  height: 76px;
+  justify-content: center;
+  overflow: hidden;
+  width: 76px;
+}
+.agente-foto-botao span { font-size: 10.5px; }
+.agente-foto-botao img { height: 100%; object-fit: cover; width: 100%; }
+.agente-foto-botao:disabled { cursor: wait; opacity: .6; }
+.agente-foto-campo small { color: var(--text-muted); font-size: 12px; }

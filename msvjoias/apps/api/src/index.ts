@@ -34,6 +34,9 @@ import { handleClearResolvedErrors, handleErrors, handleReportError, handleResol
 import { handleWhatsAppDisconnect, handleWhatsAppQr, handleWhatsAppStatus } from "./routes/whatsapp-connection";
 import { handleRenderDeploy, handleRenderStatus } from "./routes/render";
 import {
+  handleApagarAgente, handleAtualizarAgente, handleCriarAgente, handleListarAgentes,
+} from "./routes/agentes";
+import {
   handleAlternarGatilho, handleAnaliseDaBase, handleAprovarCampanha, handleCriarCampanha,
   handleLerPolitica, handleListarCampanhas, handleListarGatilhos, handlePreviaDeCampanha,
   handleSalvarPolitica,
@@ -463,6 +466,28 @@ export default {
     }
 
     // ---------- conexao do WhatsApp (QR no API Hub) ----------
+    /* Agentes de IA, no D1.
+     *
+     * Criar e editar exige a permissao agents; LIGAR tambem passa por aqui,
+     * e e a decisao que faz o agente atender cliente sozinho. */
+    if (url.pathname === "/agentes" && request.method === "GET") {
+      if (!principal?.permissions.agents) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
+      return handleListarAgentes(env, request);
+    }
+    if (url.pathname === "/agentes" && request.method === "POST") {
+      if (!principal?.permissions.agents) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
+      return handleCriarAgente(env, request, principal);
+    }
+    const agenteMatch = url.pathname.match(/^\/agentes\/([^/]+)$/);
+    if (agenteMatch && request.method === "PATCH") {
+      if (!principal?.permissions.agents) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
+      return handleAtualizarAgente(env, decodeURIComponent(agenteMatch[1]), request);
+    }
+    if (agenteMatch && request.method === "DELETE") {
+      if (!principal?.permissions.agents) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
+      return handleApagarAgente(env, decodeURIComponent(agenteMatch[1]));
+    }
+
     /* Automacoes: os gatilhos das rotinas.
      *
      * Ler e de quem opera; LIGAR exige settings, porque ligar um gatilho
