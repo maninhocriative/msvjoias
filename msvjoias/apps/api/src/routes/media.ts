@@ -42,5 +42,14 @@ export async function handleMediaGet(env: Env, key: string): Promise<Response> {
   object.writeHttpMetadata(headers);
   headers.set("etag", object.httpEtag);
   headers.set("cache-control", "public, max-age=31536000, immutable");
+
+  /* Liberado para leitura de outra origem.
+   *
+   * A tela roda em pages.dev e as imagens vêm do worker: sem isto, o
+   * navegador entrega a foto para uma tag <img> mas recusa lê-la em canvas,
+   * o que impede recortar ou redimensionar no lado do cliente. É leitura de
+   * arquivo que já é público — não abre nada que não estivesse aberto. */
+  headers.set("access-control-allow-origin", "*");
+
   return new Response(object.body, { headers });
 }

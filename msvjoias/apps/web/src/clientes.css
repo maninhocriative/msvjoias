@@ -879,3 +879,14 @@
 .agente-foto-botao img { height: 100%; object-fit: cover; width: 100%; }
 .agente-foto-botao:disabled { cursor: wait; opacity: .6; }
 .agente-foto-campo small { color: var(--text-muted); font-size: 12px; }
+
+/* O avatar do agente enquadra o ROSTO.
+ *
+ * Fotos de persona costumam ser de corpo inteiro, em retrato. Num círculo
+ * pequeno, `cover` centralizado pega a cintura e corta a cabeça fora — o
+ * avatar vira um pedaço de roupa. O ideal é subir já recortado no rosto,
+ * mas esta regra salva quem subir a foto inteira. */
+.agente-avatar img,
+.agente-foto-botao img {
+  object-position: 50% 22%;
+}
