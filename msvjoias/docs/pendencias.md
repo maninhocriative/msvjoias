@@ -26,6 +26,7 @@ campanhas aprovadas da fila e entrega ao gateway.
 
 - [ ] Worker que respeita: teto da campanha, teto global da política, janela
       de horário e o ritmo do próprio gateway
+- [ ] Fazer DEPOIS de parear o chip da ACIUM, para nada sair pelo número errado
 - [ ] Gravar em `marketing_contacts` a cada envio — é o que faz a regra de
       frequência valer entre campanhas
 - [ ] Substituir `{{primeiro_nome}}` no texto
@@ -40,23 +41,32 @@ Disparar para essa base é o caminho mais curto para perder o número.
 
 ---
 
-## 2. Agentes de IA — tela pronta, falta criar os agentes
+## 2. Agentes de IA — a Luna existe, falta a chave
 
-Feito em 27/12: tabela `agents` no **D1**, tela em cards com foto, e as
-rotas de criar, editar, ligar e apagar.
+Feito em 27/12: tabela `agents` no **D1**, tela em cards com foto, o motor
+que faz o agente atender, e a **Luna** criada (desligada, com foto e
+instruções).
 
 **Onde rodam, e por quê:** na Cloudflare, lendo o que entra de agora em
 diante. O agente roda no Worker e lê a conversa a cada mensagem — dados no
 Supabase seriam uma ida à internet por leitura, e o plano free de lá pausa o
-projeto depois de uma semana parado, o que derrubaria o atendimento sem
-aviso. As 43.735 mensagens antigas ficam no Supabase para o agente
-**consultar em campanha**, não como memória dele. Sem migração.
+projeto depois de uma semana parado. As 43.735 mensagens antigas ficam no
+Supabase para **consulta em campanha**, não como memória dele.
 
-Aline e Keila foram apagadas; cópia em `docs/arquivo/`.
+**Como ela responde:** o CRM responde sozinho o básico; o Thiago assume pelo
+conector do ChatGPT quando quiser. A resposta entra na fila, com "digitando"
+e intervalo — agente que responde no mesmo segundo é o padrão que o WhatsApp
+reconhece como robô.
 
-- [ ] Criar os agentes da loja (nome, foto, papel, instruções)
-- [ ] Ligar o agente ao chat: hoje a tabela existe mas nada consulta ela na
-      hora de responder
+**O que a faz calar:** atendente assumiu, automação pausada, última mensagem
+já é nossa, agente sem instruções, teto de conversas, sem API Key. Cada caso
+devolve o motivo em português.
+
+- [ ] **Pôr a API Key de IA no API Hub** — é só isso que falta para ela
+      atender. O campo `modelo` é texto livre; nome começando com `claude`
+      vai para a Anthropic, o resto para a OpenAI
+- [ ] Revisar as instruções da Luna (escrevi um primeiro texto para ela não
+      nascer vazia; o tom da loja é do Thiago)
 - [ ] Ligar a `orientacao_agente` da campanha ao agente que atende quem
       responde
 
@@ -73,14 +83,11 @@ envio real atrás de `ENVIO_REAL_DESLIGADO`.
 
 ---
 
-## 4. Telas que ainda usam o ResourceView genérico
+## 4. Telas — todas as principais já saíram do genérico
 
-- [ ] **Automações**
-- [ ] **Agentes IA**
-- [ ] **Usuários**
-
-São tabelas despejando colunas do banco. Campanhas e Clientes já saíram
-dessa lista.
+Campanhas, Automações, Agentes, Clientes, Catálogo, Pedidos, Vendas e
+Usuários têm tela própria. O `ResourceView` genérico ficou só para o que
+não tem tela dedicada.
 
 ---
 
