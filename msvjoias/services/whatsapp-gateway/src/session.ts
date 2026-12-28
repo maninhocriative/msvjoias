@@ -36,6 +36,15 @@ let qrAtual: string | null = null;
  * a pessoa aponta a camera e ele morre na mao dela. Com o instante, a tela
  * sabe quando buscar outro. */
 let qrEm: number | null = null;
+/* Vigia do QR.
+ *
+ * O Baileys gera alguns codigos e desiste. Quando isso acontece, o estado
+ * continua "aguardando_qr" com um codigo que ja morreu: quem esta com o
+ * celular na mao aponta a camera e nada acontece, sem erro nenhum na tela.
+ * Este vigia reinicia a conexao quando o codigo passa da validade, para que
+ * sempre haja um codigo vivo enquanto alguem espera. */
+let vigiaDoQr: NodeJS.Timeout | null = null;
+const VALIDADE_DO_QR_MS = 25_000;
 let erro: string | null = null;
 let abrindo: Promise<void> | null = null;
 let restaurou = false;
@@ -74,6 +83,27 @@ function mudar(novo: Status, motivo: string | null = null, codigo: number | null
  */
 function esperaDaTentativa(): number {
   return Math.min(60_000, 2_000 * 2 ** Math.min(tentativas, 5));
+}
+
+function pararVigiaDoQr(): void {
+  if (vigiaDoQr) { clearInterval(vigiaDoQr); vigiaDoQr = null; }
+}
+
+function armarVigiaDoQr(): void {
+  if (vigiaDoQr) return;
+  vigiaDoQr = setInterval(() => {
+    if (status !== "aguardando_qr" || qrEm === null) { pararVigiaDoQr(); return; }
+    if (Date.now() - qrEm <= VALIDADE_DO_QR_MS) return;
+
+    /* Codigo vencido e nenhum novo veio: o Baileys desistiu. Reiniciar e o
+     * unico jeito de arrancar um codigo novo dele. Nao conta tentativa --
+     * ninguem errou nada, so demorou a pegar o celular. */
+    console.log("[sessao] QR venceu sem substituto; reiniciando para gerar outro");
+    qrAtual = null;
+    qrEm = null;
+    pararVigiaDoQr();
+    void iniciar();
+  }, 5_000);
 }
 
 export async function iniciar(): Promise<void> {
@@ -116,11 +146,13 @@ async function abrirDeVerdade(): Promise<void> {
       qrAtual = await QRCode.toDataURL(u.qr, { margin: 1, width: 320 });
       qrEm = Date.now();
       mudar("aguardando_qr", "Leia o QR Code para parear o número.");
+      armarVigiaDoQr();
     }
 
     if (u.connection === "open") {
       qrAtual = null;
       qrEm = null;
+      pararVigiaDoQr();
       tentativas = 0;
       mudar("conectado");
       await guardarSessao();
@@ -260,6 +292,8 @@ export function desconectar(): void {
   const anterior = sock;
   sock = null;
   qrAtual = null;
+  qrEm = null;
+  pararVigiaDoQr();
   restaurou = false;
   mudar("desconectado", "Desconectado pelo painel.");
 

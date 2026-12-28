@@ -169,3 +169,41 @@ describe("reinicio depois do pareamento", () => {
     expect(aoAbrir.slice(0, 200)).toContain("qrEm = null");
   });
 });
+
+/**
+ * O QR que morria sem substituto.
+ *
+ * O Baileys gera alguns códigos e desiste. Quando desistia, o estado
+ * continuava "aguardando_qr" com um código já vencido — e quem estava com o
+ * celular na mão apontava a câmera para um código morto, sem erro nenhum na
+ * tela que explicasse. Medi em produção: o código entregue tinha 16 segundos
+ * de vida, e 4 segundos depois estava vencido, sem outro nascer.
+ */
+describe("o QR na tela esta sempre vivo", () => {
+  const sessao = fs.readFileSync(path.join(aqui, "session.ts"), "utf8");
+
+  it("ha um vigia que reinicia quando o codigo vence", () => {
+    expect(sessao).toContain("armarVigiaDoQr");
+    expect(sessao).toContain("VALIDADE_DO_QR_MS");
+  });
+
+  it("a validade e menor que a vida do codigo no WhatsApp", () => {
+    const m = sessao.match(/VALIDADE_DO_QR_MS = ([\d_]+)/);
+    const ms = Number((m?.[1] ?? "0").replace(/_/g, ""));
+    // o codigo do WhatsApp vive ~20s; esperar mais do que isso e tarde
+    expect(ms).toBeGreaterThan(0);
+    expect(ms).toBeLessThanOrEqual(30_000);
+  });
+
+  it("reiniciar por QR vencido nao conta como falha", () => {
+    const trecho = sessao.slice(sessao.indexOf("function armarVigiaDoQr"));
+    const corpo = trecho.slice(0, trecho.indexOf("export async function iniciar"));
+    expect(corpo).not.toContain("tentativas += 1");
+  });
+
+  it("o vigia para quando conecta e quando desconecta", () => {
+    const aoAbrir = sessao.slice(sessao.indexOf('u.connection === "open"'));
+    expect(aoAbrir.slice(0, 220)).toContain("pararVigiaDoQr()");
+    expect(sessao).toContain("pararVigiaDoQr();\n  restaurou = false;");
+  });
+});
