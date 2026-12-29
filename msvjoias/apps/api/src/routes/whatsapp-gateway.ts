@@ -76,14 +76,57 @@ export async function handleSessao(env: Env, request: Request): Promise<Response
   }
 
   if (request.method === "PUT") {
-    const corpo = (await request.json().catch(() => ({}))) as { sessao?: string };
+    const corpo = (await request.json().catch(() => ({}))) as { sessao?: string; instancia?: string };
     if (!corpo.sessao) return jsonResponse({ error: "Sessão vazia." }, { status: 400 });
     const agora = new Date().toISOString();
-    await env.DB.prepare(
-      `INSERT INTO settings (key, value, updated_at) VALUES ('WHATSAPP_SESSION', ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    ).bind(corpo.sessao, agora).run();
+
+    /* Só UMA instância é dona da sessão.
+     *
+     * O Render mantém a instância velha no ar enquanto a nova sobe. As duas
+     * conectam com as mesmas credenciais, e o WhatsApp derruba uma com 440 —
+     * que agenda reconexão, que derruba a outra. Pior: as duas gravam a
+     * sessão por cima uma da outra, e a cópia acaba misturando credenciais
+     * de dois dispositivos.
+     *
+     * Quem grava por último assume; as outras recebem `substituida` e
+     * param. A primeira a chegar depois de um deploy é a nova, porque a
+     * velha só grava quando algo muda. */
+    const dona = await env.DB.prepare(
+      "SELECT value FROM settings WHERE key = 'WHATSAPP_SESSION_DONA'",
+    ).first<{ value: string }>();
+
+    if (corpo.instancia && dona?.value && dona.value !== corpo.instancia) {
+      /* Outra instância é a dona. Não grava, e avisa para esta parar: é o
+       * que impede as duas de brigarem pela sessão. */
+      return jsonResponse({ ok: false, substituida: true, dona: dona.value }, { status: 409 });
+    }
+
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO settings (key, value, updated_at) VALUES ('WHATSAPP_SESSION', ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+      ).bind(corpo.sessao, agora),
+      ...(corpo.instancia ? [env.DB.prepare(
+        `INSERT INTO settings (key, value, updated_at) VALUES ('WHATSAPP_SESSION_DONA', ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+      ).bind(corpo.instancia, agora)] : []),
+    ]);
+
     return jsonResponse({ ok: true });
+  }
+
+  /* POST /whatsapp/sessao/assumir — a instância nova toma a sessão.
+   *
+   * Chamado uma vez, quando ela sobe. A partir daí a velha recebe 409 ao
+   * tentar gravar e se recolhe. */
+  if (request.method === "POST") {
+    const corpo = (await request.json().catch(() => ({}))) as { instancia?: string };
+    if (!corpo.instancia) return jsonResponse({ error: "Informe a instância." }, { status: 400 });
+    await env.DB.prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES ('WHATSAPP_SESSION_DONA', ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    ).bind(corpo.instancia, new Date().toISOString()).run();
+    return jsonResponse({ ok: true, dona: corpo.instancia });
   }
 
   if (request.method === "DELETE") {

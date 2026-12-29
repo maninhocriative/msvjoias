@@ -299,3 +299,31 @@ export function formatarDataHora(valor: string | null | undefined): string {
     day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
   }).format(d);
 }
+
+/* ============== interruptor ==============
+ *
+ * Marcar uma caixa diz "selecionei"; um interruptor diz "está ligado". Para
+ * acesso de pessoa e módulo do sistema, é o segundo que se entende de
+ * relance — e é o que o resto do sistema já usa.
+ */
+export function Toggle({
+  checked, onChange, disabled, label,
+}: {
+  checked: boolean;
+  onChange: (valor: boolean) => void;
+  disabled?: boolean;
+  label?: string;
+}) {
+  return (
+    <span className="ds-toggle">
+      <input
+        aria-label={label}
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        type="checkbox"
+      />
+      <i />
+    </span>
+  );
+}

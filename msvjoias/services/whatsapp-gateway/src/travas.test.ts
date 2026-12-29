@@ -340,3 +340,53 @@ describe("reconexao nao abre socket por cima de socket", () => {
     expect(sessao).toContain("Math.min(60_000");
   });
 });
+
+/**
+ * Duas instâncias brigando pela sessão.
+ *
+ * Está na documentação do sistema que já roda, e faltava aqui: "quando uma
+ * conexão nova assume a sessão, a antiga marca substituída e para de
+ * gravar. Sem isso, o deploy novo e o velho sobrescreveriam a sessão um do
+ * outro e os dois cairiam."
+ *
+ * O Render mantém a instância velha no ar enquanto a nova sobe. As duas
+ * conectam com as MESMAS credenciais; o WhatsApp derruba uma com 440, que
+ * agenda reconexão, que derruba a outra. Era por isso que a queda voltava
+ * depois de cada deploy.
+ */
+describe("so uma instancia e dona da sessao", () => {
+  const backup = fs.readFileSync(path.join(aqui, "auth-backup.ts"), "utf8");
+  const sessao = fs.readFileSync(path.join(aqui, "session.ts"), "utf8");
+
+  it("cada instancia se identifica", () => {
+    expect(backup).toContain("const ESTA_INSTANCIA");
+    expect(backup).toContain("instancia: ESTA_INSTANCIA");
+  });
+
+  it("a instancia nova assume ao subir", () => {
+    expect(backup).toContain("export async function assumirSessao");
+    expect(sessao).toContain("await assumirSessao()");
+  });
+
+  it("409 do CRM faz a velha se recolher", () => {
+    expect(backup).toContain("resposta.status === 409");
+    expect(backup).toContain("marcarComoSubstituida()");
+  });
+
+  it("instancia substituida para de gravar", () => {
+    const fn = backup.slice(backup.indexOf("export async function guardarSessao"));
+    expect(fn.slice(0, 300)).toContain("if (fuiSubstituida) return");
+  });
+
+  it("instancia substituida para de RECONECTAR", () => {
+    /* Só parar de gravar não basta: enquanto ela reconectar, continua
+     * derrubando a instância nova com 440. */
+    const fn = sessao.slice(sessao.indexOf("export async function iniciar"));
+    expect(fn.slice(0, 400)).toContain("souAInstanciaAtual()");
+  });
+
+  it("ser substituida nao volta atras", () => {
+    // se voltasse, a velha retomaria a briga ao primeiro erro de rede
+    expect(backup).toContain("if (fuiSubstituida) return;\n  fuiSubstituida = true;");
+  });
+});

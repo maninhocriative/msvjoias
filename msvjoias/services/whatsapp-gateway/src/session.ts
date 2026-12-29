@@ -8,7 +8,7 @@ import type { Boom } from "@hapi/boom";
 import pino from "pino";
 import QRCode from "qrcode";
 import { alertar } from "./alerta.js";
-import { apagarSessao, guardarSessao, restaurarSessao } from "./auth-backup.js";
+import { apagarSessao, guardarSessao, restaurarSessao , assumirSessao, souAInstanciaAtual } from "./auth-backup.js";
 import { config } from "./config.js";
 import { digitosDoJid, ehLid, entregarAoCrm, entregarRecibos, normalizar, recibosDe } from "./inbox.js";
 import { baixarAnexo, guardarNoCrm } from "./midia.js";
@@ -109,6 +109,14 @@ function armarVigiaDoQr(): void {
 }
 
 export async function iniciar(): Promise<void> {
+  /* Instância substituída não reconecta.
+   *
+   * Insistir é o que mantém o loop de 440 vivo: ela reconecta, derruba a
+   * instância nova, que reconecta e derruba esta, sem fim. */
+  if (!souAInstanciaAtual()) {
+    mudar("desconectado", "Outra instância assumiu a sessão.");
+    return;
+  }
   if (abrindo) return abrindo;
   abrindo = abrirDeVerdade().finally(() => { abrindo = null; });
   return abrindo;
@@ -145,6 +153,9 @@ async function abrirDeVerdade(): Promise<void> {
   if (!restaurou) {
     restaurou = true;
     await restaurarSessao();
+    /* Avisa que esta instância é a dona. A velha descobre no próximo
+     * `guardarSessao` e se recolhe, em vez de brigar pela conexão. */
+    await assumirSessao();
   }
 
   const { state, saveCreds } = await useMultiFileAuthState(config.pastaSessao);

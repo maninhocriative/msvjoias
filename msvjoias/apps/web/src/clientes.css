@@ -998,27 +998,48 @@
 .modal-caixa {
   background: var(--surface-panel);
   border: 1px solid var(--border-subtle);
-  border-radius: 16px;
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 45%);
   display: flex;
   flex-direction: column;
-  max-height: 86vh;
-  max-width: 520px;
+  /* 86vh cortava o cabeçalho em tela baixa, porque o padding do fundo
+   * entrava na conta. Com 100% e o padding do pai, a caixa cabe inteira. */
+  max-height: 100%;
+  max-width: 540px;
   overflow: hidden;
+  position: relative;
   width: 100%;
+}
+/* A faixa de cor no topo, como nos heros das telas. */
+.modal-caixa::before {
+  background: linear-gradient(90deg, var(--accent), transparent 70%);
+  content: "";
+  height: 2px;
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: 0;
 }
 .modal-topo {
   align-items: center;
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
+  flex: 0 0 auto;
   gap: 12px;
   justify-content: space-between;
-  padding: 16px 18px;
+  padding: 20px 22px 16px;
 }
 .modal-pessoa { align-items: center; display: flex; gap: 13px; min-width: 0; }
 .modal-pessoa strong { display: block; font-size: 15px; }
 .modal-pessoa small { color: var(--text-muted); font-size: 12px; }
 
-.modal-corpo { display: grid; gap: 15px; overflow: auto; padding: 18px; }
+.modal-corpo {
+  display: grid;
+  gap: 17px;
+  min-height: 0;        /* deixa o corpo encolher e rolar, em vez de empurrar o cabeçalho */
+  overflow: auto;
+  padding: 20px 22px;
+}
 .modal-dois { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
 
 /* As duas chaves que decidem se a pessoa entra: explicadas, não só ligadas.
@@ -1031,16 +1052,15 @@
 }
 .chave-linha {
   align-items: center;
-  cursor: pointer;
   display: flex;
-  gap: 12px;
+  gap: 14px;
   justify-content: space-between;
-  padding: 12px 14px;
+  padding: 13px 15px;
 }
 .chave-linha + .chave-linha { border-top: 1px solid var(--border-subtle); }
 .chave-linha strong { display: block; font-size: 13px; }
 .chave-linha small { color: var(--text-muted); font-size: 11.5px; }
-.chave-linha input[type="checkbox"] { height: 17px; width: 17px; }
+
 
 .modal-modulos { display: grid; gap: 1px; }
 .modal-modulos h4 {
@@ -1053,22 +1073,23 @@
 .modulo-linha {
   align-items: center;
   background: var(--surface-input);
-  cursor: pointer;
   display: flex;
   font-size: 13px;
   justify-content: space-between;
-  padding: 9px 13px;
+  padding: 10px 14px;
 }
+.modulo-linha + .modulo-linha { border-top: 1px solid var(--surface-panel); }
 .modulo-linha:first-of-type { border-radius: 9px 9px 0 0; }
 .modulo-linha:last-of-type { border-radius: 0 0 9px 9px; }
-.modulo-linha input[type="checkbox"] { height: 16px; width: 16px; }
+
 
 .modal-rodape {
   border-top: 1px solid var(--border-subtle);
   display: flex;
+  flex: 0 0 auto;
   gap: 10px;
   justify-content: flex-end;
-  padding: 14px 18px;
+  padding: 15px 22px;
 }
 
 @media (max-width: 560px) {

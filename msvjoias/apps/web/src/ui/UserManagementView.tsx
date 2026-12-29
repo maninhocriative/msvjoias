@@ -7,7 +7,7 @@ import {
   API_URL, createManagedUser, fetchManagedUsers, updateManagedUser,
   updateUserProfile, type ManagedUser,
 } from "../api/client";
-import { Badge, Button, Card, EmptyState, Field, Input, Page, PageBody } from "../ds/primitives";
+import { Badge, Button, Card, EmptyState, Field, Input, Page, PageBody, Toggle } from "../ds/primitives";
 
 /**
  * Usuários e acessos.
@@ -311,20 +311,20 @@ function ModalAcesso({
           </Field>
 
           <div className="modal-chaves">
-            <label className="chave-linha">
+            <div className="chave-linha">
               <span>
                 <strong>Cadastro aprovado</strong>
                 <small>sem isso a pessoa entra mas não vê nada</small>
               </span>
-              <input checked={aprovado} onChange={(e) => setAprovado(e.target.checked)} type="checkbox" />
-            </label>
-            <label className="chave-linha">
+              <Toggle checked={aprovado} onChange={setAprovado} label="Cadastro aprovado" />
+            </div>
+            <div className="chave-linha">
               <span>
                 <strong>Acesso ativo</strong>
                 <small>desligar tira o acesso na hora, sem apagar a conta</small>
               </span>
-              <input checked={ativo} onChange={(e) => setAtivo(e.target.checked)} type="checkbox" />
-            </label>
+              <Toggle checked={ativo} onChange={setAtivo} label="Acesso ativo" />
+            </div>
           </div>
 
           <div className="modal-modulos">
@@ -333,7 +333,7 @@ function ModalAcesso({
               const doPapel = (PADRAO[papel] ?? []).includes(chave);
               const mudado = Boolean(modulos[chave]) !== doPapel;
               return (
-              <label className={mudado ? "modulo-linha mudado" : "modulo-linha"} key={chave}>
+              <div className={mudado ? "modulo-linha mudado" : "modulo-linha"} key={chave}>
                 <span>
                   {nome}
                   {/* Diz quando aquele módulo foge do papel: sem isso não dá
@@ -341,12 +341,12 @@ function ModalAcesso({
                     * que alguém criou e ninguém lembra. */}
                   {mudado ? <i>{modulos[chave] ? "a mais que o papel" : "a menos que o papel"}</i> : null}
                 </span>
-                <input
+                <Toggle
                   checked={Boolean(modulos[chave])}
-                  onChange={(e) => setModulos((m) => ({ ...m, [chave]: e.target.checked }))}
-                  type="checkbox"
+                  onChange={(v) => setModulos((m) => ({ ...m, [chave]: v }))}
+                  label={nome}
                 />
-              </label>
+              </div>
               );
             })}
           </div>
