@@ -393,4 +393,3 @@ webhook, app, secret do repositório — só pela conta sem S.
 - Atualização automática da biblioteca (Anexo A da documentação)
 - API Key de IA no API Hub, para ligar a Luna
 - Validar o conector do ChatGPT
-teste do webhook 18:23:49
