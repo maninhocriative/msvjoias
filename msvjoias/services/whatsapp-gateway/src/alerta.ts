@@ -35,6 +35,42 @@ export type Aviso = {
  */
 const BOA_NOTICIA = new Set(["recuperacao"]);
 
+/**
+ * Quanto tempo a conexão precisa ficar fora antes de virar aviso.
+ *
+ * Queda que se resolve sozinha em segundos não é problema de ninguém. Sem
+ * esta espera, toda instabilidade de rede acordava alguém — e quando tudo
+ * vira alerta, o alerta de verdade se perde no meio.
+ */
+const ESPERA_DO_AVISO_MS = 3 * 60 * 1000;
+
+let avisoMarcado: NodeJS.Timeout | null = null;
+
+/**
+ * Marca o aviso de queda para daqui a três minutos.
+ *
+ * Se a conexão voltar antes disso, `cancelarAvisoDeQueda` desmarca e
+ * ninguém é incomodado. Só "conectado" cancela: "conectando" é passagem, e
+ * se ela zerasse o relógio, uma sequência de tentativas adiaria o aviso para
+ * sempre — a conexão ficaria fora a noite inteira sem ninguém saber.
+ */
+export function marcarAvisoDeQueda(aviso: Aviso): void {
+  if (avisoMarcado) return; // já há um relógio correndo; não reinicia
+  avisoMarcado = setTimeout(() => {
+    avisoMarcado = null;
+    void alertar(aviso);
+  }, ESPERA_DO_AVISO_MS);
+  /* Não segura o processo na hora de desligar. */
+  avisoMarcado.unref?.();
+}
+
+/** A conexão voltou: desmarca o aviso que estava para sair. */
+export function cancelarAvisoDeQueda(): void {
+  if (!avisoMarcado) return;
+  clearTimeout(avisoMarcado);
+  avisoMarcado = null;
+}
+
 export async function alertar(aviso: Aviso): Promise<void> {
   const texto = textoDo(aviso);
   console.log(`[alerta] ${texto}`);

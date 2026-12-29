@@ -7,7 +7,7 @@ import makeWASocket, {
 import type { Boom } from "@hapi/boom";
 import pino from "pino";
 import QRCode from "qrcode";
-import { alertar } from "./alerta.js";
+import { alertar, marcarAvisoDeQueda, cancelarAvisoDeQueda } from "./alerta.js";
 import { apagarSessao, guardarSessao, restaurarSessao, assumirSessao, marcarComoSubstituida, souAInstanciaAtual, idDestaInstancia } from "./auth-backup.js";
 import { decidirQueda, esperaDaQueda } from "./quedas.js";
 import { config } from "./config.js";
@@ -121,12 +121,13 @@ function mudar(novo: Status, motivo: string | null = null, codigo: number | null
 
   // "conectando" é passagem normal; avisar isso seria ruído
   if (novo === "conectando") return;
+  if (novo === "conectado") cancelarAvisoDeQueda();
   if (novo === "conectado" && (anterior === "desconectado" || anterior === "erro")) {
     void alertar({ tipo: "recuperacao", status: novo, motivo: null });
   } else if (novo === "aguardando_qr" && anterior !== "conectando") {
     void alertar({ tipo: "precisa_qr", status: novo, motivo });
   } else if (novo === "erro" || (novo === "desconectado" && anterior === "conectado")) {
-    void alertar({ tipo: "queda", status: novo, motivo, codigo });
+    marcarAvisoDeQueda({ tipo: "queda", status: novo, motivo, codigo });
   }
 }
 

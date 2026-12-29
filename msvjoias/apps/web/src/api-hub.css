@@ -937,3 +937,106 @@
   white-space: nowrap;
 }
 
+
+/* ============ card fechado: todos do mesmo tamanho ============ */
+/*
+ * Antes cada card abria todos os campos. Cloudflare tem 2, Render traz um
+ * painel de deploy inteiro: na mesma linha da grade, o menor esticava e
+ * sobravam centenas de pixels vazios. Agora o card fechado mostra sempre a
+ * mesma coisa — logo, nome, estado, resumo — e por isso todos ficam iguais.
+ */
+.hub-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+
+.hub-card[role="button"] {
+  cursor: pointer;
+  min-height: 190px;
+}
+.hub-card[role="button"]:focus-visible { box-shadow: var(--ring-focus); outline: none; }
+
+/* A descrição não pode empurrar a altura: duas linhas e corta. */
+.hub-card[role="button"] .hub-card-heading p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+/* O resumo ocupa o espaço que sobrava em branco. */
+.hub-card-resumo {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-content: flex-start;
+  padding: 2px 20px 16px;
+}
+.hub-resumo-item {
+  align-items: center;
+  background: var(--surface-input);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  display: inline-flex;
+  font-size: 11.5px;
+  font-weight: 540;
+  gap: 5px;
+  padding: 4px 10px;
+}
+.hub-resumo-item[data-tone="ok"] { background: var(--success-soft); color: var(--success); }
+.hub-resumo-item[data-tone="erro"] { background: var(--danger-soft); color: var(--danger); }
+
+.hub-card-abrir {
+  align-items: center;
+  background: var(--surface-raised);
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  display: flex;
+  font-size: 12.5px;
+  font-weight: 580;
+  justify-content: space-between;
+  padding: 12px 20px;
+}
+.hub-card[role="button"]:hover .hub-card-abrir { color: var(--accent-text); }
+.hub-card-abrir span { font-size: 17px; line-height: 1; }
+
+/* ============ o modal da integração ============ */
+.hub-modal { max-width: 620px; }
+.hub-modal .hub-card-logo { height: 38px; width: 38px; }
+.hub-modal-topo-acoes { align-items: center; display: flex; flex: 0 0 auto; gap: 10px; }
+.hub-fechar {
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 22px;
+  height: 30px;
+  line-height: 1;
+  width: 30px;
+}
+.hub-fechar:hover { background: var(--surface-raised); color: var(--text-primary); }
+.hub-fechar:focus-visible { box-shadow: var(--ring-focus); outline: none; }
+
+/* Dentro do modal os campos já têm o padding do corpo. */
+.hub-modal .hub-card-fields { padding: 0; }
+
+/* Rodapé: as ações primeiro, o aviso embaixo em linha própria.
+ * Antes os quatro botões quebravam no meio da linha, desalinhados. */
+.hub-modal .hub-card-foot {
+  border-radius: 0;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: auto auto auto 1fr auto;
+  align-items: center;
+  padding: 15px 22px;
+}
+.hub-modal .hub-card-foot .hub-spacer { display: none; }
+.hub-modal .hub-card-status {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+@media (max-width: 560px) {
+  .hub-modal .hub-card-foot { grid-template-columns: 1fr 1fr; }
+  .hub-modal .hub-card-foot .hub-btn { justify-content: center; }
+}

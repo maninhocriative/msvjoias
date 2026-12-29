@@ -11,7 +11,12 @@ services:
     region: oregon
     rootDir: services/whatsapp-gateway
     buildCommand: npm install && npm run build
-    startCommand: npm start
+    # 'node' direto, nunca 'npm start'.
+    #
+    # Com o npm no meio, o SIGTERM do Render para nele e nunca chega ao nosso
+    # processo: o desligamento limpo existe no codigo e nao roda. A cada deploy
+    # o gateway morria sem guardar a sessao nem esvaziar a fila.
+    startCommand: node dist/index.js
     healthCheckPath: /saude
     envVars:
       - key: NODE_VERSION

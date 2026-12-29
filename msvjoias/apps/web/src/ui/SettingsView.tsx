@@ -198,6 +198,7 @@ function CardIntegracao({ card, onMudou }: { card: Card; onMudou: () => void }) 
   const [ocupado, setOcupado] = useState<null | "salvando" | "publicando" | "testando" | "revelando">(null);
   const [aviso, setAviso] = useState<{ tom: "ok" | "erro"; texto: string } | null>(null);
 
+  const [aberto, setAberto] = useState(false);
   const sujo = Object.keys(valores).length > 0;
 
   const estado: "ok" | "pendente" | "erro" =
@@ -268,20 +269,80 @@ function CardIntegracao({ card, onMudou }: { card: Card; onMudou: () => void }) 
     }
   }
 
-  return (
-    <article className={card.connection === "oauth-gpt" ? "hub-card largo" : "hub-card"} data-state={estado}>
-      <div className="hub-card-head">
-        <span className="hub-card-logo"><Icone size={20} /></span>
-        <div className="hub-card-heading">
-          <h3>{card.label}</h3>
-          <p>{card.description}</p>
-        </div>
-        <span className="hub-chip" data-tone={estado === "ok" ? "ok" : estado === "erro" ? "erro" : "pendente"}>
-          {estado === "ok" ? <CheckCircle2 size={12} /> : <TriangleAlert size={12} />}
-          {estado === "ok" ? "Configurado" : estado === "erro" ? "Com erro" : "Pendente"}
-        </span>
-      </div>
+  /* Quantos campos obrigatórios já têm valor. É o que o card resume. */
+  const obrigatorios = card.campos.filter((c) => c.required);
+  const prontos = obrigatorios.filter((c) => c.preenchido).length;
 
+  /* O card fechado: igual para toda integração, por isso todos têm a mesma
+   * altura. Os campos e os painéis grandes (QR do WhatsApp, deploy do Render)
+   * vivem no modal, onde há espaço — antes eles esticavam a linha inteira da
+   * grade e os cards vizinhos ficavam com um vazio de dezenas de pixels. */
+  if (!aberto) {
+    return (
+      <article
+        className="hub-card"
+        data-state={estado}
+        role="button"
+        tabIndex={0}
+        onClick={() => setAberto(true)}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setAberto(true); } }}
+      >
+        <div className="hub-card-head">
+          <span className="hub-card-logo"><Icone size={20} /></span>
+          <div className="hub-card-heading">
+            <h3>{card.label}</h3>
+            <p>{card.description}</p>
+          </div>
+          <span className="hub-chip" data-tone={estado === "ok" ? "ok" : estado === "erro" ? "erro" : "pendente"}>
+            {estado === "ok" ? <CheckCircle2 size={12} /> : <TriangleAlert size={12} />}
+            {estado === "ok" ? "Configurado" : estado === "erro" ? "Com erro" : "Pendente"}
+          </span>
+        </div>
+
+        <div className="hub-card-resumo">
+          <span className="hub-resumo-item">
+            <KeyRound size={13} />
+            {obrigatorios.length === 0
+              ? "sem campos"
+              : `${prontos} de ${obrigatorios.length} ${obrigatorios.length === 1 ? "campo" : "campos"}`}
+          </span>
+          {card.ultimoTeste?.em ? (
+            <span className="hub-resumo-item" data-tone={card.ultimoTeste.ok ? "ok" : "erro"}>
+              {card.ultimoTeste.ok ? <CheckCircle2 size={13} /> : <TriangleAlert size={13} />}
+              {card.ultimoTeste.ok ? "teste passou" : "teste falhou"}
+            </span>
+          ) : null}
+          {card.connection ? (
+            <span className="hub-resumo-item"><Plug size={13} /> conexão própria</span>
+          ) : null}
+        </div>
+
+        <footer className="hub-card-abrir">Abrir<span aria-hidden="true">›</span></footer>
+      </article>
+    );
+  }
+
+  return (
+    <div className="modal-fundo" onClick={() => setAberto(false)}>
+      <div className="modal-caixa hub-modal" data-state={estado} onClick={(e) => e.stopPropagation()}>
+        <header className="modal-topo">
+          <div className="modal-pessoa">
+            <span className="hub-card-logo"><Icone size={20} /></span>
+            <div>
+              <strong>{card.label}</strong>
+              <small>{card.description}</small>
+            </div>
+          </div>
+          <div className="hub-modal-topo-acoes">
+            <span className="hub-chip" data-tone={estado === "ok" ? "ok" : estado === "erro" ? "erro" : "pendente"}>
+              {estado === "ok" ? <CheckCircle2 size={12} /> : <TriangleAlert size={12} />}
+              {estado === "ok" ? "Configurado" : estado === "erro" ? "Com erro" : "Pendente"}
+            </span>
+            <button type="button" className="hub-fechar" aria-label="Fechar" onClick={() => setAberto(false)}>×</button>
+          </div>
+        </header>
+
+      <div className="modal-corpo">
       <div className="hub-card-fields">
         {card.campos.map((campo) => {
           const editando = valores[campo.key] !== undefined;
@@ -354,6 +415,7 @@ function CardIntegracao({ card, onMudou }: { card: Card; onMudou: () => void }) 
       {card.connection === "whatsapp-qr" ? <WhatsAppConnection /> : null}
       {card.connection === "oauth-gpt" ? <ConectorGPT /> : null}
       {card.connection === "render" ? <RenderPainel /> : null}
+      </div>
 
       <div className="hub-card-foot">
         <button type="button" className="hub-btn hub-btn-primary" disabled={!sujo || ocupado !== null} onClick={() => void salvar()}>
@@ -385,7 +447,8 @@ function CardIntegracao({ card, onMudou }: { card: Card; onMudou: () => void }) 
           </p>
         ) : null}
       </div>
-    </article>
+      </div>
+    </div>
   );
 }
 

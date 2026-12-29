@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { decidirQueda, esperaDaQueda } from "./quedas";
 
@@ -65,5 +66,32 @@ describe("espera entre tentativas", () => {
   it("para de crescer em um minuto", () => {
     // sem teto, uma noite de instabilidade deixaria a espera em horas
     expect(esperaDaQueda(30)).toBe(60_000);
+  });
+});
+
+describe("espera antes de avisar", () => {
+  it("o render inicia com node direto, senão o SIGTERM não chega", () => {
+    const yaml = readFileSync(new URL("../render.yaml", import.meta.url), "utf8");
+    expect(yaml).toContain("startCommand: node dist/index.js");
+    expect(yaml).not.toContain("startCommand: npm start");
+  });
+
+  it("o aviso de queda espera três minutos", () => {
+    const fonte = readFileSync(new URL("./alerta.ts", import.meta.url), "utf8");
+    expect(fonte).toContain("ESPERA_DO_AVISO_MS = 3 * 60 * 1000");
+  });
+
+  it("só 'conectado' cancela o aviso; 'conectando' não", () => {
+    const fonte = readFileSync(new URL("./session.ts", import.meta.url), "utf8");
+    /* A linha que cancela precisa testar "conectado", não "conectando":
+     * se uma sequência de tentativas zerasse o relógio, o aviso nunca sairia. */
+    expect(fonte).toContain('if (novo === "conectado") cancelarAvisoDeQueda();');
+    expect(fonte).not.toContain('if (novo === "conectando") cancelarAvisoDeQueda();');
+  });
+
+  it("a queda marca o aviso em vez de disparar na hora", () => {
+    const fonte = readFileSync(new URL("./session.ts", import.meta.url), "utf8");
+    expect(fonte).toContain('marcarAvisoDeQueda({ tipo: "queda"');
+    expect(fonte).not.toContain('void alertar({ tipo: "queda"');
   });
 });
