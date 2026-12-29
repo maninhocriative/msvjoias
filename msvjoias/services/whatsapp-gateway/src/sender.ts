@@ -1,5 +1,5 @@
 import type { AnyMessageContent } from "@whiskeysockets/baileys";
-import { getSocket, getStatus } from "./session.js";
+import { getSocket, getStatus, enderecoNoWhatsApp } from "./session.js";
 import { girar, conferirSpintax } from "./spintax.js";
 
 /**
@@ -61,6 +61,10 @@ async function parecerGente(
  * NÃO adivinha país. Pôr 55 em todo número de 10 ou 11 dígitos transformava
  * cliente de fora em brasileiro e a mensagem ia para outra pessoa. O CRM já
  * manda o número com DDI.
+ *
+ * Serve para conferir o formato. O endereço de ENVIO vem de
+ * `enderecoDeEnvio`, porque montar aqui erra sempre que o cadastro e o
+ * WhatsApp discordam sobre o nono dígito.
  */
 export function jidDe(telefone: string): string {
   const digitos = String(telefone).replace(/\D/g, "");
@@ -68,6 +72,26 @@ export function jidDe(telefone: string): string {
     throw new Error(`Número inválido para envio: "${telefone}".`);
   }
   return `${digitos}@s.whatsapp.net`;
+}
+
+/**
+ * O endereço para onde a mensagem vai de verdade.
+ *
+ * Quem sabe com que endereço o contato existe é o WhatsApp. Muitos celulares
+ * brasileiros estão lá sem o nono dígito e muitos cadastros guardam com ele:
+ * mandar para o endereço montado na mão entrega a mensagem a ninguém, e o
+ * envio ainda aparece como bem-sucedido.
+ *
+ * Número que não está no WhatsApp vira erro, não silêncio. Em campanha, "não
+ * tem WhatsApp" é informação; mensagem que sai para o vazio é prejuízo.
+ */
+async function enderecoDeEnvio(telefone: string): Promise<string> {
+  jidDe(telefone); // confere o formato antes de gastar uma consulta
+  const jid = await enderecoNoWhatsApp(telefone);
+  if (!jid) {
+    throw new Error(`O número ${String(telefone).replace(/\D/g, "")} não está no WhatsApp.`);
+  }
+  return jid;
 }
 
 export type Enviada = { id: string | null; para: string; em: string };
@@ -84,7 +108,7 @@ export async function enviarTexto(telefone: string, texto: string, imediato = fa
     throw new Error(`Spintax recusado: ${problemas.join(" ")}`);
   }
 
-  const jid = jidDe(telefone);
+  const jid = await enderecoDeEnvio(telefone);
   const conteudo: AnyMessageContent = { text: girar(texto) };
   await parecerGente(sock, jid, conteudo, imediato);
 
@@ -108,7 +132,7 @@ export async function enviarMidia(
     throw new Error("WhatsApp desconectado. Leia o QR Code no API Hub.");
   }
 
-  const jid = jidDe(telefone);
+  const jid = await enderecoDeEnvio(telefone);
   const caption = legenda ? girar(legenda) : undefined;
   const conteudo: AnyMessageContent =
     tipo === "image" ? { image: { url }, caption }

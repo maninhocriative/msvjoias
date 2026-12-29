@@ -522,8 +522,17 @@ async function assinarConversasAtivas(): Promise<void> {
     if (!r.ok) return;
 
     const { telefones } = (await r.json()) as { telefones?: string[] };
-    for (const telefone of (telefones ?? []).slice(0, 50)) {
-      const jid = `${telefone}@s.whatsapp.net`;
+    const lista = (telefones ?? []).slice(0, 50);
+
+    /* O endereço vem do WhatsApp, não é montado aqui.
+     *
+     * Assinar `numero@s.whatsapp.net` com o nono dígito errado assina um
+     * contato que não existe: nunca chega presença nenhuma, e a tela fica
+     * em "sem informação" para sempre, parecendo defeito. */
+    const enderecos = await enderecosNoWhatsApp(lista);
+
+    for (const jid of enderecos) {
+      if (!jid) continue;
       await sock?.presenceSubscribe(jid).catch(() => { /* pode estar escondido */ });
       // um respiro entre pedidos: rajada parece robo
       await new Promise((ok) => setTimeout(ok, 250));
@@ -625,31 +634,69 @@ export async function fotoDoContato(
 const enderecosConhecidos = new Map<string, string | null>();
 
 export async function enderecoNoWhatsApp(telefone: string): Promise<string | null> {
-  const numero = telefone.replace(/\D/g, "");
-  if (!numero) return null;
+  const [um] = await enderecosNoWhatsApp([telefone]);
+  return um ?? null;
+}
 
-  const guardado = enderecosConhecidos.get(numero);
-  if (guardado !== undefined) return guardado;
+/**
+ * Os endereços de vários contatos de uma vez.
+ *
+ * Em lote de propósito: assinar a presença de 50 conversas com 50 perguntas
+ * separadas é uma rajada, e rajada parece robô. O `onWhatsApp` aceita a
+ * lista inteira numa chamada só.
+ */
+export async function enderecosNoWhatsApp(telefones: string[]): Promise<Array<string | null>> {
+  const numeros = telefones.map((t) => String(t).replace(/\D/g, ""));
+  const faltando = [...new Set(numeros.filter((n) => n && !enderecosConhecidos.has(n)))];
 
   const s = sock;
-  if (!s) return `${numero}@s.whatsapp.net`;
-
-  let resposta: string | null = null;
-  try {
-    const achados = await s.onWhatsApp(numero);
-    const certo = achados?.find((a) => a.exists);
-    resposta = certo?.jid ?? null;
-    if (!resposta) console.log(`[foto] ${numero} não está no WhatsApp`);
-  } catch (erro) {
-    /* Falha de rede não é resposta: não guarda, para tentar de novo depois. */
-    console.log(`[foto] não consegui perguntar por ${numero}: ${(erro as Error).message}`);
-    return `${numero}@s.whatsapp.net`;
+  if (s && faltando.length > 0) {
+    try {
+      const achados = await s.onWhatsApp(...faltando);
+      const porNumero = new Map<string, string>();
+      for (const a of achados ?? []) {
+        if (!a?.exists || !a.jid) continue;
+        /* A resposta pode vir com o endereço corrigido (com ou sem o nono
+         * dígito), então guarda sob os dois: o que perguntamos e o que veio. */
+        const respondido = a.jid.split("@")[0] ?? "";
+        porNumero.set(respondido, a.jid);
+        const perguntado = faltando.find((n) => mesmoNumero(n, respondido));
+        if (perguntado) porNumero.set(perguntado, a.jid);
+      }
+      for (const n of faltando) {
+        guardarEndereco(n, porNumero.get(n) ?? null);
+        if (!porNumero.get(n)) console.log(`[whatsapp] ${n} não está no WhatsApp`);
+      }
+    } catch (erro) {
+      /* Falha de rede não é resposta: não guarda nada, para tentar depois. */
+      console.log(`[whatsapp] não consegui perguntar os endereços: ${(erro as Error).message}`);
+      return numeros.map((n) => (n ? `${n}@s.whatsapp.net` : null));
+    }
   }
 
-  /* Mantém no máximo 500 endereços; o mais antigo sai. */
+  return numeros.map((n) => (n ? (enderecosConhecidos.get(n) ?? (s ? null : `${n}@s.whatsapp.net`)) : null));
+}
+
+/**
+ * Dois números são o mesmo contato ignorando o nono dígito.
+ *
+ * Só vale para o Brasil: em outros países um dígito a mais é outra pessoa.
+ */
+function mesmoNumero(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (!a.startsWith("55") || !b.startsWith("55")) return false;
+  const tira9 = (n: string) => {
+    const ddd = n.slice(2, 4);
+    const resto = n.slice(4);
+    return resto.length === 9 && resto.startsWith("9") ? `55${ddd}${resto.slice(1)}` : n;
+  };
+  return tira9(a) === tira9(b);
+}
+
+/** Guarda o endereço, mantendo o cache em no máximo 500. */
+function guardarEndereco(numero: string, jid: string | null): void {
   if (enderecosConhecidos.size >= 500) {
     enderecosConhecidos.delete(enderecosConhecidos.keys().next().value!);
   }
-  enderecosConhecidos.set(numero, resposta);
-  return resposta;
+  enderecosConhecidos.set(numero, jid);
 }

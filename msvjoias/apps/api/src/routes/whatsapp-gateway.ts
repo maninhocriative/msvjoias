@@ -1,3 +1,4 @@
+import { telefoneValido } from "../whatsapp/telefone";
 import type { Env } from "../types";
 import { urlDaImagem } from "../catalogo/card";
 import { responderSePuder } from "../agentes/motor";
@@ -173,7 +174,12 @@ export async function handleEntrada(env: Env, request: Request): Promise<Respons
 
   for (const m of mensagens) {
     const telefone = String(m.telefone ?? "").replace(/\D/g, "");
-    if (!telefone) continue;
+    /* Telefone quebrado nao entra, mesmo vindo do gateway: um gateway
+     * desatualizado nao pode criar contato que ninguem consegue atender. */
+    if (!telefoneValido(telefone)) {
+      if (telefone) console.warn(`[entrada] telefone recusado: ${telefone}`);
+      continue;
+    }
 
     const conversaId = await acharOuCriarConversa(env, telefone, m.nome, m.contaId, agora);
     const direcao = m.deMim ? "outbound" : "inbound";

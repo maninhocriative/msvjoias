@@ -157,14 +157,31 @@ describe("endereço do contato no WhatsApp", () => {
   });
 
   it("guarda a resposta, para não perguntar a cada abertura de conversa", () => {
-    expect(sessao()).toContain("enderecosConhecidos.set(numero, resposta)");
+    expect(sessao()).toContain("enderecosConhecidos.set(numero, jid)");
+  });
+
+  it("pergunta em lote, porque rajada parece robô", () => {
+    const f = sessao();
+    /* 50 conversas davam 50 perguntas seguidas ao WhatsApp. O onWhatsApp
+     * aceita a lista inteira numa chamada só. */
+    expect(f).toContain("s.onWhatsApp(...faltando)");
   });
 
   it("falha de rede não vira resposta guardada", () => {
     const f = sessao();
-    const fn = f.slice(f.indexOf("export async function enderecoNoWhatsApp"));
-    const catchBlock = fn.slice(fn.indexOf("} catch (erro) {"), fn.indexOf("/* Mantém no máximo"));
+    const fn = f.slice(f.indexOf("export async function enderecosNoWhatsApp"));
+    const catchBlock = fn.slice(fn.indexOf("} catch (erro) {"), fn.indexOf("return numeros.map"));
+    /* Guardar "não existe" por causa de uma falha de rede silencia o contato
+     * para sempre: o cache responderia null em toda tentativa seguinte. */
+    expect(catchBlock).not.toContain("guardarEndereco");
     expect(catchBlock).not.toContain("enderecosConhecidos.set");
+  });
+
+  it("a presença assina o endereço que o WhatsApp confirmou", () => {
+    const f = sessao();
+    /* Assinar o endereço montado na mão assina um contato que não existe:
+     * nunca chega presença e a tela fica em "sem informação" para sempre. */
+    expect(f).toContain("const enderecos = await enderecosNoWhatsApp(lista)");
   });
 
   it("o cache não cresce sem limite", () => {

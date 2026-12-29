@@ -155,6 +155,38 @@ export function digitosDoJid(jid: string): string {
  * `telefoneResolvido` vem de quem tem o socket em mãos (session.ts), porque
  * só lá dá para consultar o mapa LID -> telefone do Baileys.
  */
+/**
+ * O número tem cara de telefone de verdade?
+ *
+ * O que chega do WhatsApp nem sempre é telefone: pode ser um identificador
+ * interno (LID) que não se deixou converter, ou um número truncado. Gravar
+ * isso cria "cliente" que ninguém consegue atender e suja a base que a IA
+ * vai ler depois.
+ *
+ * A faixa é a do padrão internacional. Para o Brasil a regra é mais
+ * apertada, porque sabemos o formato: 55 + DDD de 2 + 8 ou 9 dígitos.
+ */
+export function telefoneValido(numero: string): boolean {
+  const d = String(numero).replace(/\D/g, "");
+  if (d.length < 8 || d.length > 15) return false;
+
+  if (d.startsWith("55")) {
+    if (d.length !== 12 && d.length !== 13) return false;
+    const ddd = Number(d.slice(2, 4));
+    /* DDD brasileiro vai de 11 a 99, e nenhum começa com 0. */
+    if (!Number.isFinite(ddd) || ddd < 11 || ddd > 99) return false;
+    /* Celular de 9 dígitos começa com 9; de 8, nunca começa com 0 ou 1. */
+    const resto = d.slice(4);
+    if (resto.length === 9 && !resto.startsWith("9")) return false;
+    if (resto.length === 8 && /^[01]/.test(resto)) return false;
+  }
+
+  /* Número todo igual (000000000, 111111111) não existe em lugar nenhum. */
+  if (/^(\d)\1+$/.test(d)) return false;
+
+  return true;
+}
+
 export function normalizar(m: WAMessage, telefoneResolvido?: string | null): MensagemRecebida | null {
   const jid = m.key.remoteJid ?? "";
   // grupo e status não são atendimento: entrariam no inbox como conversa falsa
@@ -171,6 +203,14 @@ export function normalizar(m: WAMessage, telefoneResolvido?: string | null): Men
   // encher a base de "clientes" que são identificadores internos
   if (!telefone) {
     console.warn(`[inbox] sem telefone para ${jid}; mensagem ignorada`);
+    return null;
+  }
+
+  /* Telefone quebrado não entra. Melhor perder uma mensagem do que criar um
+   * contato que ninguém consegue responder — e que a IA vai ler como
+   * cliente de verdade quando analisar a base. */
+  if (!telefoneValido(telefone)) {
+    console.warn(`[inbox] telefone fora de formato: "${telefone}" (de ${jid}); mensagem ignorada`);
     return null;
   }
 
