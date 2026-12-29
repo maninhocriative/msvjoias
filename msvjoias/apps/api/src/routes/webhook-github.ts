@@ -74,18 +74,23 @@ export async function handleWebhookGitHub(
   /* Sem segredo cadastrado a porta fica fechada. Falta de configuração não
    * pode virar porta aberta: qualquer um poderia mandar o gateway reiniciar. */
   if (!segredo) {
+    console.warn("[webhook-github] chegou aviso, mas não há segredo cadastrado no card");
     return jsonResponse({ error: "webhook do GitHub não configurado" }, { status: 503 });
   }
 
   const corpo = await request.text();
   const assinatura = request.headers.get("x-hub-signature-256") ?? "";
   if (!(await assinaturaConfere(segredo, corpo, assinatura))) {
+    console.warn("[webhook-github] assinatura não confere; recusado");
     return jsonResponse({ error: "assinatura inválida" }, { status: 401 });
   }
 
   const evento = request.headers.get("x-github-event") ?? "";
   /* O GitHub manda um "ping" ao criar o webhook, para provar que chega. */
-  if (evento === "ping") return jsonResponse({ ok: true, pong: true });
+  if (evento === "ping") {
+    console.log("[webhook-github] ping do GitHub: a ligação está de pé");
+    return jsonResponse({ ok: true, pong: true });
+  }
   if (evento !== "push") return jsonResponse({ ok: true, ignorado: evento });
 
   let dados: { ref?: string; after?: string; commits?: Array<{ added?: string[]; removed?: string[]; modified?: string[] }> };
@@ -95,7 +100,10 @@ export async function handleWebhookGitHub(
     return jsonResponse({ error: "corpo inválido" }, { status: 400 });
   }
 
-  if (dados.ref !== RAMO) return jsonResponse({ ok: true, motivo: `ramo ${dados.ref}` });
+  if (dados.ref !== RAMO) {
+    console.log(`[webhook-github] push em ${dados.ref}; só publico de ${RAMO}`);
+    return jsonResponse({ ok: true, motivo: `ramo ${dados.ref}` });
+  }
 
   /* O filtro de caminho não é detalhe: este é um monorepo, e a maioria dos
    * envios não toca o gateway. Publicar a cada push reiniciaria o gateway —
@@ -106,12 +114,16 @@ export async function handleWebhookGitHub(
   const tocaOGateway = mexidos.some((a) => a.startsWith(CAMINHO_DO_GATEWAY));
 
   if (!tocaOGateway) {
+    /* O caso comum, e por isso vale registrar: a maioria dos envios é assim,
+     * e cada publicação evitada é uma queda do WhatsApp que não aconteceu. */
+    console.log(`[webhook-github] push com ${mexidos.length} arquivo(s), nenhum do gateway; não publico`);
     return jsonResponse({ ok: true, motivo: "nenhum arquivo do gateway mudou" });
   }
 
   const commit = dados.after;
   if (!commit) return jsonResponse({ ok: true, motivo: "push sem commit" });
 
+  console.log(`[webhook-github] o gateway mudou em ${commit.slice(0, 7)}; mandando publicar`);
   await publicar(commit);
   return jsonResponse({ ok: true, publicando: commit.slice(0, 7) });
 }
