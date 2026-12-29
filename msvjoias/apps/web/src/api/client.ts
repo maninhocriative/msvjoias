@@ -96,6 +96,11 @@ export type ManagedUser = {
   phone: string | null;
   instagram: string | null;
   created_at: string;
+  /** Foto, cargo e telefone vivem no D1; a conta em si fica no Supabase. */
+  avatar: string | null;
+  avatar_key: string | null;
+  cargo: string | null;
+  telefone: string | null;
   access: {
     role: string;
     permissions: Record<string, boolean>;
@@ -117,6 +122,17 @@ export async function createManagedUser(payload: Record<string, unknown>) {
     body: JSON.stringify(payload)
   });
   if (!response.ok) throw new Error(await readApiError(response, "Falha ao criar usuário"));
+}
+
+/** Foto, cargo e telefone — separado do controle de acesso de propósito. */
+export async function updateUserProfile(userId: string, payload: Record<string, unknown>) {
+  const response = await apiFetch(`${API_URL}/users/${encodeURIComponent(userId)}/perfil`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  if (!response.ok) throw new Error(await readApiError(response, "Falha ao salvar o perfil"));
+  return response.json();
 }
 
 export async function updateManagedUser(userId: string, payload: Record<string, unknown>) {

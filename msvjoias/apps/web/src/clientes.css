@@ -890,3 +890,200 @@
 .agente-foto-botao img {
   object-position: 50% 22%;
 }
+
+/* ================= Usuários =================
+ * Card por pessoa, com foto e as chaves de acesso à vista. A coluna lateral
+ * saiu: mostrava o mesmo que o modal mostra agora, e roubava largura da
+ * lista sem ninguém pedir.
+ */
+.usuarios-grade {
+  display: grid;
+  gap: 13px;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+}
+
+.usuario-card {
+  align-items: center;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 13px;
+  cursor: pointer;
+  display: grid;
+  gap: 14px;
+  grid-template-areas: "foto dados" "chaves chaves";
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 16px 18px;
+  transition: border-color 120ms ease, transform 120ms ease;
+}
+.usuario-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+.usuario-card:focus-visible { border-color: var(--accent); outline: none; }
+/* Quem está sem acesso fica apagado — dá para ver de relance quem não entra. */
+.usuario-card.inativo { opacity: .62; }
+
+.usuario-avatar {
+  align-items: center;
+  background: var(--surface-input);
+  border: 0;
+  border-radius: 50%;
+  color: var(--text-muted);
+  display: flex;
+  flex: 0 0 auto;
+  grid-area: foto;
+  height: 48px;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+  width: 48px;
+}
+.usuario-avatar b { font-size: 15px; font-weight: 700; }
+.usuario-avatar img { height: 100%; object-fit: cover; object-position: 50% 22%; width: 100%; }
+
+.usuario-avatar.grande { cursor: pointer; height: 62px; width: 62px; }
+.usuario-avatar.grande .trocar-foto {
+  align-items: center;
+  background: rgb(0 0 0 / 55%);
+  bottom: 0;
+  color: #fff;
+  display: flex;
+  height: 20px;
+  justify-content: center;
+  left: 0;
+  position: absolute;
+  right: 0;
+}
+
+.usuario-dados { grid-area: dados; min-width: 0; }
+.usuario-dados strong { display: block; font-size: 14.5px; }
+.usuario-cargo {
+  color: var(--accent-text, var(--accent));
+  display: block;
+  font-size: 12px;
+  margin-top: 1px;
+}
+.usuario-contato { color: var(--text-muted); display: flex; font-size: 11.5px; gap: 10px; margin-top: 4px; }
+.usuario-contato span { align-items: center; display: flex; gap: 4px; }
+.usuario-contato .vazio { font-style: italic; opacity: .7; }
+
+.usuario-chaves {
+  align-items: center;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  grid-area: chaves;
+  padding-top: 11px;
+}
+.usuario-chaves .chave {
+  align-items: center;
+  border-radius: 20px;
+  display: inline-flex;
+  font-size: 11px;
+  gap: 4px;
+  padding: 3px 9px;
+}
+.usuario-chaves .chave.ok { background: rgba(16,163,127,.14); color: var(--accent); }
+.usuario-chaves .chave.off { background: var(--surface-input); color: var(--text-muted); }
+
+/* ---------------- modal ---------------- */
+.modal-fundo {
+  align-items: center;
+  background: rgb(0 0 0 / 62%);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 24px;
+  position: fixed;
+  z-index: 60;
+}
+.modal-caixa {
+  background: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  max-height: 86vh;
+  max-width: 520px;
+  overflow: hidden;
+  width: 100%;
+}
+.modal-topo {
+  align-items: center;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 16px 18px;
+}
+.modal-pessoa { align-items: center; display: flex; gap: 13px; min-width: 0; }
+.modal-pessoa strong { display: block; font-size: 15px; }
+.modal-pessoa small { color: var(--text-muted); font-size: 12px; }
+
+.modal-corpo { display: grid; gap: 15px; overflow: auto; padding: 18px; }
+.modal-dois { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
+
+/* As duas chaves que decidem se a pessoa entra: explicadas, não só ligadas.
+ * "Aprovado" e "ativo" soam parecidos, e desligar o errado tira alguém do
+ * sistema sem querer. */
+.modal-chaves {
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  display: grid;
+}
+.chave-linha {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 12px 14px;
+}
+.chave-linha + .chave-linha { border-top: 1px solid var(--border-subtle); }
+.chave-linha strong { display: block; font-size: 13px; }
+.chave-linha small { color: var(--text-muted); font-size: 11.5px; }
+.chave-linha input[type="checkbox"] { height: 17px; width: 17px; }
+
+.modal-modulos { display: grid; gap: 1px; }
+.modal-modulos h4 {
+  align-items: center;
+  display: flex;
+  font-size: 12.5px;
+  gap: 7px;
+  margin: 0 0 8px;
+}
+.modulo-linha {
+  align-items: center;
+  background: var(--surface-input);
+  cursor: pointer;
+  display: flex;
+  font-size: 13px;
+  justify-content: space-between;
+  padding: 9px 13px;
+}
+.modulo-linha:first-of-type { border-radius: 9px 9px 0 0; }
+.modulo-linha:last-of-type { border-radius: 0 0 9px 9px; }
+.modulo-linha input[type="checkbox"] { height: 16px; width: 16px; }
+
+.modal-rodape {
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  padding: 14px 18px;
+}
+
+@media (max-width: 560px) {
+  .modal-dois { grid-template-columns: 1fr; }
+}
+
+/* Módulo que foge do padrão do papel.
+ *
+ * Sem marcar, não dá para saber se o acesso veio do cargo ou de uma exceção
+ * que alguém criou meses atrás e ninguém lembra.
+ */
+.modulo-linha.mudado { border-left: 2px solid #d9a441; }
+.modulo-linha span { align-items: baseline; display: flex; gap: 8px; }
+.modulo-linha i {
+  color: #d9a441;
+  font-size: 10.5px;
+  font-style: normal;
+}

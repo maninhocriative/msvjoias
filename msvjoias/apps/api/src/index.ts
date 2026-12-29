@@ -18,7 +18,7 @@ import { handleCreateProduct, handleResource } from "./routes/resources";
 import { handleLegacyMigration } from "./routes/legacy-migration";
 import { jsonResponse, optionsResponse } from "./http/cors";
 import { authenticateRequest, can, type AuthPrincipal, type PermissionKey } from "./middleware/auth";
-import { handleCreateUser, handleUpdateUserAccess, handleUsers } from "./routes/users";
+import { handleCreateUser, handleUpdateUserAccess, handleUsers, handleUpdateUserProfile } from "./routes/users";
 import { handleCreateSaleV2, handleSaleContext, handleSales } from "./routes/sales-v2";
 import {handleCardBatchCancel, handleCardBatchInterrupt, handleCardBatchStatus,
   handleCatalogCards, handleCatalogCategories, handleCatalogSearch,
@@ -310,11 +310,16 @@ export default {
     }
 
     if (url.pathname === "/users" && request.method === "GET") {
-      return handleUsers(env, principal!);
+      return handleUsers(env, principal!, request);
     }
 
     if (url.pathname === "/users" && request.method === "POST") {
       return handleCreateUser(env, principal!, request);
+    }
+
+    const userProfileMatch = url.pathname.match(/^\/users\/([^/]+)\/perfil$/);
+    if (userProfileMatch && request.method === "PATCH") {
+      return handleUpdateUserProfile(env, principal!, decodeURIComponent(userProfileMatch[1]), request);
     }
 
     const userAccessMatch = url.pathname.match(/^\/users\/([^/]+)\/access$/);
