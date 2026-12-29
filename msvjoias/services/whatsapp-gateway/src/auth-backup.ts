@@ -150,6 +150,18 @@ export async function guardarSessao(): Promise<void> {
     }
     if (!Object.keys(arquivos).length) return;
 
+    /* Sem chave, NÃO grava.
+     *
+     * Quem tem os arquivos da sessão entra no WhatsApp da loja: lê tudo e
+     * escreve como se fosse ela. Gravar sem cifrar "para não perder a
+     * cópia" é trocar um inconveniente — pedir QR de novo um dia — por
+     * deixar a chave da casa no banco. A documentação do sistema que já
+     * roda diz a mesma coisa: nunca grava aberto como alternativa. */
+    if (!chave) {
+      console.error("[sessao] SESSION_KEY ausente: a cópia NÃO será gravada. Configure a chave.");
+      return;
+    }
+
     const comprimido = gzipSync(Buffer.from(JSON.stringify(arquivos)));
     const corpo = cifrar(comprimido);
     const resposta = await chamarCrm({

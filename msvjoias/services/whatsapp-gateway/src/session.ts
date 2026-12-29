@@ -8,7 +8,8 @@ import type { Boom } from "@hapi/boom";
 import pino from "pino";
 import QRCode from "qrcode";
 import { alertar } from "./alerta.js";
-import { apagarSessao, guardarSessao, restaurarSessao , assumirSessao, souAInstanciaAtual } from "./auth-backup.js";
+import { apagarSessao, guardarSessao, restaurarSessao, assumirSessao, marcarComoSubstituida, souAInstanciaAtual } from "./auth-backup.js";
+import { decidirQueda, esperaDaQueda } from "./quedas.js";
 import { config } from "./config.js";
 import { digitosDoJid, ehLid, entregarAoCrm, entregarRecibos, normalizar, recibosDe } from "./inbox.js";
 import { baixarAnexo, guardarNoCrm } from "./midia.js";
@@ -38,6 +39,9 @@ let qrAtual: string | null = null;
 let qrEm: number | null = null;
 /** Quando a conexão atual abriu. Serve para saber se ela de fato se firmou. */
 let conectadoEm: number | null = null;
+/** O último código de queda e quantas vezes seguidas ele veio. */
+let ultimoCodigo: number | null = null;
+let seguidasDoCodigo = 0;
 /* Vigia do QR.
  *
  * O Baileys gera alguns codigos e desiste. Quando isso acontece, o estado
@@ -189,6 +193,8 @@ async function abrirDeVerdade(): Promise<void> {
       qrAtual = null;
       qrEm = null;
       conectadoEm = Date.now();
+      ultimoCodigo = null;
+      seguidasDoCodigo = 0;
       pararVigiaDoQr();
       tentativas = 0;
       mudar("conectado");
@@ -210,28 +216,47 @@ async function abrirDeVerdade(): Promise<void> {
 
     if (u.connection === "close") {
       const codigo = (u.lastDisconnect?.error as Boom | undefined)?.output?.statusCode ?? null;
-      const deslogado = codigo === DisconnectReason.loggedOut;
 
-      if (deslogado) {
-        // o aparelho encerrou a sessão: insistir não adianta, a sessão morreu
-        await apagarSessao();
-        qrAtual = null;
-        restaurou = false;
-        mudar("desconectado", "Desconectado pelo aparelho.", codigo);
-        await alertar({ tipo: "deslogado", status: "desconectado", motivo: null, codigo });
-        setTimeout(() => { void iniciar(); }, 3_000);
+      /* Quantas vezes seguidas ESTE mesmo código veio sem a conexão abrir.
+       *
+       * Importa porque "aparelho removido" uma vez, em meio a uma
+       * instabilidade, não é a mesma coisa que duas vezes seguidas. */
+      seguidasDoCodigo = codigo === ultimoCodigo ? seguidasDoCodigo + 1 : 1;
+      ultimoCodigo = codigo;
+
+      const decisao = decidirQueda(codigo, seguidasDoCodigo);
+
+      /* 515 não é queda: é o que o WhatsApp manda LOGO DEPOIS de parear o
+       * QR com sucesso, pedindo que a sessão reinicie. */
+      if (decisao === "reabrir") {
+        mudar("conectando", "Pareado. Reiniciando a sessão.", codigo);
+        setTimeout(() => { void iniciar(); }, 500);
         return;
       }
 
-      /* 515 nao e queda: e o que o WhatsApp manda LOGO DEPOIS de parear o
-       * QR com sucesso, pedindo que a sessao reinicie. Tratar como falha
-       * fazia duas coisas ruins de uma vez: contava tentativa, entao a
-       * espera crescia ate 60s, e durante essa espera nenhum QR novo era
-       * gerado -- o codigo na tela vencia e a pessoa achava que o pareamento
-       * tinha falhado, quando na verdade tinha dado certo. */
-      if (codigo === DisconnectReason.restartRequired) {
-        mudar("conectando", "Pareado. Reiniciando a sessão.", codigo);
-        setTimeout(() => { void iniciar(); }, 500);
+      /* 440: outra conexão assumiu. Reconectar é o que mantém o loop vivo. */
+      if (decisao === "substituida") {
+        marcarComoSubstituida();
+        mudar("desconectado", "Outra conexão assumiu esta sessão.", codigo);
+        return;
+      }
+
+      if (decisao === "recusada") {
+        mudar("erro", "O WhatsApp recusou esta conta. Não vou insistir.", codigo);
+        await alertar({ tipo: "queda", status: "erro", motivo: "conta recusada", codigo });
+        return;
+      }
+
+      if (decisao === "apagar") {
+        /* Só aqui a sessão morre de verdade. Antes disso, insistir é melhor
+         * do que obrigar alguém a pegar o celular e ler um QR Code. */
+        await apagarSessao();
+        qrAtual = null;
+        restaurou = false;
+        seguidasDoCodigo = 0;
+        mudar("desconectado", "Sessão encerrada. É preciso parear de novo.", codigo);
+        await alertar({ tipo: "deslogado", status: "desconectado", motivo: null, codigo });
+        setTimeout(() => { void iniciar(); }, 3_000);
         return;
       }
 
@@ -248,7 +273,7 @@ async function abrirDeVerdade(): Promise<void> {
       conectadoEm = null;
 
       tentativas += 1;
-      const espera = esperaDaTentativa();
+      const espera = esperaDaQueda(tentativas);
       mudar("desconectado", `Conexão caiu (código ${codigo ?? "?"}). Nova tentativa em ${Math.round(espera / 1000)}s.`, codigo);
       setTimeout(() => { void iniciar(); }, espera);
     }

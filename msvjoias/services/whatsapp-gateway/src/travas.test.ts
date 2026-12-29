@@ -147,11 +147,23 @@ describe("reinicio depois do pareamento", () => {
   const sessao = fs.readFileSync(path.join(aqui, "session.ts"), "utf8");
 
   it("515 reinicia na hora, sem contar tentativa", () => {
-    expect(sessao).toContain("codigo === DisconnectReason.restartRequired");
-    const trecho = sessao.slice(sessao.indexOf("DisconnectReason.restartRequired"));
+    /* A decisao agora vem da tabela em quedas.ts, que tem teste proprio.
+     * Aqui so conferimos que a sessao a consulta e obedece. */
+    expect(sessao).toContain("decidirQueda(codigo, seguidasDoCodigo)");
+    const trecho = sessao.slice(sessao.indexOf('decisao === "reabrir"'));
     const ateORetorno = trecho.slice(0, trecho.indexOf("return;"));
     expect(ateORetorno).not.toContain("tentativas += 1");
     expect(ateORetorno).toContain("500");
+  });
+
+  it("o mesmo codigo repetido e contado", () => {
+    // "aparelho removido" uma vez, em instabilidade, nao e o mesmo que duas
+    expect(sessao).toContain("seguidasDoCodigo = codigo === ultimoCodigo ? seguidasDoCodigo + 1 : 1");
+  });
+
+  it("conectar de verdade zera o contador", () => {
+    const aoAbrir = sessao.slice(sessao.indexOf('u.connection === "open"'));
+    expect(aoAbrir.slice(0, 300)).toContain("seguidasDoCodigo = 0");
   });
 
   it("a espera crescente continua valendo para queda de verdade", () => {
