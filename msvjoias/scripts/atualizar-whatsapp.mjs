@@ -18,11 +18,20 @@ import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const PACOTE = "@whiskeysockets/baileys";
-const PASTA = "services/whatsapp-gateway";
-const RECUSADAS = `${PASTA}/versoes-recusadas.txt`;
+
+/* Os caminhos saem da localização deste arquivo, não do diretório de onde
+ * ele foi chamado.
+ *
+ * A tarefa do GitHub roda da RAIZ do repositório, e o projeto vive em
+ * msvjoias/ — com caminho relativo ao diretório atual, o script só
+ * funcionava se alguém o chamasse de dentro da pasta certa, e falhava na
+ * tarefa sem dizer por quê. */
+const RAIZ_DO_PROJETO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const PASTA = path.join(RAIZ_DO_PROJETO, "services/whatsapp-gateway");
+const RECUSADAS = path.join(PASTA, "versoes-recusadas.txt");
 const SAUDE = process.env.SAUDE_URL ?? "https://msvjoias-whatsapp-gateway.onrender.com/saude";
 
 /** Versão recém-lançada espera: se vier com defeito, dá tempo de alguém perceber. */
@@ -68,7 +77,7 @@ const lerSaude = () =>
   fetch(SAUDE, { signal: AbortSignal.timeout(60_000) }).then((r) => r.json()).catch(() => null);
 
 async function escolher() {
-  const pkg = JSON.parse(readFileSync(`${PASTA}/package.json`, "utf8"));
+  const pkg = JSON.parse(readFileSync(path.join(PASTA, "package.json"), "utf8"));
   const atual = String(pkg.dependencies[PACOTE]).replace(/^[\^~]/, "");
 
   const recusadas = existsSync(RECUSADAS)
