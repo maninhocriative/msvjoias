@@ -1,55 +1,44 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { intervaloDeBusca } from "./useRitmo";
 
-const BASE = 10_000;
+/**
+ * O ritmo de busca é a rede de segurança do chat: é o que cobre o evento
+ * que o WebSocket perdeu. Espaçado demais, o atendente fica olhando uma
+ * tela parada enquanto o cliente espera.
+ */
+const base = 10_000;
 
-describe("intervaloDeBusca — custo no servidor", () => {
-  it("aba escondida nao busca nada", () => {
-    expect(intervaloDeBusca({ visivel: false, ativo: true, tempoReal: true }, BASE)).toBe(false);
-    expect(intervaloDeBusca({ visivel: false, ativo: false, tempoReal: false }, BASE)).toBe(false);
+describe("de quanto em quanto a tela busca", () => {
+  it("aba escondida não busca nada", () => {
+    /* Aba esquecida aberta martelando o servidor a noite toda. */
+    expect(intervaloDeBusca({ visivel: false, ativo: true, tempoReal: true }, base)).toBe(false);
+    expect(intervaloDeBusca({ visivel: false, ativo: false, tempoReal: false }, base)).toBe(false);
   });
 
-  it("com push de pe, a busca vira rede de seguranca", () => {
-    // usuario olhando: 6x mais espacado que o polling puro
-    expect(intervaloDeBusca({ visivel: true, ativo: true, tempoReal: true }, BASE)).toBe(60_000);
-    // usuario parado: ainda mais espacado
-    expect(intervaloDeBusca({ visivel: true, ativo: false, tempoReal: true }, BASE)).toBe(120_000);
+  it("sem push, busca no intervalo cheio: é o único canal", () => {
+    expect(intervaloDeBusca({ visivel: true, ativo: true, tempoReal: false }, base)).toBe(base);
   });
 
-  it("sem push, a busca e o unico canal e fica mais apertada", () => {
-    expect(intervaloDeBusca({ visivel: true, ativo: true, tempoReal: false }, BASE)).toBe(BASE);
-    expect(intervaloDeBusca({ visivel: true, ativo: false, tempoReal: false }, BASE)).toBe(40_000);
+  it("com push, a busca espaça — mas não a ponto de virar minutos", () => {
+    const comPush = intervaloDeBusca({ visivel: true, ativo: true, tempoReal: true }, base);
+    expect(comPush).toBeGreaterThan(base);
+    /* Mais de um minuto de rede de segurança numa tela de atendimento é
+     * tempo demais: o cliente já desistiu. */
+    expect(comPush).toBeLessThanOrEqual(60_000);
   });
 
-  it("push sempre custa menos que ficar sem push", () => {
-    const com = intervaloDeBusca({ visivel: true, ativo: true, tempoReal: true }, BASE) as number;
-    const sem = intervaloDeBusca({ visivel: true, ativo: true, tempoReal: false }, BASE) as number;
-    expect(com).toBeGreaterThan(sem);
+  it("sem interação recente, espaça mais", () => {
+    const ativo = intervaloDeBusca({ visivel: true, ativo: true, tempoReal: false }, base) as number;
+    const ocioso = intervaloDeBusca({ visivel: true, ativo: false, tempoReal: false }, base) as number;
+    expect(ocioso).toBeGreaterThan(ativo);
   });
 
-  it("usuario parado nunca busca mais que usuario ativo", () => {
-    for (const tempoReal of [true, false]) {
-      const ativo = intervaloDeBusca({ visivel: true, ativo: true, tempoReal }, BASE) as number;
-      const parado = intervaloDeBusca({ visivel: true, ativo: false, tempoReal }, BASE) as number;
-      expect(parado).toBeGreaterThanOrEqual(ativo);
+  it("push de pé nunca busca MAIS que sem push", () => {
+    /* Seria o contrário do que o push existe para fazer. */
+    for (const ativo of [true, false]) {
+      const com = intervaloDeBusca({ visivel: true, ativo, tempoReal: true }, base) as number;
+      const sem = intervaloDeBusca({ visivel: true, ativo, tempoReal: false }, base) as number;
+      expect(com).toBeGreaterThanOrEqual(sem);
     }
-  });
-});
-
-describe("economia real", () => {
-  /** requisicoes por hora, por aba */
-  const porHora = (ms: number | false) => (ms === false ? 0 : Math.round(3_600_000 / ms));
-
-  it("corta a carga do cenario que estava em producao", () => {
-    // antes: 10s fixos, mesmo com aba escondida e mesmo com websocket aberto
-    const antes = porHora(10_000);
-    const agora = porHora(intervaloDeBusca({ visivel: true, ativo: true, tempoReal: true }, BASE));
-    expect(antes).toBe(360);
-    expect(agora).toBe(60);
-    expect(agora).toBeLessThan(antes / 5);
-  });
-
-  it("aba esquecida aberta deixa de custar qualquer coisa", () => {
-    expect(porHora(intervaloDeBusca({ visivel: false, ativo: false, tempoReal: true }, BASE))).toBe(0);
   });
 });

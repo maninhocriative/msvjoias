@@ -78,7 +78,9 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
   // o push esta de pe? decide o quanto a busca periodica precisa trabalhar
   const [tempoReal, setTempoReal] = useState(false);
   const ritmoConversas = useRitmoDeBusca(10_000, tempoReal);
-  const ritmoMensagens = useRitmoDeBusca(30_000, tempoReal);
+  /* 30s de base virava 3 minutos com o push de pé — tempo demais para uma
+   * rede de segurança numa tela de atendimento. */
+  const ritmoMensagens = useRitmoDeBusca(10_000, tempoReal);
 
   useEffect(() => { const timer = window.setInterval(() => setPresenceNow(Date.now()), 15_000); return () => window.clearInterval(timer); }, []);
 
@@ -199,6 +201,39 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
     if (!query) return messages;
     return messages.filter((message) => normalize(`${message.body ?? ""} ${message.agent_name ?? ""}`).includes(query));
   }, [deferredMessageSearch, messages]);
+
+  /**
+   * O canal do inbox inteiro, aberto o tempo todo.
+   *
+   * O canal por conversa só alcança quem está com AQUELA conversa aberta.
+   * Mensagem que chega noutra conversa não chegava a ninguém, e a lista só
+   * descobria na busca periódica — até um minuto depois, que é tempo demais
+   * para quem está esperando o cliente responder.
+   *
+   * Este fica de pé desde que a tela abre, sem depender de haver conversa
+   * selecionada.
+   */
+  useEffect(() => {
+    const url = new URL(API_URL);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    url.pathname = "/inbox/realtime";
+
+    let socket: WebSocket | null = null;
+    let vivo = true;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (!vivo || !data.session?.access_token) return;
+      url.searchParams.set("access_token", data.session.access_token);
+      socket = new WebSocket(url);
+      socket.onmessage = () => {
+        /* O aviso não traz conteúdo: ele diz que algo mudou, e a tela busca.
+         * Conteúdo de conversa é de quem atende aquela conversa. */
+        queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      };
+    });
+
+    return () => { vivo = false; socket?.close(); };
+  }, [queryClient]);
 
   useEffect(() => {
     if (!selected?.id) return;

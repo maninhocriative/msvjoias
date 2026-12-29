@@ -388,6 +388,15 @@ export default {
       return handleUpdateUserAccess(env, principal!, decodeURIComponent(userAccessMatch[1]), request);
     }
 
+    /* O canal do inbox inteiro: avisa que algo mudou, sem dizer o quê. */
+    if (url.pathname === "/inbox/realtime") {
+      if (request.headers.get("Upgrade") !== "websocket") {
+        return jsonResponse({ error: "WebSocket upgrade required" }, { status: 426 });
+      }
+      const sala = env.CONVERSATION_ROOM.get(env.CONVERSATION_ROOM.idFromName("inbox"));
+      return sala.fetch(request);
+    }
+
     const mediaMatch = url.pathname.match(/^\/media\/(.+)$/);
     if (mediaMatch && request.method === "GET") {
       const key = decodeURIComponent(mediaMatch[1]!);

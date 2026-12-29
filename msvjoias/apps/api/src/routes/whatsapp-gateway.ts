@@ -174,6 +174,18 @@ export async function handleEntrada(env: Env, request: Request): Promise<Respons
 
   for (const m of mensagens) {
     const telefone = String(m.telefone ?? "").replace(/\D/g, "");
+    /* Sem identificador, a mensagem não entra.
+     *
+     * É ele que impede o lote repetido de duplicar — e a entrega do gateway
+     * TEM retentativa, então lote repetido é rotina, não hipótese. Era
+     * também o único campo sem defesa aqui: um gateway que o omitisse
+     * derrubava a rota inteira com erro de tipo do banco, e aí NENHUMA
+     * mensagem do lote entrava. */
+    if (!m.externalId) {
+      console.warn(`[entrada] mensagem sem externalId de ${telefone}; ignorada`);
+      continue;
+    }
+
     /* Telefone quebrado nao entra, mesmo vindo do gateway: um gateway
      * desatualizado nao pode criar contato que ninguem consegue atender. */
     if (!telefoneValido(telefone)) {
@@ -235,6 +247,28 @@ export async function handleEntrada(env: Env, request: Request): Promise<Respons
    * O aviso é melhor esforço: falhar aqui não pode desfazer a gravação, que
    * é o que realmente importa. Perder o aviso atrasa; perder a mensagem, não.
    */
+  /* Quem está com a LISTA aberta, mas noutra conversa, também precisa saber.
+   *
+   * A sala por conversa só alcança quem está com AQUELA conversa aberta. A
+   * mensagem que chega numa conversa fechada não chegava a ninguém, e a
+   * lista só descobria na busca periódica — até um minuto depois.
+   *
+   * Vai sem o texto da mensagem de propósito: todo atendente com o inbox
+   * aberto recebe este aviso, e conteúdo de conversa é de quem atende
+   * aquela conversa. Aqui só diz que algo mudou; quem abrir, busca. */
+  try {
+    const inbox = env.CONVERSATION_ROOM.get(env.CONVERSATION_ROOM.idFromName("inbox"));
+    await inbox.fetch("https://conversation-room.internal/broadcast", {
+      method: "POST",
+      body: JSON.stringify({
+        type: "inbox",
+        conversas: [...new Set(avisos.map((a) => a.conversaId))],
+      }),
+    });
+  } catch (erro) {
+    console.error("[entrada] aviso do inbox falhou:", String(erro).slice(0, 120));
+  }
+
   for (const aviso of avisos) {
     try {
       const sala = env.CONVERSATION_ROOM.get(env.CONVERSATION_ROOM.idFromName(aviso.conversaId));
