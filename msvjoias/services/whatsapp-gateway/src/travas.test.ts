@@ -295,3 +295,48 @@ describe("boa noticia nao entra como erro", () => {
     expect(trecho.slice(0, 200)).toContain("avisarWebhook");
   });
 });
+
+/**
+ * O loop de código 440.
+ *
+ * No dia em que o chip da ACIUM foi pareado, a conexão caía a cada 4
+ * segundos, sem parar. A causa: cada queda agendava `iniciar()`, que criava
+ * um socket novo POR CIMA do antigo — e o antigo continua vivo, porque o
+ * Baileys tenta reconectar sozinho. Duas conexões com as mesmas credenciais
+ * fazem o WhatsApp derrubar uma com "Connection Replaced" (440), o que
+ * agenda outra reconexão, que abre um terceiro socket.
+ *
+ * O loop se alimentava sozinho e nunca estabilizava.
+ */
+describe("reconexao nao abre socket por cima de socket", () => {
+  const sessao = fs.readFileSync(path.join(aqui, "session.ts"), "utf8");
+
+  it("fecha o anterior antes de abrir outro", () => {
+    const abrir = sessao.slice(sessao.indexOf("async function abrirDeVerdade"));
+    const ateOMakeSocket = abrir.slice(0, abrir.indexOf("makeWASocket"));
+    expect(ateOMakeSocket).toContain("sock.end(undefined)");
+    expect(ateOMakeSocket).toContain("sock = null");
+  });
+
+  it("tira os ouvintes do socket morto", () => {
+    /* Sem isso os eventos do socket antigo continuam chegando e mexendo no
+     * estado de quem está vivo. */
+    const abrir = sessao.slice(sessao.indexOf("async function abrirDeVerdade"));
+    const ateOMakeSocket = abrir.slice(0, abrir.indexOf("makeWASocket"));
+    expect(ateOMakeSocket).toContain('removeAllListeners("connection.update")');
+    expect(ateOMakeSocket).toContain('removeAllListeners("creds.update")');
+  });
+
+  it("conexao de poucos segundos nao zera a espera", () => {
+    /* `tentativas` zerava toda vez que a conexão abria, mesmo durando dois
+     * segundos — a espera voltava para 4s e o gateway batia no WhatsApp sem
+     * parar. */
+    expect(sessao).toContain("FIRMOU_MS");
+    expect(sessao).toContain("conectadoEm");
+  });
+
+  it("a espera continua crescendo entre tentativas", () => {
+    expect(sessao).toContain("esperaDaTentativa()");
+    expect(sessao).toContain("Math.min(60_000");
+  });
+});

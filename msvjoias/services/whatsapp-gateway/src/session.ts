@@ -36,6 +36,8 @@ let qrAtual: string | null = null;
  * a pessoa aponta a camera e ele morre na mao dela. Com o instante, a tela
  * sabe quando buscar outro. */
 let qrEm: number | null = null;
+/** Quando a conexão atual abriu. Serve para saber se ela de fato se firmou. */
+let conectadoEm: number | null = null;
 /* Vigia do QR.
  *
  * O Baileys gera alguns codigos e desiste. Quando isso acontece, o estado
@@ -115,6 +117,29 @@ export async function iniciar(): Promise<void> {
 async function abrirDeVerdade(): Promise<void> {
   mudar("conectando");
 
+  /* Fecha o socket anterior ANTES de abrir outro.
+   *
+   * Era aqui o código 440 em loop. Cada queda agendava `iniciar()`, que
+   * criava um socket novo por cima do antigo -- e o antigo continua vivo,
+   * porque o Baileys tenta reconectar por conta própria. Duas conexões com
+   * as mesmas credenciais fazem o WhatsApp derrubar uma com "Connection
+   * Replaced" (440), o que agenda outra reconexão, que abre um terceiro
+   * socket. O loop se alimenta sozinho e nunca estabiliza.
+   *
+   * Os ouvintes saem junto: sem isso os eventos do socket morto continuam
+   * chegando e mexendo no estado de quem está vivo. */
+  if (sock) {
+    try {
+      sock.ev.removeAllListeners("connection.update");
+      sock.ev.removeAllListeners("creds.update");
+      sock.ev.removeAllListeners("messages.upsert");
+      sock.ev.removeAllListeners("messages.update");
+      sock.ev.removeAllListeners("presence.update");
+      sock.end(undefined);
+    } catch { /* já estava morto */ }
+    sock = null;
+  }
+
   // Só restaura uma vez por processo: a pasta já está em disco nas reconexões,
   // e sobrescrevê-la no meio de uma sessão viva corrompe as chaves do Signal.
   if (!restaurou) {
@@ -152,6 +177,7 @@ async function abrirDeVerdade(): Promise<void> {
     if (u.connection === "open") {
       qrAtual = null;
       qrEm = null;
+      conectadoEm = Date.now();
       pararVigiaDoQr();
       tentativas = 0;
       mudar("conectado");
@@ -197,6 +223,18 @@ async function abrirDeVerdade(): Promise<void> {
         setTimeout(() => { void iniciar(); }, 500);
         return;
       }
+
+      /* Conexão que durou poucos segundos não conta como sucesso.
+       *
+       * `tentativas` zerava toda vez que a conexão abria, mesmo durando dois
+       * segundos -- então a espera voltava para 4s e o loop ficava rápido,
+       * batendo no WhatsApp sem parar. Agora só se firmou de verdade se
+       * durou mais que o limite abaixo. */
+      const FIRMOU_MS = 30_000;
+      if (conectadoEm !== null && Date.now() - conectadoEm < FIRMOU_MS) {
+        tentativas += 1; // a de agora, mais a que foi perdoada ao abrir
+      }
+      conectadoEm = null;
 
       tentativas += 1;
       const espera = esperaDaTentativa();
