@@ -1,3 +1,4 @@
+import { responderAoDonoSePreciso } from "../agentes/conversa-do-dono";
 import { telefoneValido } from "../whatsapp/telefone";
 import type { Env } from "../types";
 import { urlDaImagem } from "../catalogo/card";
@@ -289,6 +290,15 @@ export async function handleEntrada(env: Env, request: Request): Promise<Respons
       console.error("[entrada] aviso de tempo real falhou:", String(erro).slice(0, 120));
     }
   }
+
+  /* A supervisora responde ao dono.
+   *
+   * Só a ele, e só quando ele escreve: é o único número que ela reconhece.
+   * Responder com texto montado aqui, sem IA, de propósito — ele escolheu
+   * assim para não ter custo por mensagem. */
+  await responderAoDonoSePreciso(env, mensagens).catch((erro) => {
+    console.error("[dono] falhei ao responder:", String(erro).slice(0, 150));
+  });
 
   /* O agente responde depois de tudo gravado e avisado.
    *

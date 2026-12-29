@@ -8,6 +8,7 @@
  */
 import type { Env } from "../types";
 import { comoMensagem, levantarODia } from "./relatorio";
+import { mesmoContato, variacoes } from "../whatsapp/telefone";
 
 /** Nunca mais de um aviso por este intervalo, por mais que o dia esteja ruim. */
 const SILENCIO_MS = 60 * 60 * 1000;
@@ -43,12 +44,21 @@ export async function donoDoAgente(env: Env): Promise<Dono | null> {
   return null;
 }
 
-/** A conversa interna com o dono; cria na primeira vez. */
-async function conversaDoDono(env: Env, dono: Dono): Promise<string> {
-  const existe = await env.DB.prepare(
-    "SELECT id FROM conversations WHERE channel_customer_id = ? AND interna = 1 LIMIT 1",
-  ).bind(dono.telefone).first<{ id: string }>();
-  if (existe) return existe.id;
+/**
+ * A conversa com o dono, por qualquer forma do número dele.
+ *
+ * Isto nasceu errado: a memória guarda o número COM o nono dígito e o
+ * WhatsApp entrega as mensagens dele SEM. O resultado foi duas conversas
+ * para a mesma pessoa — a Mel avisava numa e ele escrevia na outra, e ela
+ * parecia estar ignorando ele.
+ */
+export async function conversaDoDono(env: Env, dono: Dono): Promise<string> {
+  for (const forma of variacoes(dono.telefone)) {
+    const existe = await env.DB.prepare(
+      "SELECT id FROM conversations WHERE channel_customer_id = ? ORDER BY interna DESC LIMIT 1",
+    ).bind(forma).first<{ id: string }>();
+    if (existe) return existe.id;
+  }
 
   const id = crypto.randomUUID();
   const agora = new Date().toISOString();
