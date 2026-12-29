@@ -145,3 +145,60 @@ export async function handleWhatsAppDisconnect(env: Env): Promise<Response> {
     return jsonResponse({ error: `Falha ao desconectar: ${String(e).slice(0, 160)}` }, { status: 502 });
   }
 }
+
+/**
+ * GET /whatsapp/foto/:telefone — a foto de perfil do contato.
+ *
+ * Guardamos o ARQUIVO no R2, não o endereço: a URL que o WhatsApp devolve
+ * expira, e guardar o endereço faz a foto sumir da tela horas depois sem
+ * ninguém entender o porquê. Está na documentação do sistema que já roda,
+ * entre as armadilhas que mais custaram lá.
+ *
+ * 404 quer dizer "não tem foto ou escondeu", não "deu errado" — e a tela
+ * precisa saber a diferença para não parecer defeito.
+ */
+export async function handleFotoDoContato(env: Env, telefone: string): Promise<Response> {
+  const numero = telefone.replace(/\D/g, "");
+  if (!numero) return jsonResponse({ error: "Telefone inválido" }, { status: 400 });
+
+  const chave = `contatos/${numero}/perfil.jpg`;
+
+  /* Já temos o arquivo? Serve dali. A foto de perfil muda pouco, e ir ao
+   * WhatsApp a cada abertura de conversa é pedir para ser bloqueado. */
+  const guardada = await env.MEDIA_BUCKET.get(chave).catch(() => null);
+  if (guardada) {
+    const headers = new Headers();
+    guardada.writeHttpMetadata(headers);
+    headers.set("cache-control", "public, max-age=86400");
+    headers.set("access-control-allow-origin", "*");
+    return new Response(guardada.body, { headers });
+  }
+
+  const gw = await lerGateway(env);
+  if (!gw) return jsonResponse(SEM_GATEWAY, { status: 503 });
+
+  try {
+    const r = await fetch(`${gw.url}/foto/${numero}`, {
+      headers: { authorization: `Bearer ${gw.token}` },
+      signal: AbortSignal.timeout(20_000),
+    });
+
+    if (!r.ok) return jsonResponse({ error: "sem foto" }, { status: 404 });
+
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    const mime = r.headers.get("content-type") || "image/jpeg";
+
+    await env.MEDIA_BUCKET.put(chave, bytes, { httpMetadata: { contentType: mime } })
+      .catch(() => { /* servir agora vale mais do que guardar */ });
+
+    return new Response(bytes, {
+      headers: {
+        "content-type": mime,
+        "cache-control": "public, max-age=86400",
+        "access-control-allow-origin": "*",
+      },
+    });
+  } catch {
+    return jsonResponse({ error: "não consegui buscar a foto" }, { status: 502 });
+  }
+}

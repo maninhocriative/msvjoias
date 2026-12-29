@@ -4,7 +4,7 @@ import { config, conferirConfig } from "./config.js";
 import { ligarFila, rodarUmaVez } from "./fila.js";
 import { estadoDoRitmo } from "./ritmo.js";
 import { enviarTexto, jidDe } from "./sender.js";
-import { desconectar, encerrar, getQr, getQrIdadeMs, getSocket, getStatus, iniciar } from "./session.js";
+import { desconectar, encerrar, fotoDoContato, getQr, getQrIdadeMs, getSocket, getStatus, iniciar } from "./session.js";
 
 /**
  * Gateway do WhatsApp da MSV Joias.
@@ -61,6 +61,23 @@ app.get("/qr", (_req, res) => {
     error: estado.error,
     idadeMs: getQrIdadeMs(),
   });
+});
+
+/**
+ * GET /foto/:telefone — a foto de perfil, em bytes.
+ *
+ * Bytes e não URL: o endereço que o WhatsApp devolve expira, e guardar o
+ * endereço faz a foto sumir da tela horas depois sem ninguém entender.
+ */
+app.get("/foto/:telefone", async (req, res) => {
+  const foto = await fotoDoContato(String(req.params.telefone), req.query.grande === "1");
+  if (!foto) {
+    // 404 aqui quer dizer "não tem ou escondeu", não "deu errado"
+    res.status(404).json({ erro: "sem foto" });
+    return;
+  }
+  res.setHeader("content-type", foto.mime);
+  res.send(Buffer.from(foto.bytes));
 });
 
 app.post("/disconnect", (_req, res) => {

@@ -440,3 +440,37 @@ export function desconectar(): void {
     void iniciar();
   })();
 }
+
+/**
+ * Foto de perfil do contato.
+ *
+ * A URL que o WhatsApp devolve EXPIRA — está na documentação do sistema que
+ * já roda, e foi uma das armadilhas que mais custaram lá. Por isso o gateway
+ * devolve os BYTES: quem chama guarda o arquivo, não o endereço.
+ *
+ * 404 quando o número não tem foto ou esconde na privacidade. Não é defeito:
+ * é escolha de quem está do outro lado, e a tela precisa saber a diferença.
+ */
+export async function fotoDoContato(
+  telefone: string, grande = false,
+): Promise<{ bytes: Uint8Array; mime: string } | null> {
+  const s = sock;
+  if (!s) return null;
+
+  const jid = `${telefone.replace(/\D/g, "")}@s.whatsapp.net`;
+  try {
+    const url = await s.profilePictureUrl(jid, grande ? "image" : "preview");
+    if (!url) return null;
+
+    const r = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+    if (!r.ok) return null;
+
+    return {
+      bytes: new Uint8Array(await r.arrayBuffer()),
+      mime: r.headers.get("content-type") || "image/jpeg",
+    };
+  } catch {
+    // sem foto, escondida, ou o link já venceu: para quem chama é o mesmo
+    return null;
+  }
+}

@@ -31,7 +31,7 @@ import {
   handlePushIntegration, handleRevealIntegration, handleSaveIntegration, handleTestIntegration,
 } from "./routes/integrations";
 import { handleClearResolvedErrors, handleErrors, handleReportError, handleResolveError } from "./routes/errors";
-import { handleWhatsAppDisconnect, handleWhatsAppQr, handleWhatsAppStatus } from "./routes/whatsapp-connection";
+import { handleFotoDoContato, handleWhatsAppDisconnect, handleWhatsAppQr, handleWhatsAppStatus } from "./routes/whatsapp-connection";
 import { handleRenderDeploy, handleRenderStatus } from "./routes/render";
 import {
   handleApagarAgente, handleAtualizarAgente, handleCriarAgente, handleListarAgentes,
@@ -69,6 +69,10 @@ export default {
     const isPublicRequest =
       url.pathname === "/webhooks/meta" ||
       (url.pathname.startsWith("/media/") && request.method === "GET") ||
+      /* A foto do contato é lida por uma tag <img>, que não manda cabeçalho
+       * de autenticação. É a mesma foto que qualquer um vê no WhatsApp ao
+       * ter o número — não abre nada que já não estivesse aberto. */
+      (url.pathname.startsWith("/whatsapp/foto/") && request.method === "GET") ||
       url.pathname === "/admin/migrate-legacy" ||
       // O OAuth e quem EMITE a credencial: exigir credencial aqui seria um
       // circulo. Cada rota se protege sozinha (PKCE, segredo do cliente).
@@ -552,6 +556,11 @@ export default {
     if (url.pathname === "/render/deploy" && request.method === "POST") {
       if (!principal?.permissions.settings) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
       return handleRenderDeploy(env, principal.email || principal.id);
+    }
+
+    const fotoContato = url.pathname.match(/^\/whatsapp\/foto\/([^/]+)$/);
+    if (fotoContato && request.method === "GET") {
+      return handleFotoDoContato(env, decodeURIComponent(fotoContato[1]));
     }
 
     if (url.pathname === "/whatsapp/connection" && request.method === "GET") {

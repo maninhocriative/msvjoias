@@ -1444,15 +1444,46 @@ function CustomerPanel({
   );
 }
 
+/**
+ * Avatar do contato: foto do WhatsApp e ponto de presença.
+ *
+ * A foto vem de `/whatsapp/foto/:telefone`, que guarda o ARQUIVO no R2 — o
+ * endereço que o WhatsApp devolve expira, e apontar para ele faz a foto
+ * sumir horas depois sem ninguém entender. Está na documentação do sistema
+ * que já roda, entre as armadilhas que mais custaram lá.
+ *
+ * O ponto diz online (verde), offline (vermelho) ou desconhecido (apagado).
+ * Nem todo contato informa presença: quem esconde "visto por último" na
+ * privacidade nunca manda esse dado, e inventar verde ou vermelho ali seria
+ * afirmar o que não se sabe.
+ */
 function Avatar({ conversation }: { conversation: Conversation }) {
   const name = displayName(conversation);
+  const [semFoto, setSemFoto] = useState(false);
+
+  const telefone = (conversation.channel_customer_id ?? "").replace(/\D/g, "");
+  const foto = conversation.customer_avatar_url
+    ?? (telefone && conversation.channel === "whatsapp" ? `${API_URL}/whatsapp/foto/${telefone}` : null);
+
+  const presenca = conversation.presence_at
+    ? (conversation.presence_status === "online" ? "online" : "offline")
+    : "nao-sei";
+
   return (
     <span className="wa-avatar-wrap">
-      {conversation.customer_avatar_url ? (
-        <img className="wa-avatar" src={conversation.customer_avatar_url} alt="" />
+      {foto && !semFoto ? (
+        <img className="wa-avatar" src={foto} alt="" onError={() => setSemFoto(true)} />
       ) : (
         <span className={`wa-avatar fallback ${conversation.channel}`}>{name.slice(0, 1).toUpperCase()}</span>
       )}
+      <span
+        className={`wa-presenca-ponto ${presenca}`}
+        title={
+          presenca === "online" ? "Online agora"
+            : presenca === "offline" ? "Offline"
+            : "Sem informação de presença"
+        }
+      />
       <span className={`wa-avatar-channel ${conversation.channel}`}><ChannelIcon channel={conversation.channel} /></span>
     </span>
   );

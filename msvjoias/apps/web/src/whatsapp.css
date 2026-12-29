@@ -1562,3 +1562,53 @@
  * estado da pessoa. Antes a tela inventava uma hora a partir da última
  * mensagem, o que parecia informação e não era. */
 .wa-presence.sem-dado { font-style: italic; opacity: .65; }
+
+/* ================= ponto de presença =================
+ * Verde quando online, vermelho quando offline, apagado quando não se sabe.
+ *
+ * O terceiro estado existe porque nem todo contato informa presença: quem
+ * esconde "visto por último" na privacidade nunca manda esse dado. Pintar de
+ * vermelho quem apenas escondeu seria afirmar o que não se sabe — e o ponto
+ * é lido de relance, sem ninguém parar para conferir.
+ */
+.wa-presenca-ponto {
+  border: 2px solid var(--wa-fundo-lista, var(--surface-panel));
+  border-radius: 50%;
+  bottom: 0;
+  height: 12px;
+  left: 0;
+  position: absolute;
+  width: 12px;
+}
+.wa-presenca-ponto.online {
+  background: #25d366;
+  /* o pulso diz "agora", que é a informação que o verde carrega */
+  animation: pulso-presenca 2s ease-in-out infinite;
+}
+.wa-presenca-ponto.offline { background: #d9534f; }
+.wa-presenca-ponto.nao-sei { background: var(--text-muted); opacity: .45; }
+
+@keyframes pulso-presenca {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(37 211 102 / 55%); }
+  70%      { box-shadow: 0 0 0 5px rgb(37 211 102 / 0%); }
+}
+
+/* Respeita quem prefere menos movimento na tela. */
+@media (prefers-reduced-motion: reduce) {
+  .wa-presenca-ponto.online { animation: none; }
+}
+
+/* "online" em verde no cabeçalho, como no WhatsApp. */
+.wa-presence.online {
+  align-items: center;
+  color: #25d366;
+  display: inline-flex;
+  font-weight: 600;
+  gap: 5px;
+}
+.wa-presence.online i {
+  background: #25d366;
+  border-radius: 50%;
+  height: 7px;
+  width: 7px;
+}
