@@ -135,11 +135,16 @@ export async function montarPublico(
       c.last_interaction_at AS ultima_interacao,
       c.marketing_opt_out,
       (SELECT MAX(m.sent_at) FROM marketing_contacts m WHERE m.phone = c.phone) AS ultima_campanha,
+      /* interna = 0: a conversa de relatorio com o dono não é atendimento.
+       * Ele só entraria aqui se o número dele virasse cliente — e é
+       * exatamente o tipo de coincidência que ninguém lembra de conferir
+       * antes de um disparo. */
       (SELECT COUNT(*) FROM conversations cv
          WHERE cv.channel_customer_id = c.phone
+           AND cv.interna = 0
            AND (cv.human_takeover = 1 OR cv.automation_paused = 1)) AS em_atendimento,
       (SELECT MAX(cv.last_customer_message_at) FROM conversations cv
-         WHERE cv.channel_customer_id = c.phone) AS ultima_fala_do_cliente
+         WHERE cv.channel_customer_id = c.phone AND cv.interna = 0) AS ultima_fala_do_cliente
     FROM customers c
     WHERE ${where.join(" AND ")}
     ORDER BY c.last_interaction_at DESC

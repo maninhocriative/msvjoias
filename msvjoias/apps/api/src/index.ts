@@ -1,3 +1,5 @@
+import { rodarCampanhas } from "./campanhas/envio";
+import { avisarODonoSePreciso } from "./agentes/aviso";
 import { conferirAssinatura, urlDeMidia } from "./services/url-assinada";
 import { handleMetaWebhookGet, handleMetaWebhookPost } from "./routes/webhooks/meta";
 import { handleMcp, handleRecursoProtegido, naoAutorizado } from "./routes/mcp";
@@ -74,6 +76,34 @@ export default {
           else console.log(`[render] não publiquei: ${r.motivo}`);
         })
         .catch((e) => console.error("[render] falhei ao conferir:", e)),
+    );
+
+    /* A supervisora avisa o dono quando algo precisa dele.
+     *
+     * Ela não fala toda vez: só quando há urgente ou gente esperando, e no
+     * máximo uma vez por hora. Aviso que quase sempre diz "tudo normal" é
+     * aviso que a pessoa para de ler. */
+    ctx.waitUntil(
+      avisarODonoSePreciso(env)
+        .then((r) => {
+          if (r.avisou) console.log("[supervisao] avisei o dono");
+          else console.log(`[supervisao] não avisei: ${r.motivo}`);
+        })
+        .catch((e) => console.error("[supervisao] falhei:", e)),
+    );
+
+    /* A campanha anda sozinha, um alvo por ciclo.
+     *
+     * A base é fria: 2.005 dos 2.007 contatos estão parados há mais de 90
+     * dias. Disparar para base fria num número novo é a receita conhecida
+     * de bloqueio, e o número da loja é um só. */
+    ctx.waitUntil(
+      rodarCampanhas(env)
+        .then((r) => {
+          if (r.enviou) console.log(`[campanha] "${r.campanha}" saiu para ${r.para.slice(0, 6)}…`);
+          else console.log(`[campanha] nada saiu: ${r.motivo}`);
+        })
+        .catch((e) => console.error("[campanha] falhei:", e)),
     );
   },
 

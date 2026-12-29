@@ -66,7 +66,8 @@ export async function handlePainel(env: Env): Promise<Response> {
          SUM(CASE WHEN human_required = 1 THEN 1 ELSE 0 END) AS pedindo_humano,
          SUM(CASE WHEN assigned_user_id IS NOT NULL AND status <> 'closed' THEN 1 ELSE 0 END) AS em_atendimento,
          SUM(CASE WHEN last_customer_message_at >= ? THEN 1 ELSE 0 END) AS ativas_hoje
-       FROM conversations`,
+       FROM conversations
+      WHERE interna = 0`,
     ).bind(hoje).first<any>(),
 
     env.DB.prepare(
@@ -137,6 +138,9 @@ export async function handleEspera(env: Env, request: Request): Promise<Response
        FROM conversations c
       WHERE (c.unread_count > 0 OR c.human_required = 1)
         AND COALESCE(c.status, '') <> 'closed'
+      /* A conversa com o dono não é atendimento: contá-la faria o dono do
+       * sistema aparecer como cliente esperando nas próprias métricas. */
+        AND c.interna = 0
       ORDER BY c.last_customer_message_at ASC
       LIMIT ?`,
   ).bind(limite).all<any>();
@@ -180,6 +184,7 @@ export async function handleAtendimentos(env: Env): Promise<Response> {
        FROM conversations c
       WHERE c.assigned_user_id IS NOT NULL
         AND COALESCE(c.status, '') <> 'closed'
+        AND c.interna = 0
       ORDER BY c.human_assigned_at DESC
       LIMIT 50`,
   ).all<any>();

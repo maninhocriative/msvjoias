@@ -269,7 +269,10 @@ export async function handleAnaliseDeConversas(
        SUM(CASE WHEN human_takeover = 1 THEN 1 ELSE 0 END) AS com_atendente,
        SUM(CASE WHEN stage IS NOT NULL AND stage != '' THEN 1 ELSE 0 END) AS com_etapa
      FROM conversations
-     WHERE last_message_at >= datetime('now', ?)`,
+     WHERE last_message_at >= datetime('now', ?)
+       /* A conversa com o dono não é atendimento, e analisá-la como se
+        * fosse faria a IA estudar o próprio relatório. */
+       AND interna = 0`,
   ).bind(janela).first<any>();
 
   /* As últimas mensagens de cliente, não as da loja: é o que eles pedem que
@@ -283,6 +286,7 @@ export async function handleAnaliseDeConversas(
             (c.last_customer_message_at > COALESCE(c.last_agent_message_at, '')) AS esperando
        FROM conversations c
       WHERE c.last_message_at >= datetime('now', ?)
+        AND c.interna = 0
       ORDER BY c.last_message_at DESC
       LIMIT ?`,
   ).bind(janela, teto).all<any>();
