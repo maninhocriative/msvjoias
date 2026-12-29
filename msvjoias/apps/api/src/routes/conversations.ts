@@ -184,14 +184,37 @@ export async function handleSendConversationMessage(env: Env, conversationId: st
     const tipo = payload.message_type || "text";
 
     const conversa = await env.DB.prepare(
-      "SELECT channel_account_id FROM conversations WHERE id = ?",
-    ).bind(conversationId).first<{ channel_account_id: string | null }>();
+      "SELECT channel_account_id, channel_customer_id FROM conversations WHERE id = ?",
+    ).bind(conversationId).first<{ channel_account_id: string | null; channel_customer_id: string | null }>();
+
+    /* O destino sai da CONVERSA, nunca do corpo do pedido.
+     *
+     * Antes o número vinha de `payload.phone`: quem tivesse acesso ao CRM
+     * podia mandar mensagem pelo número da loja para qualquer telefone,
+     * bastando passar outro número — a conversa servia só para registrar.
+     * Um token vazado, um conector com escopo de escrita, ou um erro de
+     * digitação, e a loja estaria falando com quem não devia.
+     *
+     * Agora o corpo pode no máximo CONFERIR: se mandar um número diferente
+     * do da conversa, o pedido é recusado, porque isso é ou engano ou
+     * tentativa de desvio — e os dois merecem parar aqui. */
+    const destino = String(conversa?.channel_customer_id ?? "").replace(/\D/g, "");
+    if (!destino) {
+      return jsonResponse({ error: "Esta conversa não tem número de destino." }, { status: 409 });
+    }
+    const pedido = String(payload.phone ?? "").replace(/\D/g, "");
+    if (pedido && pedido !== destino) {
+      return jsonResponse(
+        { error: "O número informado não é o desta conversa." },
+        { status: 409 },
+      );
+    }
 
     // tenta na hora; só texto, porque mídia ainda precisa passar pelo R2
     let idExterno: string | null = null;
     let saiuAgora = false;
     if (!payload.media_url && message) {
-      const direto = await enviarPeloGateway(env, String(payload.phone), message);
+      const direto = await enviarPeloGateway(env, destino, message);
       if (direto.ok) {
         idExterno = direto.id;
         saiuAgora = true;
@@ -227,7 +250,7 @@ export async function handleSendConversationMessage(env: Env, conversationId: st
                                       body, message_type, payload_json, status, scheduled_for, created_at, updated_at)
          VALUES (?, ?, 'whatsapp', ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
       ).bind(
-        naFila, conversationId, String(payload.phone).replace(/\D/g, ""),
+        naFila, conversationId, destino,
         conversa?.channel_account_id ?? null, message || null, tipo,
         payload.media_url ? JSON.stringify({ mediaUrl: payload.media_url }) : null,
         agora, agora, agora,

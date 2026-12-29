@@ -380,3 +380,49 @@ describe("visto por ultimo vem do WhatsApp", () => {
     expect(fn.slice(0, 500)).toContain(".catch(()");
   });
 });
+
+/**
+ * O número de destino sai da conversa, nunca do corpo do pedido.
+ *
+ * Antes vinha de `payload.phone`: quem tivesse acesso ao CRM podia mandar
+ * mensagem pelo número da loja para qualquer telefone, bastando passar
+ * outro número — a conversa servia só para registrar. Um token vazado, um
+ * conector com escopo de escrita, ou um erro de digitação, e a loja estaria
+ * falando com quem não devia.
+ */
+describe("o numero da loja so fala com quem ja esta na conversa", () => {
+  const conversas = fs.readFileSync(path.join(aqui, "..", "routes", "conversations.ts"), "utf8");
+  const conector = fs.readFileSync(path.join(aqui, "..", "routes", "conector.ts"), "utf8");
+
+  it("o destino vem do channel_customer_id da conversa", () => {
+    expect(conversas).toContain("const destino = String(conversa?.channel_customer_id");
+  });
+
+  it("numero diferente do da conversa e recusado", () => {
+    // ou é engano, ou é desvio: os dois merecem parar aqui
+    expect(conversas).toContain("O número informado não é o desta conversa");
+  });
+
+  it("o envio usa o destino da conversa, nao o do corpo", () => {
+    expect(conversas).toContain("enviarPeloGateway(env, destino, message)");
+    expect(conversas).not.toContain("enviarPeloGateway(env, String(payload.phone)");
+  });
+
+  it("a fila tambem grava o destino da conversa", () => {
+    expect(conversas).not.toContain("String(payload.phone).replace(/\\D/g, \"\")");
+  });
+
+  it("conversa sem numero recusa o envio", () => {
+    expect(conversas).toContain("Esta conversa não tem número de destino");
+  });
+
+  it("o conector ja tirava o destino da conversa", () => {
+    // é por onde a IA manda; aqui nunca houve número vindo do corpo
+    const fn = conector.slice(conector.indexOf("export async function handleEnviarPeloConector"));
+    expect(fn.slice(0, 900)).toContain("channel_customer_id");
+    expect(fn.slice(0, 900)).toContain("FROM conversations WHERE id = ?");
+    // o corpo so traz o texto: nao ha como escolher o destino
+    expect(fn.slice(0, 900)).toContain("as { texto?: string }");
+    expect(fn.slice(0, 900)).not.toContain("corpo.phone");
+  });
+});
