@@ -685,3 +685,82 @@ export async function handleConversasAtivas(env: Env, request: Request): Promise
 
   return jsonResponse({ telefones: (results ?? []).map((r) => r.telefone) });
 }
+
+/**
+ * POST /whatsapp/conexao — o gateway anota uma mudança de estado da conexão.
+ *
+ * Chamado a cada subida e a cada queda. É o que permite olhar depois e ver
+ * se o número caiu uma vez ou se vem caindo a cada poucos minutos.
+ */
+export async function handleDiarioDeConexao(env: Env, request: Request): Promise<Response> {
+  let corpo: {
+    estado?: string;
+    codigo?: number | null;
+    decisao?: string | null;
+    seguidas?: number;
+    telefone?: string | null;
+    instancia?: string | null;
+    detalhe?: string | null;
+  };
+  try {
+    corpo = (await request.json()) as typeof corpo;
+  } catch {
+    return jsonResponse({ error: "corpo inválido" }, { status: 400 });
+  }
+
+  const estado = String(corpo.estado ?? "").trim();
+  if (!estado) return jsonResponse({ error: "estado é obrigatório" }, { status: 400 });
+
+  try {
+    await env.DB.prepare(
+      `INSERT INTO whatsapp_connection_log
+         (id, estado, codigo, decisao, seguidas, telefone, instancia, detalhe)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(
+        crypto.randomUUID(),
+        estado.slice(0, 40),
+        typeof corpo.codigo === "number" ? corpo.codigo : null,
+        corpo.decisao ? String(corpo.decisao).slice(0, 40) : null,
+        typeof corpo.seguidas === "number" ? corpo.seguidas : 0,
+        corpo.telefone ? String(corpo.telefone).slice(0, 30) : null,
+        corpo.instancia ? String(corpo.instancia).slice(0, 60) : null,
+        corpo.detalhe ? String(corpo.detalhe).slice(0, 400) : null,
+      )
+      .run();
+  } catch (erro) {
+    console.error("[conexao] não consegui anotar no diário:", erro);
+    /* O diário não pode derrubar a conexão: se falhar, o gateway segue. */
+    return jsonResponse({ anotado: false }, { status: 200 });
+  }
+
+  return jsonResponse({ anotado: true });
+}
+
+/**
+ * GET /whatsapp/connection/diario — últimas mudanças de estado, para a tela.
+ */
+export async function handleVerDiario(env: Env, url: URL): Promise<Response> {
+  const limite = Math.min(Number(url.searchParams.get("limite") ?? 50) || 50, 200);
+  const { results } = await env.DB.prepare(
+    `SELECT estado, codigo, decisao, seguidas, telefone, detalhe, created_at
+       FROM whatsapp_connection_log
+      ORDER BY created_at DESC
+      LIMIT ?`,
+  )
+    .bind(limite)
+    .all();
+
+  /* Quantas quedas nas últimas 24h, para a tela dizer se está estável. */
+  const resumo = await env.DB.prepare(
+    `SELECT COUNT(*) AS quedas
+       FROM whatsapp_connection_log
+      WHERE estado = 'desconectado'
+        AND created_at >= datetime('now', '-1 day')`,
+  ).first<{ quedas: number }>();
+
+  return jsonResponse({
+    registros: results ?? [],
+    quedas24h: resumo?.quedas ?? 0,
+  });
+}

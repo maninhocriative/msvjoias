@@ -8,7 +8,7 @@ import type { Boom } from "@hapi/boom";
 import pino from "pino";
 import QRCode from "qrcode";
 import { alertar } from "./alerta.js";
-import { apagarSessao, guardarSessao, restaurarSessao, assumirSessao, marcarComoSubstituida, souAInstanciaAtual } from "./auth-backup.js";
+import { apagarSessao, guardarSessao, restaurarSessao, assumirSessao, marcarComoSubstituida, souAInstanciaAtual, idDestaInstancia } from "./auth-backup.js";
 import { decidirQueda, esperaDaQueda } from "./quedas.js";
 import { config } from "./config.js";
 import { digitosDoJid, ehLid, entregarAoCrm, entregarRecibos, normalizar, recibosDe } from "./inbox.js";
@@ -37,6 +37,10 @@ let qrAtual: string | null = null;
  * a pessoa aponta a camera e ele morre na mao dela. Com o instante, a tela
  * sabe quando buscar outro. */
 let qrEm: number | null = null;
+/** Número pareado, quando a sessão está aberta. Só para o diário saber de quem fala. */
+let numeroPareado: string | null = null;
+/** O que o gateway decidiu na última queda; entra no diário junto do estado. */
+let ultimaDecisao: string | null = null;
 /** Quando a conexão atual abriu. Serve para saber se ela de fato se firmou. */
 let conectadoEm: number | null = null;
 /** O último código de queda e quantas vezes seguidas ele veio. */
@@ -63,12 +67,57 @@ export const getQr = () => qrAtual;
 /** Ha quantos ms este QR existe. null quando nao ha QR. */
 export const getQrIdadeMs = () => (qrEm === null ? null : Date.now() - qrEm);
 
+/**
+ * Anota a mudança de estado no diário do CRM.
+ *
+ * Diferente do alerta: o alerta avisa um humano e por isso filtra ruído; o
+ * diário guarda tudo, inclusive "conectando", porque o que interessa depois é
+ * o padrão — uma queda isolada não se parece com um número caindo de hora em
+ * hora. Nunca derruba a conexão: se o CRM não responder, segue em frente.
+ */
+async function anotarNoDiario(dados: {
+  estado: Status;
+  codigo: number | null;
+  decisao: string | null;
+  seguidas: number;
+  detalhe: string | null;
+}): Promise<void> {
+  try {
+    await fetch(`${config.crmUrl}/whatsapp/conexao`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${config.crmToken}`,
+      },
+      body: JSON.stringify({
+        estado: dados.estado,
+        codigo: dados.codigo,
+        decisao: dados.decisao,
+        seguidas: dados.seguidas,
+        telefone: numeroPareado,
+        instancia: idDestaInstancia(),
+        detalhe: dados.detalhe,
+      }),
+    });
+  } catch (erro) {
+    console.warn("[diario] não consegui anotar a mudança:", (erro as Error).message);
+  }
+}
+
 function mudar(novo: Status, motivo: string | null = null, codigo: number | null = null) {
   const anterior = status;
   if (novo !== anterior) console.log(`[sessao] ${anterior} -> ${novo}${motivo ? `: ${motivo}` : ""}`);
   status = novo;
   erro = motivo;
   if (novo === anterior) return;
+
+  void anotarNoDiario({
+    estado: novo,
+    codigo,
+    decisao: ultimaDecisao,
+    seguidas: seguidasDoCodigo,
+    detalhe: motivo,
+  });
 
   // "conectando" é passagem normal; avisar isso seria ruído
   if (novo === "conectando") return;
@@ -197,6 +246,7 @@ async function abrirDeVerdade(): Promise<void> {
       seguidasDoCodigo = 0;
       pararVigiaDoQr();
       tentativas = 0;
+      numeroPareado = digitosDoJid(sock?.user?.id ?? "") || numeroPareado;
       mudar("conectado");
       await guardarSessao();
       /* Assina a presenca das conversas ativas assim que a sessao abre.
@@ -225,6 +275,7 @@ async function abrirDeVerdade(): Promise<void> {
       ultimoCodigo = codigo;
 
       const decisao = decidirQueda(codigo, seguidasDoCodigo);
+      ultimaDecisao = decisao;
 
       /* 515 não é queda: é o que o WhatsApp manda LOGO DEPOIS de parear o
        * QR com sucesso, pedindo que a sessão reinicie. */
