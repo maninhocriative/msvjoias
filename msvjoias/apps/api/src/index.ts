@@ -539,7 +539,9 @@ export default {
       if (!principal?.permissions.agents) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
       const memoriaId = umaMemoriaMatch[1]!;
       if (request.method === "PATCH") return handleRevisarMemoria(env, memoriaId, request);
-      if (request.method === "DELETE") return handleApagarMemoria(env, memoriaId);
+      if (request.method === "DELETE") {
+        return handleApagarMemoria(env, memoriaId, url.searchParams.get("confirmo") === "sim");
+      }
     }
 
     const agenteMatch = url.pathname.match(/^\/agentes\/([^/]+)$/);

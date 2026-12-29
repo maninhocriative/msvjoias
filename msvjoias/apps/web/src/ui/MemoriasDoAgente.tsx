@@ -7,7 +7,7 @@
  * só administrador chega nela.
  */
 import { useEffect, useState } from "react";
-import { BookOpen, Check, Loader2, Plus, ShieldAlert, Trash2, X } from "lucide-react";
+import { BookOpen, Check, KeyRound, Loader2, Plus, ShieldAlert, Trash2, X } from "lucide-react";
 import { apiJson } from "../api/client";
 import { Button } from "../ds/primitives";
 
@@ -20,6 +20,7 @@ type Memoria = {
   origem: "pessoa" | "agente";
   revisado: number;
   interno: number;
+  fundamental: number;
   created_at: string;
 };
 
@@ -46,6 +47,7 @@ export function MemoriasDoAgente({ agenteId, agenteNome, onFechar }: {
   const [tipoNovo, setTipoNovo] = useState<"fato" | "regra">("fato");
   const [texto, setTexto] = useState("");
   const [interno, setInterno] = useState(false);
+  const [fundamental, setFundamental] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [prompt, setPrompt] = useState<string | null>(null);
 
@@ -70,10 +72,11 @@ export function MemoriasDoAgente({ agenteId, agenteNome, onFechar }: {
     try {
       await apiJson(`/agentes/${agenteId}/memorias`, {
         method: "POST",
-        body: JSON.stringify({ tipo: tipoNovo, conteudo: texto, interno }),
+        body: JSON.stringify({ tipo: tipoNovo, conteudo: texto, interno, fundamental }),
       });
       setTexto("");
       setInterno(false);
+      setFundamental(false);
       await carregar();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao salvar");
@@ -87,8 +90,15 @@ export function MemoriasDoAgente({ agenteId, agenteNome, onFechar }: {
     await carregar();
   }
 
-  async function apagar(id: string) {
-    await apiJson(`/agentes/memorias/${id}`, { method: "DELETE" });
+  async function apagar(id: string, ehFundamental = false) {
+    /* Esta é a única confirmação da tela, e é por um motivo: apagar o
+     * vínculo faz a agente tratar qualquer pessoa como trata o dono. */
+    if (ehFundamental && !confirm(
+      "Apagar isto faz a agente deixar de reconhecer quem você é — ela passa a tratar " +
+      "qualquer pessoa como trata você. Tem certeza?",
+    )) return;
+
+    await apiJson(`/agentes/memorias/${id}${ehFundamental ? "?confirmo=sim" : ""}`, { method: "DELETE" });
     await carregar();
   }
 
@@ -97,8 +107,9 @@ export function MemoriasDoAgente({ agenteId, agenteNome, onFechar }: {
     setPrompt(r.texto);
   }
 
-  const aRevisar = memorias.filter((m) => m.revisado === 0);
-  const valendo = memorias.filter((m) => m.revisado === 1);
+  const fundamentais = memorias.filter((m) => m.fundamental === 1);
+  const aRevisar = memorias.filter((m) => m.revisado === 0 && !m.fundamental);
+  const valendo = memorias.filter((m) => m.revisado === 1 && !m.fundamental);
   const porTipo = (t: Memoria["tipo"]) => valendo.filter((m) => m.tipo === t);
 
   return (
@@ -116,6 +127,26 @@ export function MemoriasDoAgente({ agenteId, agenteNome, onFechar }: {
 
         <div className="modal-corpo">
           {erro ? <p className="hub-card-status" data-tone="erro">{erro}</p> : null}
+
+          {fundamentais.length > 0 ? (
+            <section className="mem-fundamental">
+              <h4><KeyRound size={15} /> Quem ela é e a quem responde</h4>
+              <p className="mem-ajuda">
+                Isto vem antes de tudo no que o conector lê, e prevalece sobre qualquer outra
+                instrução. Ninguém muda conversando com ela.
+              </p>
+              {fundamentais.map((m) => (
+                <div className="mem-linha fundamental" key={m.id}>
+                  <div><p>{m.conteudo}</p></div>
+                  <div className="mem-acoes">
+                    <button type="button" title="Apagar" onClick={() => void apagar(m.id, true)}>
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </section>
+          ) : null}
 
           {/* A fila de revisão vem primeiro: é trabalho parado esperando
             * alguém, e some no meio da lista se não for destacada. */}
@@ -180,6 +211,23 @@ export function MemoriasDoAgente({ agenteId, agenteNome, onFechar }: {
                 </small>
               </span>
             </label>
+
+            {interno ? (
+              <label className="mem-interno fundo">
+                <input
+                  type="checkbox"
+                  checked={fundamental}
+                  onChange={(e) => setFundamental(e.target.checked)}
+                />
+                <span>
+                  <strong>Isto define quem ela é</strong>
+                  <small>
+                    Vai antes de tudo e prevalece sobre o resto. Use para o vínculo com você,
+                    não para fato comum — identidade no meio de trinta fatos vira detalhe.
+                  </small>
+                </span>
+              </label>
+            ) : null}
 
             {interno ? (
               /* O limite precisa estar na tela, no momento da decisão. Dito

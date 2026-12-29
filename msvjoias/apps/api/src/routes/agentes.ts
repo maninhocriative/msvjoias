@@ -174,12 +174,12 @@ export async function handleApagarAgente(env: Env, id: string): Promise<Response
 
 /* ===================== memórias ===================== */
 
-import { apresentacao, lembrar, memoriasAtivas, type Tipo } from "../agentes/memoria";
+import { apresentacao, textoDeIdentidade, lembrar, memoriasAtivas, type Tipo } from "../agentes/memoria";
 
 /** GET /agentes/:id/memorias — tudo, inclusive o que espera revisão. */
 export async function handleListarMemorias(env: Env, agenteId: string): Promise<Response> {
   const { results } = await env.DB.prepare(
-    `SELECT m.id, m.tipo, m.conteudo, m.customer_id, m.origem, m.revisado, m.interno,
+    `SELECT m.id, m.tipo, m.conteudo, m.customer_id, m.origem, m.revisado, m.interno, m.fundamental,
             m.criado_por, m.created_at, c.name AS cliente_nome
        FROM agent_memories m
        LEFT JOIN customers c ON c.id = m.customer_id
@@ -201,7 +201,8 @@ export async function handleCriarMemoria(
   env: Env, agenteId: string, request: Request, quem: string,
 ): Promise<Response> {
   const corpo = (await request.json().catch(() => ({}))) as {
-    tipo?: string; conteudo?: string; customer_id?: string | null; interno?: boolean;
+    tipo?: string; conteudo?: string; customer_id?: string | null;
+    interno?: boolean; fundamental?: boolean;
   };
 
   const tipos: Tipo[] = ["fato", "regra", "aprendizado", "cliente"];
@@ -221,7 +222,10 @@ export async function handleCriarMemoria(
       conteudo: String(corpo.conteudo ?? ""),
       customerId: corpo.customer_id ?? null,
       origem: "pessoa",
-      interno: corpo.interno === true,
+      interno: corpo.interno === true || corpo.fundamental === true,
+      /* Fundamental é sempre interna: identidade e vínculo não se contam ao
+       * cliente, e marcar uma sem a outra seria um descuido fácil. */
+      fundamental: corpo.fundamental === true,
       criadoPor: quem,
     });
     return jsonResponse({ ok: true, id: r.id });
@@ -254,7 +258,27 @@ export async function handleRevisarMemoria(
 }
 
 /** DELETE /agentes/memorias/:id */
-export async function handleApagarMemoria(env: Env, memoriaId: string): Promise<Response> {
+export async function handleApagarMemoria(
+  env: Env, memoriaId: string, confirmou: boolean,
+): Promise<Response> {
+  const linha = await env.DB.prepare(
+    "SELECT fundamental, conteudo FROM agent_memories WHERE id = ?",
+  ).bind(memoriaId).first<{ fundamental: number; conteudo: string }>();
+
+  if (!linha) return jsonResponse({ ok: true, jaNaoExistia: true });
+
+  /* Apagar uma regra de desconto custa uma venda. Apagar o vínculo faz a
+   * agente responder a qualquer um como se fosse o dono — por isso este
+   * exige um segundo gesto, e não só o clique na lixeira. */
+  if (linha.fundamental && !confirmou) {
+    return jsonResponse({
+      error: "Esta memória define quem a agente é e a quem ela responde. " +
+        "Para apagar, confirme: a agente passa a tratar qualquer pessoa como trata você.",
+      exigeConfirmacao: true,
+      conteudo: linha.conteudo,
+    }, { status: 409 });
+  }
+
   await env.DB.prepare("DELETE FROM agent_memories WHERE id = ?").bind(memoriaId).run();
   return jsonResponse({ ok: true });
 }
@@ -272,6 +296,8 @@ export async function handleVerPrompt(env: Env, agenteId: string): Promise<Respo
 
   return jsonResponse({
     texto: [
+      textoDeIdentidade(memorias),
+      "",
       apresentacao(agente.nome, agente.papel, agente.instrucoes),
       "",
       agente.instrucoes?.trim() || "",

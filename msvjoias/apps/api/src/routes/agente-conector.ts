@@ -8,7 +8,7 @@
  */
 import type { Env } from "../types";
 import { jsonResponse } from "../http/cors";
-import { apresentacao, comoTexto, lembrar, memoriasAtivas } from "../agentes/memoria";
+import { apresentacao, textoDeIdentidade, comoTexto, lembrar, memoriasAtivas } from "../agentes/memoria";
 
 type Agente = {
   id: string; nome: string; papel: string | null;
@@ -54,6 +54,8 @@ export async function handleVestirOAgente(
    * lê precisa montar. O conteúdo é o mesmo; a diferença é que instrução
    * espalhada em chaves vira sugestão, e em texto corrido vira ordem. */
   const partes = [
+    textoDeIdentidade(memorias),
+    "",
     apresentacao(agente.nome, agente.papel, agente.instrucoes),
     "",
     agente.instrucoes?.trim() || "",

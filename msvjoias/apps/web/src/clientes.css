@@ -1294,3 +1294,21 @@
 .mem-alerta svg { flex: 0 0 auto; margin-top: 1px; }
 
 .mem-etiqueta.interno { background: var(--warning-soft); color: var(--warning); }
+
+/* A memória que define quem ela é: tratada à parte, porque é. */
+.mem-fundamental {
+  background: linear-gradient(180deg, var(--accent-soft, var(--success-soft)), transparent);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.mem-fundamental h4 {
+  align-items: center;
+  color: var(--accent-text);
+  display: flex;
+  font-size: 13px;
+  gap: 7px;
+  margin: 0 0 6px;
+}
+.mem-linha.fundamental { background: var(--surface-panel); }
+.mem-interno.fundo { background: var(--surface-raised); margin-left: 22px; }
