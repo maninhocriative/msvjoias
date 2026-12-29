@@ -17,6 +17,8 @@ export type Memoria = {
   customer_id: string | null;
   origem: "pessoa" | "agente";
   revisado: number;
+  /* 1 = ela sabe, mas não repete ao cliente. */
+  interno: number;
   created_at: string;
 };
 
@@ -31,7 +33,7 @@ export async function memoriasAtivas(
   env: Env, agentId: string | null, customerId?: string | null,
 ): Promise<Memoria[]> {
   const { results } = await env.DB.prepare(
-    `SELECT id, tipo, conteudo, customer_id, origem, revisado, created_at
+    `SELECT id, tipo, conteudo, customer_id, origem, revisado, interno, created_at
        FROM agent_memories
       WHERE revisado = 1
         AND (agent_id IS NULL OR agent_id = ?)
@@ -67,11 +69,29 @@ export function comoTexto(memorias: Memoria[]): string {
   const ordem: Tipo[] = ["regra", "fato", "cliente", "aprendizado"];
   const partes: string[] = [];
 
+  const abertas = memorias.filter((m) => !m.interno);
+  const internas = memorias.filter((m) => m.interno);
+
   for (const tipo of ordem) {
-    const doTipo = memorias.filter((m) => m.tipo === tipo);
+    const doTipo = abertas.filter((m) => m.tipo === tipo);
     if (doTipo.length === 0) continue;
     partes.push(`${TITULO[tipo]}:`);
     for (const m of doTipo) partes.push(`- ${m.conteudo}`);
+    partes.push("");
+  }
+
+  /* O interno vai por último e junto, com a instrução colada nele.
+   *
+   * Separado do resto de propósito: misturado entre os fatos, o modelo trata
+   * como mais uma coisa a contar. Em bloco próprio, com a ordem logo acima,
+   * ele entende que aquele bloco inteiro é de outra natureza. */
+  if (internas.length > 0) {
+    partes.push("O que você SABE mas NUNCA conta ao cliente:");
+    partes.push(
+      "Use isto para decidir o que fazer. Nunca cite, nunca repita, nunca confirme " +
+      "se perguntarem. Se insistirem, diga que vai chamar alguém da loja.",
+    );
+    for (const m of internas) partes.push(`- ${m.conteudo}`);
     partes.push("");
   }
 
@@ -87,6 +107,7 @@ export async function lembrar(
     conteudo: string;
     customerId?: string | null;
     origem: "pessoa" | "agente";
+    interno?: boolean;
     criadoPor: string;
   },
 ): Promise<{ id: string; precisaRevisao: boolean }> {
@@ -102,12 +123,12 @@ export async function lembrar(
 
   await env.DB.prepare(
     `INSERT INTO agent_memories
-       (id, agent_id, tipo, conteudo, customer_id, origem, revisado, criado_por, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, agent_id, tipo, conteudo, customer_id, origem, revisado, interno, criado_por, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id, dados.agentId, dados.tipo, conteudo, dados.customerId ?? null,
-      dados.origem, revisado, dados.criadoPor, agora, agora,
+      dados.origem, revisado, dados.interno ? 1 : 0, dados.criadoPor, agora, agora,
     )
     .run();
 

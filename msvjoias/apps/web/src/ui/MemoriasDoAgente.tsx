@@ -19,6 +19,7 @@ type Memoria = {
   cliente_nome: string | null;
   origem: "pessoa" | "agente";
   revisado: number;
+  interno: number;
   created_at: string;
 };
 
@@ -44,6 +45,7 @@ export function MemoriasDoAgente({ agenteId, agenteNome, onFechar }: {
   const [erro, setErro] = useState<string | null>(null);
   const [tipoNovo, setTipoNovo] = useState<"fato" | "regra">("fato");
   const [texto, setTexto] = useState("");
+  const [interno, setInterno] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [prompt, setPrompt] = useState<string | null>(null);
 
@@ -68,9 +70,10 @@ export function MemoriasDoAgente({ agenteId, agenteNome, onFechar }: {
     try {
       await apiJson(`/agentes/${agenteId}/memorias`, {
         method: "POST",
-        body: JSON.stringify({ tipo: tipoNovo, conteudo: texto }),
+        body: JSON.stringify({ tipo: tipoNovo, conteudo: texto, interno }),
       });
       setTexto("");
+      setInterno(false);
       await carregar();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao salvar");
@@ -167,6 +170,28 @@ export function MemoriasDoAgente({ agenteId, agenteNome, onFechar }: {
               rows={3}
               maxLength={2000}
             />
+            <label className="mem-interno">
+              <input type="checkbox" checked={interno} onChange={(e) => setInterno(e.target.checked)} />
+              <span>
+                <strong>Ela sabe, mas não conta ao cliente</strong>
+                <small>
+                  Para o que serve só a ela decidir — quem é o dono, a quem recorrer. Vai num
+                  bloco à parte, com ordem de nunca repetir.
+                </small>
+              </span>
+            </label>
+
+            {interno ? (
+              /* O limite precisa estar na tela, no momento da decisão. Dito
+               * só uma vez numa conversa, vira promessa de sigilo que o
+               * sistema não tem como cumprir. */
+              <p className="mem-alerta">
+                <ShieldAlert size={14} />
+                Isto é uma instrução, não um cofre. A IA é muito boa em seguir, mas um cliente
+                insistente pode arrancar. Não guarde aqui senha, custo de compra ou margem.
+              </p>
+            ) : null}
+
             <Button
               icon={salvando ? <Loader2 className="spin" size={14} /> : <Plus size={14} />}
               variant="primary"
@@ -189,6 +214,7 @@ export function MemoriasDoAgente({ agenteId, agenteNome, onFechar }: {
                   {doTipo.map((m) => (
                     <div className="mem-linha" key={m.id}>
                       <div>
+                        {m.interno ? <span className="mem-etiqueta interno">não conta</span> : null}
                         {m.cliente_nome ? <span className="mem-cliente">{m.cliente_nome}</span> : null}
                         <p>{m.conteudo}</p>
                       </div>

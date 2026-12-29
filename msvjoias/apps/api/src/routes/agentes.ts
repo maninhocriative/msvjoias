@@ -179,7 +179,7 @@ import { apresentacao, lembrar, memoriasAtivas, type Tipo } from "../agentes/mem
 /** GET /agentes/:id/memorias — tudo, inclusive o que espera revisão. */
 export async function handleListarMemorias(env: Env, agenteId: string): Promise<Response> {
   const { results } = await env.DB.prepare(
-    `SELECT m.id, m.tipo, m.conteudo, m.customer_id, m.origem, m.revisado,
+    `SELECT m.id, m.tipo, m.conteudo, m.customer_id, m.origem, m.revisado, m.interno,
             m.criado_por, m.created_at, c.name AS cliente_nome
        FROM agent_memories m
        LEFT JOIN customers c ON c.id = m.customer_id
@@ -201,7 +201,7 @@ export async function handleCriarMemoria(
   env: Env, agenteId: string, request: Request, quem: string,
 ): Promise<Response> {
   const corpo = (await request.json().catch(() => ({}))) as {
-    tipo?: string; conteudo?: string; customer_id?: string | null; paraTodos?: boolean;
+    tipo?: string; conteudo?: string; customer_id?: string | null; interno?: boolean;
   };
 
   const tipos: Tipo[] = ["fato", "regra", "aprendizado", "cliente"];
@@ -221,6 +221,7 @@ export async function handleCriarMemoria(
       conteudo: String(corpo.conteudo ?? ""),
       customerId: corpo.customer_id ?? null,
       origem: "pessoa",
+      interno: corpo.interno === true,
       criadoPor: quem,
     });
     return jsonResponse({ ok: true, id: r.id });

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { apresentacao, comoTexto, type Memoria } from "./memoria";
 
-const mem = (tipo: Memoria["tipo"], conteudo: string): Memoria => ({
+const mem = (tipo: Memoria["tipo"], conteudo: string, interno = 0): Memoria => ({
   id: crypto.randomUUID(), tipo, conteudo,
-  customer_id: null, origem: "pessoa", revisado: 1, created_at: "2026-12-29",
+  customer_id: null, origem: "pessoa", revisado: 1, interno, created_at: "2026-12-29",
 });
 
 describe("as memórias viradas texto para o conector", () => {
@@ -68,5 +68,38 @@ describe("a linha de apresentação", () => {
     /* Só conta no começo: "lembre que você é a cara da loja" no meio das
      * instruções não é apresentação. */
     expect(apresentacao("Luna", null, "Fale bem. Lembre que você é a cara da loja.")).not.toBe("");
+  });
+});
+
+describe("o que ela sabe mas não conta", () => {
+  it("memória interna sai separada, com a ordem colada nela", () => {
+    /* Misturada entre os fatos, o modelo trata como mais uma coisa a contar.
+     * Em bloco próprio, com a instrução logo acima, ele entende que aquele
+     * bloco inteiro é de outra natureza. */
+    const t = comoTexto([
+      mem("fato", "a loja fica no centro"),
+      mem("fato", "o dono é o Thiago", 1),
+    ]);
+
+    expect(t).toContain("NUNCA conta ao cliente");
+    const posAviso = t.indexOf("NUNCA conta ao cliente");
+    expect(t.indexOf("o dono é o Thiago")).toBeGreaterThan(posAviso);
+    expect(t.indexOf("a loja fica no centro")).toBeLessThan(posAviso);
+  });
+
+  it("sem nenhuma interna, o aviso não aparece", () => {
+    const t = comoTexto([mem("fato", "a loja fica no centro")]);
+    expect(t).not.toContain("NUNCA conta");
+  });
+
+  it("o bloco interno diz o que fazer se insistirem", () => {
+    const t = comoTexto([mem("fato", "x", 1)]);
+    expect(t).toMatch(/chamar algu[ée]m da loja/i);
+  });
+
+  it("regra interna não vaza para a seção das regras abertas", () => {
+    const t = comoTexto([mem("regra", "nunca diga que é uma IA", 1)]);
+    const secaoAberta = t.slice(0, t.indexOf("NUNCA conta ao cliente"));
+    expect(secaoAberta).not.toContain("nunca diga que é uma IA");
   });
 });
