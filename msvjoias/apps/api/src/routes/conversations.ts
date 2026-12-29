@@ -1,3 +1,4 @@
+import { urlDeMidia } from "../services/url-assinada";
 import { jsonResponse } from "../http/cors";
 import { decifrar as decifrarSegredo } from "../services/secret-crypto";
 import { espelharNoCliente } from "./lead-labels";
@@ -84,13 +85,24 @@ export async function handleConversationMessages(env: Env, conversationId: strin
   const d1Messages = await fetchD1Messages(env, conversationId, before, limit);
   if (d1Messages.messages.length > 0 || !conversationId.startsWith("legacy:")) {
     const origin = new URL(request.url).origin;
-    const messages = d1Messages.messages.map((message) => {
+    const segredo = (env as any).SECRETS_MASTER_KEY as string | undefined;
+
+    /* O endereço da mídia é assinado e vence.
+     *
+     * A tag <img> não manda cabeçalho de autenticação, e por isso o
+     * endereço era aberto: quem tivesse a URL via a mídia de qualquer
+     * conversa, para sempre. Assinado, o navegador continua carregando
+     * direto e o endereço morre sozinho. */
+    const messages = await Promise.all(d1Messages.messages.map(async (message) => {
       const row = message as Record<string, unknown>;
-      if (!row.media_url && row.media_storage_key) {
-        return { ...row, media_url: origin + "/media/" + encodeURIComponent(String(row.media_storage_key)) };
+      if (!row.media_url && row.media_storage_key && segredo) {
+        return {
+          ...row,
+          media_url: await urlDeMidia(segredo, origin, String(row.media_storage_key)),
+        };
       }
       return row;
-    });
+    }));
     return jsonResponse({ messages, has_more: d1Messages.hasMore });
   }
 

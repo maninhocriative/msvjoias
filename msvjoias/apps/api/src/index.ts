@@ -1,3 +1,4 @@
+import { conferirAssinatura, urlDeMidia } from "./services/url-assinada";
 import { handleMetaWebhookGet, handleMetaWebhookPost } from "./routes/webhooks/meta";
 import { handleMcp, handleRecursoProtegido, naoAutorizado } from "./routes/mcp";
 import { vigiarGateway } from "./vigia";
@@ -359,7 +360,21 @@ export default {
 
     const mediaMatch = url.pathname.match(/^\/media\/(.+)$/);
     if (mediaMatch && request.method === "GET") {
-      return handleMediaGet(env, decodeURIComponent(mediaMatch[1]));
+      const key = decodeURIComponent(mediaMatch[1]!);
+
+      /* Dois caminhos: a tag <img> traz a assinatura na URL, porque não
+       * manda cabeçalho; quem chama pela API traz a sessão. */
+      const segredo = (env as any).SECRETS_MASTER_KEY as string | undefined;
+      let autorizado = Boolean(principal);
+
+      if (!autorizado && segredo) {
+        const r = await conferirAssinatura(
+          segredo, key, url.searchParams.get("e"), url.searchParams.get("s"),
+        );
+        autorizado = r.ok;
+      }
+
+      return handleMediaGet(env, key, autorizado);
     }
 
     const resourceMatch = url.pathname.match(/^\/resources\/([^/]+)$/);

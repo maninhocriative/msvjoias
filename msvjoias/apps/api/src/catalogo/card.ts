@@ -48,11 +48,15 @@ export function formatarPreco(cents: number): string {
 }
 
 /**
- * Monta a URL pública da foto.
+ * Monta o endereço da foto de catálogo, de agente ou de usuário.
  *
- * `/media/:key` já é servido sem autenticação — é o mesmo endereço que a
- * tela do catálogo usa. Derivar aqui, em vez de guardar a URL pronta,
- * garante que uma troca de foto apareça em todo lugar de uma vez.
+ * Estes ficam abertos de propósito, e a diferença é de natureza: foto de
+ * produto é material de divulgação — vai no card que o cliente recebe no
+ * WhatsApp, é feita para circular. O que NÃO fica aberto é a mídia de
+ * conversa, que passa por endereço assinado (ver `url-assinada`).
+ *
+ * Derivar aqui, em vez de guardar a URL pronta, garante que uma troca de
+ * foto apareça em todo lugar de uma vez.
  */
 export function urlDaImagem(base: string, imageKey: string | null): string | null {
   if (!imageKey) return null;

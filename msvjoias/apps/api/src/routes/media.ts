@@ -1,3 +1,4 @@
+import { urlDeMidia } from "../services/url-assinada";
 import { jsonResponse } from "../http/cors";
 import { extensionForContentType } from "../services/media-storage";
 import type { Env } from "../types";
@@ -25,9 +26,10 @@ export async function handleMediaUpload(env: Env, request: Request): Promise<Res
   });
 
   const url = new URL(request.url);
+  const segredo = (env as any).SECRETS_MASTER_KEY as string | undefined;
   return jsonResponse({
     key,
-    url: `${url.origin}/media/${encodeURIComponent(key)}`,
+    url: segredo ? await urlDeMidia(segredo, url.origin, key) : null,
     contentType,
     name: file.name,
     size: file.size
@@ -44,7 +46,31 @@ const EXECUTAVEIS = /^(text\/html|application\/xhtml|image\/svg|text\/xml|applic
 /* Imagem que a tela precisa ler em canvas (recorte do avatar, por exemplo). */
 const IMAGEM_SEGURA = /^image\/(jpeg|png|gif|webp|avif|bmp)$/i;
 
-export async function handleMediaGet(env: Env, key: string): Promise<Response> {
+/**
+ * Pastas cujo conteúdo pode ser servido sem assinatura.
+ *
+ * A separação é por natureza do arquivo, não por conveniência: foto de
+ * produto é feita para circular — vai no card que o cliente recebe no
+ * WhatsApp e ele guarda no celular. Já o que entra e sai de uma CONVERSA é
+ * de um cliente específico: foto que ele mandou, documento, áudio. Deixar
+ * isso aberto é publicar o arquivo de quem confiou na loja.
+ */
+const PASTAS_ABERTAS = /^(catalogo|produtos|agentes|usuarios|contatos|avatars)\//;
+
+function ehAberto(key: string): boolean {
+  return PASTAS_ABERTAS.test(key);
+}
+
+export async function handleMediaGet(
+  env: Env, key: string, autorizado: boolean,
+): Promise<Response> {
+  /* Sem assinatura válida e sem sessão, nem diz se o arquivo existe.
+   *
+   * 404 em vez de 403 de propósito: responder "sem permissão" confirma que
+   * aquele arquivo existe, e numa conversa de cliente a própria existência
+   * já é informação. */
+  if (!ehAberto(key) && !autorizado) return new Response("Not found", { status: 404 });
+
   const object = await env.MEDIA_BUCKET.get(key);
   if (!object) return new Response("Not found", { status: 404 });
 
