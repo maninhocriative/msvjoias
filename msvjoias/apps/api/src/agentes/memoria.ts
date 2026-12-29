@@ -1,0 +1,131 @@
+/**
+ * O que a Luna sabe, e como isso vira texto para o conector.
+ *
+ * A Luna não responde sozinha: quem escreve é o ChatGPT, pelo conector. Para
+ * ele responder COMO ela, precisa receber a persona e o que ela sabe antes
+ * de escrever — senão cada conversa começa do zero e a IA preenche o vazio
+ * com invenção, que em loja de joias vira preço e prazo que ninguém honra.
+ */
+import type { Env } from "../types";
+
+export type Tipo = "fato" | "regra" | "aprendizado" | "cliente";
+
+export type Memoria = {
+  id: string;
+  tipo: Tipo;
+  conteudo: string;
+  customer_id: string | null;
+  origem: "pessoa" | "agente";
+  revisado: number;
+  created_at: string;
+};
+
+/**
+ * O que o agente pode usar agora.
+ *
+ * Aprendizado não revisado fica de fora de propósito: memória que a IA
+ * escreveu e a IA lê de volta, sem ninguém olhar no meio, é como ela se
+ * convence do que inventou. Alguém precisa aprovar primeiro.
+ */
+export async function memoriasAtivas(
+  env: Env, agentId: string | null, customerId?: string | null,
+): Promise<Memoria[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT id, tipo, conteudo, customer_id, origem, revisado, created_at
+       FROM agent_memories
+      WHERE revisado = 1
+        AND (agent_id IS NULL OR agent_id = ?)
+        AND (customer_id IS NULL OR customer_id = ?)
+      ORDER BY
+        /* Regra primeiro: é o que trava a invenção, e o modelo presta mais
+         * atenção no começo do texto do que no meio. */
+        CASE tipo WHEN 'regra' THEN 0 WHEN 'fato' THEN 1 WHEN 'cliente' THEN 2 ELSE 3 END,
+        created_at`,
+  )
+    .bind(agentId, customerId ?? null)
+    .all<Memoria>();
+
+  return results ?? [];
+}
+
+const TITULO: Record<Tipo, string> = {
+  regra: "O que você NÃO pode fazer, em nenhuma hipótese",
+  fato: "O que é verdade sobre a loja",
+  cliente: "Sobre esta pessoa, de conversas anteriores",
+  aprendizado: "O que você já observou atendendo",
+};
+
+/**
+ * As memórias viradas texto, para entrar nas instruções.
+ *
+ * Agrupado por tipo e com título em cada grupo: uma lista corrida de trinta
+ * frases soltas faz o modelo tratar uma regra como se fosse curiosidade.
+ */
+export function comoTexto(memorias: Memoria[]): string {
+  if (memorias.length === 0) return "";
+
+  const ordem: Tipo[] = ["regra", "fato", "cliente", "aprendizado"];
+  const partes: string[] = [];
+
+  for (const tipo of ordem) {
+    const doTipo = memorias.filter((m) => m.tipo === tipo);
+    if (doTipo.length === 0) continue;
+    partes.push(`${TITULO[tipo]}:`);
+    for (const m of doTipo) partes.push(`- ${m.conteudo}`);
+    partes.push("");
+  }
+
+  return partes.join("\n").trim();
+}
+
+/** Grava uma memória. Aprendizado do agente nasce esperando revisão. */
+export async function lembrar(
+  env: Env,
+  dados: {
+    agentId: string | null;
+    tipo: Tipo;
+    conteudo: string;
+    customerId?: string | null;
+    origem: "pessoa" | "agente";
+    criadoPor: string;
+  },
+): Promise<{ id: string; precisaRevisao: boolean }> {
+  const conteudo = dados.conteudo.trim();
+  if (!conteudo) throw new Error("Memória vazia.");
+  if (conteudo.length > 2000) throw new Error("Memória longa demais; resuma em até 2000 letras.");
+
+  /* O que a pessoa escreve já vale. O que o agente anota espera revisão. */
+  const revisado = dados.origem === "pessoa" ? 1 : 0;
+
+  const id = crypto.randomUUID();
+  const agora = new Date().toISOString();
+
+  await env.DB.prepare(
+    `INSERT INTO agent_memories
+       (id, agent_id, tipo, conteudo, customer_id, origem, revisado, criado_por, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(
+      id, dados.agentId, dados.tipo, conteudo, dados.customerId ?? null,
+      dados.origem, revisado, dados.criadoPor, agora, agora,
+    )
+    .run();
+
+  return { id, precisaRevisao: revisado === 0 };
+}
+
+/**
+ * A linha de apresentação, só quando as instruções não se apresentam.
+ *
+ * Instrução de agente costuma começar por "Você é a Luna...". Acrescentar a
+ * nossa por cima faz o modelo ler a apresentação duas vezes, com palavras
+ * diferentes — e texto repetido com variação é a forma mais barata de fazer
+ * um modelo hesitar sobre quem ele é.
+ */
+export function apresentacao(nome: string, papel: string | null, instrucoes: string | null): string {
+  /* Sem \b depois: acento nao conta como caractere de palavra, entao nao ha
+   * fronteira entre "é" e o espaco, e a expressao nunca casava. */
+  const jaSeApresenta = /^\s*(voc[êe]\s+[ée]|eu\s+sou|me\s+chamo)(?=\s|$)/i.test(instrucoes ?? "");
+  if (jaSeApresenta) return "";
+  return `Você é ${nome}${papel ? `, ${papel}` : ""}, da MSV Joias / ACIUM.`;
+}

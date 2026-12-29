@@ -37,7 +37,11 @@ export type AuthPrincipal = {
 const rolePermissions: Record<AppRole, PermissionKey[]> = {
   master_admin: [...permissionKeys],
   admin: ["inbox", "customers", "catalog", "orders", "sales", "automations", "agents", "campaigns"],
-  gerente: ["inbox", "customers", "catalog", "orders", "sales", "automations", "agents", "campaigns", "users"],
+    /* Agentes saiu do gerente a pedido do Thiago, em 29/12.
+   *
+   * Quem edita a persona e as memorias decide o que a loja promete ao
+   * cliente, em nome dela, sem ninguem no meio. E decisao de dono. */
+  gerente: ["inbox", "customers", "catalog", "orders", "sales", "automations", "campaigns", "users"],
   gestor: ["inbox", "customers", "catalog", "orders", "sales", "campaigns"],
   vendedor: ["inbox", "customers", "catalog", "orders", "sales"]
 };

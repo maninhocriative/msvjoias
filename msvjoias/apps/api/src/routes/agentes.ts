@@ -56,11 +56,29 @@ export async function handleListarAgentes(env: Env, request: Request): Promise<R
   ).all<any>();
   const porNome = new Map((usos ?? []).map((u: any) => [u.agente, Number(u.conversas)]));
 
+  /* Quantas memórias cada um tem valendo, e quantas esperam revisão.
+   *
+   * Vai no card porque é o número que diz se o agente está pronto: ligado
+   * sem nenhuma memória quer dizer que a IA vai decidir sozinha o que
+   * prometer ao cliente. Memória sem agente (fato e regra) vale para todos. */
+  const { results: mem } = await env.DB.prepare(
+    `SELECT agent_id, SUM(revisado = 1) AS valendo, SUM(revisado = 0) AS a_revisar
+       FROM agent_memories GROUP BY agent_id`,
+  ).all<any>();
+
+  const deTodos = (mem ?? []).find((m: any) => m.agent_id === null);
+  const porAgente = new Map((mem ?? []).filter((m: any) => m.agent_id).map((m: any) => [m.agent_id, m]));
+
   return jsonResponse({
-    agentes: (results ?? []).map((l) => ({
-      ...montar(l, base),
-      conversas_agora: porNome.get(l.nome) ?? 0,
-    })),
+    agentes: (results ?? []).map((l) => {
+      const proprio = porAgente.get(l.id);
+      return {
+        ...montar(l, base),
+        conversas_agora: porNome.get(l.nome) ?? 0,
+        memorias: Number(deTodos?.valendo ?? 0) + Number(proprio?.valendo ?? 0),
+        memorias_a_revisar: Number(deTodos?.a_revisar ?? 0) + Number(proprio?.a_revisar ?? 0),
+      };
+    }),
   });
 }
 
@@ -152,4 +170,113 @@ export async function handleApagarAgente(env: Env, id: string): Promise<Response
 
   await env.DB.prepare("DELETE FROM agents WHERE id = ?").bind(id).run();
   return jsonResponse({ ok: true, nome: a.nome });
+}
+
+/* ===================== memórias ===================== */
+
+import { apresentacao, lembrar, memoriasAtivas, type Tipo } from "../agentes/memoria";
+
+/** GET /agentes/:id/memorias — tudo, inclusive o que espera revisão. */
+export async function handleListarMemorias(env: Env, agenteId: string): Promise<Response> {
+  const { results } = await env.DB.prepare(
+    `SELECT m.id, m.tipo, m.conteudo, m.customer_id, m.origem, m.revisado,
+            m.criado_por, m.created_at, c.name AS cliente_nome
+       FROM agent_memories m
+       LEFT JOIN customers c ON c.id = m.customer_id
+      WHERE m.agent_id IS NULL OR m.agent_id = ?
+      ORDER BY m.revisado, m.created_at DESC`,
+  ).bind(agenteId).all();
+
+  const linhas = results ?? [];
+  return jsonResponse({
+    memorias: linhas,
+    /* O que espera revisão vem separado: é a fila de trabalho de quem cuida
+     * do agente, e some no meio da lista se não for destacada. */
+    aRevisar: linhas.filter((m: any) => m.revisado === 0).length,
+  });
+}
+
+/** POST /agentes/:id/memorias — a pessoa escreve; já vale. */
+export async function handleCriarMemoria(
+  env: Env, agenteId: string, request: Request, quem: string,
+): Promise<Response> {
+  const corpo = (await request.json().catch(() => ({}))) as {
+    tipo?: string; conteudo?: string; customer_id?: string | null; paraTodos?: boolean;
+  };
+
+  const tipos: Tipo[] = ["fato", "regra", "aprendizado", "cliente"];
+  const tipo = tipos.includes(corpo.tipo as Tipo) ? (corpo.tipo as Tipo) : "fato";
+
+  if (tipo === "cliente" && !corpo.customer_id) {
+    return jsonResponse({ error: "Memória de cliente precisa do cliente." }, { status: 400 });
+  }
+
+  try {
+    const r = await lembrar(env, {
+      /* Fato e regra valem para todo agente: o endereço da loja não muda
+       * conforme quem atende, e copiar por agente faz as cópias
+       * envelhecerem em ritmos diferentes. */
+      agentId: tipo === "fato" || tipo === "regra" ? null : agenteId,
+      tipo,
+      conteudo: String(corpo.conteudo ?? ""),
+      customerId: corpo.customer_id ?? null,
+      origem: "pessoa",
+      criadoPor: quem,
+    });
+    return jsonResponse({ ok: true, id: r.id });
+  } catch (erro) {
+    return jsonResponse({ error: erro instanceof Error ? erro.message : "Falhou" }, { status: 400 });
+  }
+}
+
+/** PATCH /agentes/memorias/:id — aprovar o que o agente anotou, ou editar. */
+export async function handleRevisarMemoria(
+  env: Env, memoriaId: string, request: Request,
+): Promise<Response> {
+  const corpo = (await request.json().catch(() => ({}))) as { revisado?: boolean; conteudo?: string };
+  const campos: string[] = [];
+  const valores: unknown[] = [];
+
+  if (typeof corpo.revisado === "boolean") { campos.push("revisado = ?"); valores.push(corpo.revisado ? 1 : 0); }
+  if (typeof corpo.conteudo === "string") {
+    const texto = corpo.conteudo.trim();
+    if (!texto) return jsonResponse({ error: "Memória vazia." }, { status: 400 });
+    campos.push("conteudo = ?"); valores.push(texto.slice(0, 2000));
+  }
+  if (campos.length === 0) return jsonResponse({ error: "Nada a mudar." }, { status: 400 });
+
+  campos.push("updated_at = ?"); valores.push(new Date().toISOString());
+  valores.push(memoriaId);
+
+  await env.DB.prepare(`UPDATE agent_memories SET ${campos.join(", ")} WHERE id = ?`).bind(...valores).run();
+  return jsonResponse({ ok: true });
+}
+
+/** DELETE /agentes/memorias/:id */
+export async function handleApagarMemoria(env: Env, memoriaId: string): Promise<Response> {
+  await env.DB.prepare("DELETE FROM agent_memories WHERE id = ?").bind(memoriaId).run();
+  return jsonResponse({ ok: true });
+}
+
+/** GET /agentes/:id/prompt — o que o conector vai ler, para conferir na tela. */
+export async function handleVerPrompt(env: Env, agenteId: string): Promise<Response> {
+  const agente = await env.DB.prepare(
+    "SELECT nome, papel, instrucoes FROM agents WHERE id = ?",
+  ).bind(agenteId).first<{ nome: string; papel: string | null; instrucoes: string | null }>();
+
+  if (!agente) return jsonResponse({ error: "Agente não encontrado." }, { status: 404 });
+
+  const memorias = await memoriasAtivas(env, agenteId);
+  const { comoTexto } = await import("../agentes/memoria");
+
+  return jsonResponse({
+    texto: [
+      apresentacao(agente.nome, agente.papel, agente.instrucoes),
+      "",
+      agente.instrucoes?.trim() || "",
+      "",
+      comoTexto(memorias),
+    ].join("\n").replace(/\n{3,}/g, "\n\n").trim(),
+    memorias: memorias.length,
+  });
 }

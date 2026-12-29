@@ -39,6 +39,11 @@ import { publicarSeOGatewayMudou } from "./routes/render-automatico";
 import { handleWebhookGitHub } from "./routes/webhook-github";
 import {
   handleApagarAgente, handleAtualizarAgente, handleCriarAgente, handleListarAgentes,
+  handleListarMemorias,
+  handleCriarMemoria,
+  handleRevisarMemoria,
+  handleApagarMemoria,
+  handleVerPrompt
 } from "./routes/agentes";
 import {
   handleAlternarGatilho, handleAnaliseDaBase, handleAprovarCampanha, handleCriarCampanha,
@@ -508,6 +513,35 @@ export default {
       if (!principal?.permissions.agents) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
       return handleCriarAgente(env, request, principal);
     }
+    /* Memórias: o que o agente sabe.
+     *
+     * Mesma permissão da tela de agentes, conferida aqui e não só lá: é o
+     * texto que a IA vai seguir ao falar com cliente, e quem escreve nele
+     * decide o que a loja promete. */
+    const memoriasMatch = url.pathname.match(/^\/agentes\/([^/]+)\/memorias$/);
+    if (memoriasMatch) {
+      if (!principal?.permissions.agents) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
+      const agenteId = memoriasMatch[1]!;
+      if (request.method === "GET") return handleListarMemorias(env, agenteId);
+      if (request.method === "POST") {
+        return handleCriarMemoria(env, agenteId, request, principal.email ?? principal.id);
+      }
+    }
+
+    const promptMatch = url.pathname.match(/^\/agentes\/([^/]+)\/prompt$/);
+    if (promptMatch && request.method === "GET") {
+      if (!principal?.permissions.agents) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
+      return handleVerPrompt(env, promptMatch[1]!);
+    }
+
+    const umaMemoriaMatch = url.pathname.match(/^\/agentes\/memorias\/([^/]+)$/);
+    if (umaMemoriaMatch) {
+      if (!principal?.permissions.agents) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
+      const memoriaId = umaMemoriaMatch[1]!;
+      if (request.method === "PATCH") return handleRevisarMemoria(env, memoriaId, request);
+      if (request.method === "DELETE") return handleApagarMemoria(env, memoriaId);
+    }
+
     const agenteMatch = url.pathname.match(/^\/agentes\/([^/]+)$/);
     if (agenteMatch && request.method === "PATCH") {
       if (!principal?.permissions.agents) return jsonResponse({ error: "Sem acesso" }, { status: 403 });

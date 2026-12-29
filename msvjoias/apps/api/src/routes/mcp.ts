@@ -1,3 +1,4 @@
+import { handleAnotarNaMemoria, handleVestirOAgente } from "./agente-conector";
 import type { Env } from "../types";
 import type { AuthPrincipal, PermissionKey } from "../middleware/auth";
 import {
@@ -118,6 +119,45 @@ const FERRAMENTAS: Ferramenta[] = [
       additionalProperties: false,
     },
     permissao: "customers",
+  },
+  {
+    name: "vestir_o_agente",
+    title: "Saber quem você é antes de falar com cliente",
+    description:
+      "CHAME ISTO ANTES de escrever qualquer mensagem a um cliente. Devolve a persona do " +
+      "agente (como ele fala), as REGRAS que ele não pode quebrar e o que ele sabe sobre a " +
+      "loja. Sem isso você vai responder com o seu jeito e inventar preço, prazo e desconto " +
+      "que a loja não pratica. Se informar a conversa, vem também o que já se sabe do cliente.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        agente: { type: "string", description: "Nome do agente, por exemplo Luna. Sem isso, usa o que estiver ligado." },
+        conversa_id: { type: "string", description: "Para trazer junto o que se sabe desse cliente." },
+      },
+      additionalProperties: false,
+    },
+    permissao: "agents",
+  },
+  {
+    name: "anotar_na_memoria",
+    title: "Guardar algo que o agente aprendeu",
+    description:
+      "Guarda um fato para as próximas conversas, por exemplo a preferência de um cliente ou " +
+      "uma dúvida que aparece sempre. EXIGE permissão de escrita. O que você anota NÃO passa a " +
+      "valer na hora: fica esperando alguém revisar na tela de Agentes, porque memória que a " +
+      "IA escreve e a IA lê de volta sem ninguém olhar é como ela se convence do que inventou.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        conteudo: { type: "string", description: "Uma frase, direta. O que deve ser lembrado." },
+        tipo: { type: "string", enum: ["aprendizado", "cliente"], description: "cliente exige conversa_id." },
+        conversa_id: { type: "string", description: "De quem é, quando o tipo for cliente." },
+      },
+      required: ["conteudo"],
+      additionalProperties: false,
+    },
+    permissao: "agents",
+    escrita: true,
   },
   {
     name: "ler_conversa",
@@ -648,6 +688,25 @@ async function chamarFerramenta(
       case "cadastros_pendentes":
         r = await handleClientesPendentes(env, comoPedido(`/conector/clientes-pendentes?limit=${Number(args.limite) || 30}`));
         break;
+      case "vestir_o_agente": {
+        r = await handleVestirOAgente(env, {
+          nome: args.agente ? String(args.agente) : null,
+          conversaId: args.conversa_id ? String(args.conversa_id) : null,
+        });
+        break;
+      }
+      case "anotar_na_memoria": {
+        if (principal.conector && principal.somenteLeitura) {
+          return conteudoDeErro(pedido.id, "Este conector tem permissão apenas de leitura (escopo crm.read).");
+        }
+        r = await handleAnotarNaMemoria(env, {
+          conteudo: String(args.conteudo ?? ""),
+          tipo: args.tipo === "cliente" ? "cliente" : "aprendizado",
+          conversaId: args.conversa_id ? String(args.conversa_id) : null,
+          quem: principal.email ?? "conector",
+        });
+        break;
+      }
       case "ler_conversa": {
         const id = String(args.conversa_id ?? "");
         if (!id) return conteudoDeErro(pedido.id, "Informe conversa_id.");

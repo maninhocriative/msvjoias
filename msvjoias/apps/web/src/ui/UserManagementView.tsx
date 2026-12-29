@@ -45,7 +45,7 @@ const MODULOS: Record<string, string> = {
 const PADRAO: Record<string, string[]> = {
   master_admin: Object.keys(MODULOS),
   admin: ["inbox", "customers", "catalog", "orders", "sales", "automations", "agents", "campaigns"],
-  gerente: ["inbox", "customers", "catalog", "orders", "sales", "automations", "agents", "campaigns", "users"],
+  gerente: ["inbox", "customers", "catalog", "orders", "sales", "automations", "campaigns", "users"],
   gestor: ["inbox", "customers", "catalog", "orders", "sales", "campaigns"],
   vendedor: ["inbox", "customers", "catalog", "orders", "sales"],
 };

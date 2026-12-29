@@ -1,6 +1,7 @@
+import { MemoriasDoAgente } from "./MemoriasDoAgente";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Camera, MessageSquare, Plus, Power, RefreshCw, Trash2 } from "lucide-react";
+import { Bot, Camera, MessageSquare, Plus, Power, RefreshCw, Trash2 , BookOpen } from "lucide-react";
 import { API_URL, apiJson } from "../api/client";
 import { Badge, Button, Card, EmptyState, Field, Input, Page, PageBody } from "../ds/primitives";
 
@@ -17,7 +18,7 @@ import { Badge, Button, Card, EmptyState, Field, Input, Page, PageBody } from ".
 
 type Agente = {
   id: string; nome: string; papel: string | null; foto: string | null;
-  modelo: string; instrucoes: string | null; ativo: boolean;
+  modelo: string; instrucoes: string | null; ativo: boolean; memorias?: number;
   limite_conversas: number; conversas_agora: number;
   criado_por: string | null;
 };
@@ -32,6 +33,7 @@ const MODELOS = [
 export function AgentesView() {
   const queryClient = useQueryClient();
   const [abriuForm, setAbriuForm] = useState(false);
+  const [vendoMemorias, setVendoMemorias] = useState<{ id: string; nome: string } | null>(null);
   const [form, setForm] = useState({ nome: "", papel: "", modelo: "gpt-4.1-mini", instrucoes: "" });
   const [fotoKey, setFotoKey] = useState<string | null>(null);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
@@ -106,8 +108,9 @@ export function AgentesView() {
             <span className="camp-hero-eyebrow">Automação</span>
             <h1>Agentes de IA</h1>
             <p>
-              Quem atende no chat quando ninguém da equipe está. Todo agente nasce desligado —
-              ligar é o que permite que ele fale com cliente sozinho.
+              Quem o ChatGPT veste para falar com o cliente. Pelo conector, ele lê a persona e
+              as memórias daqui antes de escrever — é isso que impede a IA de inventar preço,
+              prazo e desconto que a loja não pratica.
             </p>
           </div>
           <div className="camp-hero-acoes">
@@ -119,7 +122,10 @@ export function AgentesView() {
           <dl className="camp-hero-numeros">
             <div className={ativos ? "destaque" : undefined}>
               <dt>Ligados</dt>
-              <dd>{ativos}<small>atendendo agora</small></dd>
+              {/* "atendendo agora" era mentira: sem chave de IA ninguém atende
+                * sozinho. O que o ligado significa hoje é que o conector pode
+                * vestir este agente. */}
+              <dd>{ativos}<small>o conector pode vestir</small></dd>
             </div>
             <div>
               <dt>Cadastrados</dt>
@@ -251,7 +257,10 @@ export function AgentesView() {
               </div>
 
               <dl className="agente-card-dados">
-                <div><dt>Modelo</dt><dd>{a.modelo}</dd></div>
+                {/* O modelo só vale se um dia houver chave de IA. Hoje quem
+                  * escreve é o ChatGPT pelo conector, então não é o número
+                  * que explica o agente. */}
+                <div><dt>Memórias</dt><dd>{a.memorias ?? 0}</dd></div>
                 <div>
                   <dt><MessageSquare size={11} /> Conversas</dt>
                   <dd>{a.conversas_agora}</dd>
@@ -265,6 +274,15 @@ export function AgentesView() {
               )}
 
               <div className="agente-card-acoes">
+                {/* Primeiro botão de propósito: antes de ligar, alguém precisa
+                  * ter ensinado o que ela pode prometer. */}
+                <Button
+                  size="sm"
+                  icon={<BookOpen size={14} />}
+                  onClick={() => setVendoMemorias({ id: a.id, nome: a.nome })}
+                >
+                  O que ela sabe
+                </Button>
                 <Button
                   size="sm"
                   icon={<Power size={14} />}
@@ -292,6 +310,13 @@ export function AgentesView() {
 
         {alternar.error ? <p className="camp-nota erro">{alternar.error.message}</p> : null}
         {apagar.error ? <p className="camp-nota erro">{apagar.error.message}</p> : null}
+        {vendoMemorias ? (
+          <MemoriasDoAgente
+            agenteId={vendoMemorias.id}
+            agenteNome={vendoMemorias.nome}
+            onFechar={() => { setVendoMemorias(null); void lista.refetch(); }}
+          />
+        ) : null}
       </PageBody>
     </Page>
   );

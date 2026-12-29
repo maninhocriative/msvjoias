@@ -116,11 +116,13 @@ describe("inventario", () => {
       "resumo_do_dia",
       "simular_campanha",
       "ver_produto",
+      "vestir_o_agente",
     ]);
   });
 
   it("so estas ferramentas escrevem", () => {
     expect([...escritas].sort()).toEqual([
+      "anotar_na_memoria",
       "cadastrar_cliente",
       "criar_campanha",
       "criar_pedido",
@@ -159,5 +161,39 @@ describe("acoes nao reimplementam regra", () => {
 
   it("pedido recusa pago maior que o total antes de gravar", () => {
     expect(mcp).toContain("O valor pago não pode passar do total do pedido.");
+  });
+});
+
+describe("as ferramentas do agente", () => {
+  const fonte = mcp;
+
+  it("vestir_o_agente só lê: não muda nada no sistema", () => {
+    const bloco = fonte.slice(fonte.indexOf('name: "vestir_o_agente"'), fonte.indexOf('name: "anotar_na_memoria"'));
+    expect(bloco).not.toContain("escrita: true");
+  });
+
+  it("anotar_na_memoria escreve, e por isso respeita o escopo do token", () => {
+    const bloco = fonte.slice(fonte.indexOf('name: "anotar_na_memoria"'), fonte.indexOf('name: "ler_conversa"'));
+    expect(bloco).toContain("escrita: true");
+
+    const despacho = fonte.slice(fonte.indexOf('case "anotar_na_memoria"'), fonte.indexOf('case "ler_conversa"'));
+    expect(despacho).toContain("somenteLeitura");
+  });
+
+  it("as duas exigem a permissão de agentes, que só administrador tem", () => {
+    const bloco = fonte.slice(fonte.indexOf('name: "vestir_o_agente"'), fonte.indexOf('name: "ler_conversa"'));
+    expect((bloco.match(/permissao: "agents"/g) ?? []).length).toBe(2);
+  });
+
+  it("a descrição manda vestir ANTES de falar com cliente", () => {
+    /* Se o modelo ler a descrição e não entender que é pré-requisito, ele
+     * responde com o jeito dele e inventa preço e prazo. */
+    const bloco = fonte.slice(fonte.indexOf('name: "vestir_o_agente"'), fonte.indexOf('name: "anotar_na_memoria"'));
+    expect(bloco).toMatch(/ANTES/);
+  });
+
+  it("anotar avisa que o que a IA escreve não vale na hora", () => {
+    const bloco = fonte.slice(fonte.indexOf('name: "anotar_na_memoria"'), fonte.indexOf('name: "ler_conversa"'));
+    expect(bloco).toMatch(/revisar|revisão/i);
   });
 });
