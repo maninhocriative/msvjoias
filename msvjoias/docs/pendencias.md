@@ -346,3 +346,50 @@ dados já existem em `customers.stage` e `stage_at`), depois Automações,
 Agentes IA e Usuários.
 
 Antes de parear o número da ACIUM: apagar as conversas de teste.
+
+---
+
+## 29/12/2026 — infraestrutura do gateway
+
+**A causa das quedas em deploy.** O Render iniciava o gateway por
+`npm start`. O SIGTERM parava no npm e nunca chegava ao processo: o
+desligamento limpo existia no código e nunca rodava, então cada publicação
+matava o gateway sem guardar a sessão. Corrigido para `node dist/index.js`
+**no painel do Render**, que manda sobre o `render.yaml` — o serviço foi
+criado pela interface, não por blueprint. Quem recriar o serviço, confira
+esse campo primeiro.
+
+**Provado em produção.** Número da ACIUM pareado às 17:04. Até 18:16 houve
+3 reinícios e nenhum `aguardando_qr`: toda volta em 4 a 5 segundos, sem QR.
+
+**Publicação automática.** Webhook do GitHub → `/webhooks/github` → API do
+Render. Filtra o caminho: dos últimos 20 commits, 11 não tocam o gateway, e
+publicar a cada push derrubaria o WhatsApp à toa. O cron de 5 minutos
+continua como rede.
+
+**Contas do GitHub, para não perder tempo de novo.** `maninhocriative` (sem
+S) é dono do repositório; `maninhocriativos` (com S) é a conta do token de
+push e lá dentro é só colaborador (`admin: false`). Tudo que pede admin —
+webhook, app, secret do repositório — só pela conta sem S.
+
+### Corrigido nesta rodada
+
+- Arquivo recebido do cliente não executa no navegador (`.html`, `.svg`)
+- Diário das quedas no D1, com código e decisão de cada mudança
+- Aviso de queda espera 3 minutos; só "conectado" cancela o relógio
+- QR só enquanto alguém espera (reiniciava a sessão a cada 26s, para sempre)
+- `/saude` diz a versão no ar, se está conectado e há quantos segundos
+- Endereço do contato vem do WhatsApp (`onWhatsApp`), não é montado na mão —
+  era por isso que a foto não vinha, a presença nunca chegava e o envio podia
+  sair para um endereço inexistente parecendo bem-sucedido
+- Telefone quebrado não entra, conferido no gateway e de novo no CRM
+- Defeito não tratado entrega a fila antes de sair
+- Cards do API Hub: card fechado uniforme + modal
+
+### Ainda aberto
+
+- Arquivo no R2 é servido sem sessão; a documentação pede sessão válida. Hoje
+  é público porque o WhatsApp baixa a imagem do card por essa URL.
+- Atualização automática da biblioteca (Anexo A da documentação)
+- API Key de IA no API Hub, para ligar a Luna
+- Validar o conector do ChatGPT
