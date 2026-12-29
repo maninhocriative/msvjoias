@@ -97,14 +97,19 @@ export async function handleCriarAgente(
   const ts = agora();
   await env.DB.prepare(
     `INSERT INTO agents (id, nome, papel, foto_key, modelo, instrucoes, ativo,
-                         limite_conversas, criado_por, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+                         limite_conversas, atende_cliente, criado_por, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
   ).bind(
     id, nome, String(corpo.papel ?? "").trim() || null,
     String(corpo.foto_key ?? "").trim() || null,
     String(corpo.modelo ?? "gpt-4.1-mini").trim(),
     String(corpo.instrucoes ?? "").trim() || null,
     Math.max(0, Math.round(Number(corpo.limite_conversas ?? 0))),
+    /* Agente pessoal fica FORA da fila por construcao, nao por instrucao:
+     * "nao atenda cliente" escrito no texto e recomendacao que o modelo
+     * segue quase sempre -- e quase sempre nao serve quando errar custa uma
+     * cliente da loja recebendo o tom errado. */
+    corpo.atende_cliente === false ? 0 : 1,
     principal.email || principal.id, ts, ts,
   ).run();
 
@@ -217,7 +222,13 @@ export async function handleCriarMemoria(
       /* Fato e regra valem para todo agente: o endereço da loja não muda
        * conforme quem atende, e copiar por agente faz as cópias
        * envelhecerem em ritmos diferentes. */
-      agentId: tipo === "fato" || tipo === "regra" ? null : agenteId,
+      /* Identidade é a exceção, e não é detalhe: ela diz QUEM o agente é e
+       * a quem pertence. Compartilhada, o vínculo escrito para um vale para
+       * todos — foi o que aconteceu aqui: uma agente pessoal nasceu já
+       * sabendo o que era para ser só da agente de loja. */
+      agentId: corpo.fundamental === true
+        ? agenteId
+        : tipo === "fato" || tipo === "regra" ? null : agenteId,
       tipo,
       conteudo: String(corpo.conteudo ?? ""),
       customerId: corpo.customer_id ?? null,

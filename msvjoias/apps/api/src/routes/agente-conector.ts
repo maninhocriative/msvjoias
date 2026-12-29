@@ -12,18 +12,22 @@ import { apresentacao, textoDeIdentidade, comoTexto, lembrar, memoriasAtivas } f
 
 type Agente = {
   id: string; nome: string; papel: string | null;
-  instrucoes: string | null; ativo: number;
+  instrucoes: string | null; ativo: number; atende_cliente: number;
 };
 
 /** O agente pedido pelo nome, ou o que estiver ligado. */
 async function acharAgente(env: Env, nome: string | null): Promise<Agente | null> {
   if (nome) {
     return env.DB.prepare(
-      "SELECT id, nome, papel, instrucoes, ativo FROM agents WHERE lower(nome) = lower(?)",
+      "SELECT id, nome, papel, instrucoes, ativo, atende_cliente FROM agents WHERE lower(nome) = lower(?)",
     ).bind(nome.trim()).first<Agente>();
   }
   return env.DB.prepare(
-    "SELECT id, nome, papel, instrucoes, ativo FROM agents WHERE ativo = 1 ORDER BY created_at LIMIT 1",
+    /* Sem nome, devolve quem atende cliente. O agente pessoal só vem se
+     * for chamado pelo nome — ninguém "cai" nele por engano. */
+    `SELECT id, nome, papel, instrucoes, ativo, atende_cliente
+       FROM agents WHERE ativo = 1 AND atende_cliente = 1
+      ORDER BY created_at LIMIT 1`,
   ).first<Agente>();
 }
 
@@ -39,6 +43,16 @@ export async function handleVestirOAgente(
   env: Env, pedido: { nome: string | null; conversaId: string | null },
 ): Promise<Response> {
   const agente = await acharAgente(env, pedido.nome);
+  if (agente && !agente.atende_cliente) {
+    /* Pedido explícito pelo nome: devolve, mas avisa. Quem chamou pode estar
+     * no meio de um atendimento e não perceber que trocou de registro. */
+    return jsonResponse({
+      ...(await montarResposta(env, agente, pedido.conversaId)),
+      avisoDeUso: `${agente.nome} é um agente pessoal e NÃO atende cliente. ` +
+        "Se você está respondendo a um cliente, use a agente de atendimento.",
+    });
+  }
+
   if (!agente) {
     return jsonResponse({
       error: pedido.nome
@@ -47,7 +61,14 @@ export async function handleVestirOAgente(
     }, { status: 404 });
   }
 
-  const customerId = pedido.conversaId ? await clienteDaConversa(env, pedido.conversaId) : null;
+  return jsonResponse(await montarResposta(env, agente, pedido.conversaId));
+}
+
+/** O que o conector recebe para vestir o agente. */
+async function montarResposta(
+  env: Env, agente: Agente, conversaId: string | null,
+): Promise<Record<string, unknown>> {
+  const customerId = conversaId ? await clienteDaConversa(env, conversaId) : null;
   const memorias = await memoriasAtivas(env, agente.id, customerId);
 
   /* Um texto só, pronto para ser seguido — e não um JSON de campos que quem
@@ -67,19 +88,20 @@ export async function handleVestirOAgente(
   if (!agente.ativo) {
     avisos.push(`${agente.nome} está DESLIGADA na tela de Agentes. Confirme antes de responder como ela.`);
   }
-  if (memorias.filter((m) => m.tipo === "regra").length === 0) {
+  if (agente.atende_cliente && memorias.filter((m) => m.tipo === "regra" && !m.fundamental).length === 0) {
     /* Sem regra escrita, a IA decide sozinha o que pode prometer. Em loja de
      * joias isso vira desconto e prazo que ninguém honra. */
     avisos.push("Nenhuma REGRA cadastrada. Não prometa desconto, prazo ou troca: pergunte antes.");
   }
 
-  return jsonResponse({
+  return {
     agente: agente.nome,
     ligado: Boolean(agente.ativo),
+    atendeCliente: Boolean(agente.atende_cliente),
     comoAgir: partes.join("\n").replace(/\n{3,}/g, "\n\n").trim(),
     memorias: memorias.length,
     avisos,
-  });
+  };
 }
 
 export async function handleAnotarNaMemoria(

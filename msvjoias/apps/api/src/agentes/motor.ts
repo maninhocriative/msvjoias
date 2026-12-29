@@ -40,7 +40,10 @@ export const EXPLICACAO: Record<Impedimento, string> = {
 /** O agente ligado que deve atender. Hoje é um só; a lista já permite mais. */
 export async function agenteDeplantao(env: Env): Promise<Agente | null> {
   return env.DB.prepare(
-    "SELECT * FROM agents WHERE ativo = 1 ORDER BY updated_at DESC LIMIT 1",
+    /* `atende_cliente = 1` não é detalhe: agente pessoal existe e fica
+     * ligado, e sem esta condição ele entraria na fila e responderia a uma
+     * cliente da loja com o tom que foi escrito para outra pessoa. */
+    "SELECT * FROM agents WHERE ativo = 1 AND atende_cliente = 1 ORDER BY updated_at DESC LIMIT 1",
   ).first<Agente>();
 }
 
