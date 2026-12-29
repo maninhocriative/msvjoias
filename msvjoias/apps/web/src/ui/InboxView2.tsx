@@ -1476,15 +1476,19 @@ function Avatar({ conversation }: { conversation: Conversation }) {
       ) : (
         <span className={`wa-avatar fallback ${conversation.channel}`}>{name.slice(0, 1).toUpperCase()}</span>
       )}
-      <span
-        className={`wa-presenca-ponto ${presenca}`}
-        title={
-          presenca === "online" ? "Online agora"
-            : presenca === "offline" ? "Offline"
-            : "Sem informação de presença"
-        }
-      />
-      <span className={`wa-avatar-channel ${conversation.channel}`}><ChannelIcon channel={conversation.channel} /></span>
+      {/* Sem informação de presença, nenhuma bolinha.
+        *
+        * Antes havia um ponto cinza apagado aqui, que não dizia nada e ficava
+        * mal encaixado: num avatar redondo, o canto do quadrado cai FORA do
+        * círculo. O ícone do canal também saiu do avatar — o canal já está
+        * escrito logo abaixo do nome, e duas bolinhas num avatar de 49px
+        * disputavam o mesmo espaço. */}
+      {presenca !== "nao-sei" ? (
+        <span
+          className={`wa-presenca-ponto ${presenca}`}
+          title={presenca === "online" ? "Online agora" : "Offline"}
+        />
+      ) : null}
     </span>
   );
 }

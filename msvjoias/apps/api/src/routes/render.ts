@@ -18,12 +18,12 @@ import { decifrar } from "../services/secret-crypto";
 
 const BASE = "https://api.render.com/v1";
 
-type Credenciais = { apiKey: string; serviceId: string; deployHook: string | null };
+export type Credenciais = { apiKey: string; serviceId: string; deployHook: string | null };
 
 /* Os segredos saem cifrados do banco e são abertos aqui, no Worker.
  * A API Key do Render nunca vai para o navegador: a tela fala com esta API,
  * e esta API fala com o Render — o mesmo desenho do gateway do WhatsApp. */
-async function credenciais(env: Env): Promise<Credenciais | null> {
+export async function credenciais(env: Env): Promise<Credenciais | null> {
   const masterKey = (env as any).SECRETS_MASTER_KEY as string | undefined;
   if (!masterKey) return null;
 
@@ -49,7 +49,7 @@ const semCartao = {
   error: "Card do Render não configurado. Preencha API Key e Service ID em Configurações > API Hub.",
 };
 
-async function chamar(
+export async function chamar(
   cred: Credenciais, caminho: string, init?: RequestInit,
 ): Promise<{ ok: boolean; status: number; corpo: unknown }> {
   const r = await fetch(`${BASE}${caminho}`, {

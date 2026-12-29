@@ -34,7 +34,8 @@ import {
 } from "./routes/integrations";
 import { handleClearResolvedErrors, handleErrors, handleReportError, handleResolveError } from "./routes/errors";
 import { handleFotoDoContato, handleWhatsAppDisconnect, handleWhatsAppQr, handleWhatsAppStatus } from "./routes/whatsapp-connection";
-import { handleRenderDeploy, handleRenderStatus } from "./routes/render";
+import { chamar, credenciais, handleRenderDeploy, handleRenderStatus } from "./routes/render";
+import { publicarSeOGatewayMudou } from "./routes/render-automatico";
 import {
   handleApagarAgente, handleAtualizarAgente, handleCriarAgente, handleListarAgentes,
 } from "./routes/agentes";
@@ -55,6 +56,18 @@ export default {
    */
   async scheduled(_evento: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(vigiarGateway(env));
+    /* O Render não recebe aviso de push: o repositório foi ligado por URL
+     * pública, sem a app do GitHub. Quem percebe que o gateway mudou somos
+     * nós. Só publica quando o código DELE muda — é um monorepo, e publicar
+     * a cada push derrubaria o WhatsApp na maioria das vezes à toa. */
+    ctx.waitUntil(
+      publicarSeOGatewayMudou(env, { credenciais: () => credenciais(env), chamar })
+        .then((r) => {
+          if (r.publicou) console.log(`[render] publiquei o gateway ${r.commit}`);
+          else console.log(`[render] não publiquei: ${r.motivo}`);
+        })
+        .catch((e) => console.error("[render] falhei ao conferir:", e)),
+    );
   },
 
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
