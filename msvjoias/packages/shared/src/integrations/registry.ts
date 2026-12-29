@@ -341,6 +341,17 @@ export const INTEGRACOES: Integracao[] = [
         required: false,
         workerSecret: false,
       },
+      {
+        key: "GITHUB_WEBHOOK_SECRET",
+        label: "Segredo do webhook",
+        type: "secret",
+        placeholder: "cole o mesmo valor nos dois lados",
+        /* Sem segredo a rota fica fechada: falta de configuracao nao pode
+         * virar porta aberta, ou qualquer um manda o gateway reiniciar. */
+        help: "Publica o gateway no instante do push, sem esperar os 5 minutos do CRM. No GitHub: Settings > Webhooks > Add webhook, Payload URL da rota /webhooks/github, Content type application/json, e este mesmo valor em Secret.",
+        required: false,
+        workerSecret: false,
+      },
     ],
   },
   {

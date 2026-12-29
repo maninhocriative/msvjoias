@@ -36,6 +36,7 @@ import { handleClearResolvedErrors, handleErrors, handleReportError, handleResol
 import { handleFotoDoContato, handleWhatsAppDisconnect, handleWhatsAppQr, handleWhatsAppStatus } from "./routes/whatsapp-connection";
 import { chamar, credenciais, handleRenderDeploy, handleRenderStatus } from "./routes/render";
 import { publicarSeOGatewayMudou } from "./routes/render-automatico";
+import { handleWebhookGitHub } from "./routes/webhook-github";
 import {
   handleApagarAgente, handleAtualizarAgente, handleCriarAgente, handleListarAgentes,
 } from "./routes/agentes";
@@ -83,6 +84,7 @@ export default {
 
     const isPublicRequest =
       url.pathname === "/webhooks/meta" ||
+      url.pathname === "/webhooks/github" ||
       (url.pathname.startsWith("/media/") && request.method === "GET") ||
       /* A foto do contato é lida por uma tag <img>, que não manda cabeçalho
        * de autenticação. É a mesma foto que qualquer um vê no WhatsApp ao
@@ -568,6 +570,17 @@ export default {
 
     /* O Render so para quem cuida da infraestrutura: a chave dali publica
      * codigo, e publicar codigo nao e tarefa de atendimento. */
+    if (url.pathname === "/webhooks/github" && request.method === "POST") {
+      return handleWebhookGitHub(env, request, async (commit) => {
+        const cred = await credenciais(env);
+        if (!cred) return;
+        await chamar(cred, `/services/${cred.serviceId}/deploys`, {
+          method: "POST",
+          body: JSON.stringify({ commitId: commit, clearCache: "do_not_clear" }),
+        });
+      });
+    }
+
     if (url.pathname === "/render/status" && request.method === "GET") {
       if (!principal?.permissions.settings) return jsonResponse({ error: "Sem acesso" }, { status: 403 });
       return handleRenderStatus(env);
