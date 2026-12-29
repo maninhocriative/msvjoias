@@ -188,13 +188,44 @@ if (config.enderecoExterno) {
   }, 10 * 60 * 1000);
 }
 
-for (const sinal of ["SIGTERM", "SIGINT"] as const) {
-  process.once(sinal, () => {
-    console.log(`[gateway] ${sinal}: encerrando`);
-    clearInterval(intervaloFila);
-    if (intervaloPing) clearInterval(intervaloPing);
-    servidor.close();
-    // guarda a sessão antes de sair, senão o próximo deploy pede QR de novo
-    void encerrar().finally(() => process.exit(0));
-  });
+/**
+ * Sai uma vez só, entregando o que dá antes.
+ *
+ * Um caminho de saída para os dois casos: o desligamento pedido pela
+ * hospedagem e o defeito que ninguém tratou. No segundo, o Node encerraria
+ * na hora e a mensagem que acabou de chegar se perderia — e a sessão ficaria
+ * defasada, pedindo QR no próximo deploy.
+ *
+ * Depois de um defeito desconhecido o processo PRECISA sair: continuar
+ * rodando deixa o servidor em estado incerto, e a hospedagem sobe outro.
+ */
+let saindo = false;
+
+function sair(codigo: number, motivo: string): void {
+  if (saindo) return; // um segundo defeito durante a saída não recomeça tudo
+  saindo = true;
+
+  console.log(`[gateway] ${motivo}: encerrando`);
+  clearInterval(intervaloFila);
+  if (intervaloPing) clearInterval(intervaloPing);
+  servidor.close();
+
+  /* Se algo prender a saída, sai mesmo assim. `unref` para este relógio não
+   * segurar o processo quando tudo correr bem. */
+  const desistir = setTimeout(() => process.exit(codigo), 25_000);
+  desistir.unref?.();
+
+  // guarda a sessão antes de sair, senão o próximo deploy pede QR de novo
+  void encerrar()
+    .catch((e) => console.error("[gateway] falhei ao encerrar:", e))
+    .finally(() => process.exit(codigo));
 }
+
+for (const sinal of ["SIGTERM", "SIGINT"] as const) {
+  process.once(sinal, () => sair(0, sinal));
+}
+
+/* Defeito que ninguém tratou sai pelo mesmo caminho, com código 1. */
+process.on("uncaughtException", (e) => sair(1, `defeito não tratado (${e.message})`));
+process.on("unhandledRejection", (e) =>
+  sair(1, `promessa recusada sem tratamento (${e instanceof Error ? e.message : String(e)})`));

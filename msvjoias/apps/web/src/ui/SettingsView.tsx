@@ -269,9 +269,12 @@ function CardIntegracao({ card, onMudou }: { card: Card; onMudou: () => void }) 
     }
   }
 
-  /* Quantos campos obrigatórios já têm valor. É o que o card resume. */
-  const obrigatorios = card.campos.filter((c) => c.required);
-  const prontos = obrigatorios.filter((c) => c.preenchido).length;
+  /* Quantos campos já têm valor, de todos — não só dos obrigatórios.
+   *
+   * Contando só os obrigatórios, um card cujos campos são todos opcionais
+   * resumia-se em "sem campos", como se não houvesse nada a configurar. */
+  const prontos = card.campos.filter((c) => c.preenchido).length;
+  const total = card.campos.length;
 
   /* O card fechado: igual para toda integração, por isso todos têm a mesma
    * altura. Os campos e os painéis grandes (QR do WhatsApp, deploy do Render)
@@ -302,9 +305,9 @@ function CardIntegracao({ card, onMudou }: { card: Card; onMudou: () => void }) 
         <div className="hub-card-resumo">
           <span className="hub-resumo-item">
             <KeyRound size={13} />
-            {obrigatorios.length === 0
+            {total === 0
               ? "sem campos"
-              : `${prontos} de ${obrigatorios.length} ${obrigatorios.length === 1 ? "campo" : "campos"}`}
+              : `${prontos} de ${total} ${total === 1 ? "campo" : "campos"}`}
           </span>
           {card.ultimoTeste?.em ? (
             <span className="hub-resumo-item" data-tone={card.ultimoTeste.ok ? "ok" : "erro"}>

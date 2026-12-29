@@ -194,3 +194,39 @@ describe("endereço do contato no WhatsApp", () => {
     expect(fn).toContain("[foto]");
   });
 });
+
+describe("saída do processo", () => {
+  const idx = () => readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+
+  it("defeito não tratado também entrega a fila antes de sair", () => {
+    const f = idx();
+    /* Sem isto o Node encerra na hora: a mensagem que acabou de chegar se
+     * perde e a sessão fica defasada, pedindo QR no próximo deploy. */
+    expect(f).toContain('process.on("uncaughtException"');
+    expect(f).toContain('process.on("unhandledRejection"');
+  });
+
+  it("depois de um defeito desconhecido o processo sai, não segue rodando", () => {
+    const f = idx();
+    const fn = f.slice(f.indexOf("function sair("), f.indexOf("for (const sinal of"));
+    expect(fn).toContain("process.exit(codigo)");
+  });
+
+  it("um segundo defeito durante a saída não recomeça tudo", () => {
+    expect(idx()).toContain("if (saindo) return;");
+  });
+
+  it("se algo prender a saída, sai mesmo assim", () => {
+    const f = idx();
+    const fn = f.slice(f.indexOf("function sair("), f.indexOf("for (const sinal of"));
+    expect(fn).toContain("setTimeout(() => process.exit(codigo), 25_000)");
+    /* `unref` para este relógio não segurar o processo quando tudo der certo. */
+    expect(fn).toContain("desistir.unref?.()");
+  });
+
+  it("sair nunca desloga: isso removeria o aparelho do celular", () => {
+    const f = idx();
+    const fn = f.slice(f.indexOf("function sair("), f.indexOf("for (const sinal of"));
+    expect(fn).not.toMatch(/logout/i);
+  });
+});
