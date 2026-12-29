@@ -1,0 +1,101 @@
+name: Atualizar WhatsApp
+
+# Procura versao nova da biblioteca do WhatsApp, testa, publica e desfaz se
+# a conexao nao firmar.
+#
+# Por que isto existe: biblioteca parada quebra sozinha quando o WhatsApp
+# muda o protocolo, e quem percebe e o cliente, nao o painel. No sistema de
+# referencia, uma versao com defeito derrubava a conexao a cada 50 minutos.
+#
+# Quem publica: o push dispara o webhook do GitHub, que chama o CRM, que
+# manda o Render publicar. Nao ha integracao do Render com o GitHub.
+
+on:
+  schedule:
+    - cron: "0 7 * * *" # 3h em Manaus
+  workflow_dispatch:
+    inputs:
+      so_testar:
+        description: "So testar, sem publicar"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+# Duas rodadas ao mesmo tempo publicariam versoes diferentes no mesmo servico.
+concurrency:
+  group: atualizar-whatsapp
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # O projeto vive em msvjoias/ dentro do repositório.
+      - run: pnpm install --frozen-lockfile
+        working-directory: msvjoias
+
+      # O gateway esta FORA do workspace pnpm (ver pnpm-workspace.yaml) e o
+      # Render o instala com npm, na pasta dele. Aqui e igual, de proposito:
+      # instalar diferente de producao testa outra coisa.
+      - run: npm install --prefix msvjoias/services/whatsapp-gateway --no-audit --no-fund
+
+      - id: versao
+        run: node msvjoias/scripts/atualizar-whatsapp.mjs escolher
+
+      - name: Instalar a versao nova
+        if: steps.versao.outputs.versao != ''
+        env:
+          NOVA: ${{ steps.versao.outputs.versao }}
+        # --save-exact: versao fixa, sem ^. Uma faixa deixaria o Render
+        # instalar outra coisa na proxima publicacao, sem passar por aqui.
+        run: npm install --prefix msvjoias/services/whatsapp-gateway --save-exact --no-audit --no-fund "@whiskeysockets/baileys@$NOVA"
+
+      - name: Testar
+        if: steps.versao.outputs.versao != '' || inputs.so_testar
+        run: |
+          npm run build --prefix msvjoias/services/whatsapp-gateway
+          npx vitest run --root msvjoias/services/whatsapp-gateway --passWithNoTests
+          pnpm --dir msvjoias test
+          node msvjoias/scripts/atualizar-whatsapp.mjs fumaca
+
+      - name: Publicar e conferir
+        if: steps.versao.outputs.versao != '' && !inputs.so_testar
+        env:
+          NOVA: ${{ steps.versao.outputs.versao }}
+          ATUAL: ${{ steps.versao.outputs.atual }}
+        run: |
+          git config user.name "Atualizador do WhatsApp"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add msvjoias/services/whatsapp-gateway
+          git commit -m "chore(whatsapp): biblioteca $ATUAL -> $NOVA (automatico)"
+          envio=$(git rev-parse HEAD)
+          git push
+
+          if node msvjoias/scripts/atualizar-whatsapp.mjs vigiar "$NOVA"; then exit 0; fi
+
+          echo "::error::A versao $NOVA nao firmou. Voltando para a $ATUAL."
+          git pull --rebase
+          git revert --no-edit "$envio"
+          # Anotada como recusada, senao a tarefa publica a mesma versao ruim
+          # toda noite.
+          echo "$NOVA" >> msvjoias/services/whatsapp-gateway/versoes-recusadas.txt
+          git add msvjoias/services/whatsapp-gateway/versoes-recusadas.txt
+          git commit --amend -m "revert(whatsapp): volta para $ATUAL, a $NOVA nao firmou (automatico)"
+          git push
+
+          node msvjoias/scripts/atualizar-whatsapp.mjs vigiar "$ATUAL" || true
+          # Falha de proposito: o GitHub avisa por e-mail.
+          exit 1
