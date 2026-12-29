@@ -2,13 +2,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { publicarSeOGatewayMudou } from "./render-automatico";
 import type { Env } from "../types";
 
-const env = {} as Env;
+const env = { DB: { prepare: () => ({ first: async () => null }) } } as unknown as Env;
 const acesso = { apiKey: "k", serviceId: "srv-1", deployHook: null };
 
 /** Responde o que o GitHub responderia, com o commit pedido. */
-function githubDevolve(sha: string | null, status = 200) {
+function githubDevolve(sha: string | null, status = 200, resta = "50") {
   vi.stubGlobal("fetch", vi.fn(async () =>
-    new Response(sha === null ? "[]" : JSON.stringify([{ sha }]), { status })));
+    new Response(sha === null ? "[]" : JSON.stringify([{ sha }]), {
+      status,
+      headers: { "x-ratelimit-remaining": resta },
+    })));
 }
 
 /** Um Render de mentira: devolve a lista de deploys e anota o que foi pedido. */
@@ -122,3 +125,35 @@ describe("publicar o gateway sozinho", () => {
 function chamalhes(urls: string[]): string {
   return urls.join(" ");
 }
+
+describe("quando o GitHub recusa", () => {
+  it("diz que o limite por IP estourou, e como resolver", async () => {
+    /* "não consegui ler o GitHub" não dizia nada: ficava impossível saber se
+     * era rede, repositório errado ou limite — e o limite tem conserto. */
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      new Response("{}", { status: 403, headers: { "x-ratelimit-remaining": "0" } })));
+    const { chamar, pedidos } = renderCom([antigo]);
+    const r = await publicarSeOGatewayMudou(env, { credenciais: async () => acesso, chamar });
+
+    expect(r).toMatchObject({ publicou: false });
+    expect((r as any).motivo).toContain("cadastre um token");
+    expect(pedidos.some((p) => p.corpo?.commitId)).toBe(false);
+  });
+
+  it("outro erro do GitHub aparece com o número", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 })));
+    const { chamar } = renderCom([antigo]);
+    const r = await publicarSeOGatewayMudou(env, { credenciais: async () => acesso, chamar });
+
+    expect((r as any).motivo).toContain("500");
+  });
+
+  it("caminho sem commit nenhum não vira publicação", async () => {
+    githubDevolve(null);
+    const { chamar, pedidos } = renderCom([antigo]);
+    const r = await publicarSeOGatewayMudou(env, { credenciais: async () => acesso, chamar });
+
+    expect(r.publicou).toBe(false);
+    expect(pedidos.some((p) => p.corpo?.commitId)).toBe(false);
+  });
+});

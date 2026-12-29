@@ -42,8 +42,10 @@ export type Resultado =
   | { publicou: false; motivo: string }
   | { publicou: true; commit: string; deployId: string | null };
 
-/** O último commit do ramo que mexeu no gateway. */
-async function commitDoGateway(token: string | null): Promise<string | null> {
+/** O último commit do ramo que mexeu no gateway, ou o porquê de não saber. */
+async function commitDoGateway(
+  token: string | null,
+): Promise<{ sha: string } | { erro: string }> {
   const url =
     `https://api.github.com/repos/${REPO}/commits` +
     `?path=${encodeURIComponent(CAMINHO_DO_GATEWAY)}&sha=${RAMO}&per_page=1`;
@@ -57,10 +59,42 @@ async function commitDoGateway(token: string | null): Promise<string | null> {
       ...(token ? { authorization: `Bearer ${token}` } : {}),
     },
   });
-  if (!r.ok) return null;
+  if (!r.ok) {
+    /* 403 com o limite zerado é o caso comum sem token: a API pública dá 60
+     * chamadas por hora POR IP, e os Workers da Cloudflare dividem IP com
+     * muita gente. "Não consegui ler o GitHub" sozinho não dizia nada. */
+    const resta = r.headers.get("x-ratelimit-remaining");
+    if (r.status === 403 && resta === "0") {
+      return {
+        erro: token
+          ? "limite do GitHub estourado para este token"
+          : "limite do GitHub por IP estourado; cadastre um token no card do GitHub",
+      };
+    }
+    return { erro: `GitHub respondeu ${r.status}` };
+  }
 
   const lista = (await r.json()) as Array<{ sha?: string }>;
-  return Array.isArray(lista) && lista[0]?.sha ? lista[0].sha : null;
+  const sha = Array.isArray(lista) && lista[0]?.sha ? lista[0].sha : null;
+  if (!sha) return { erro: "o GitHub não devolveu commit para este caminho" };
+  return { sha };
+}
+
+/** O token do card do GitHub, se houver. Sem ele o CRM tenta assim mesmo. */
+async function tokenDoGitHub(env: Env): Promise<string | null> {
+  const masterKey = (env as any).SECRETS_MASTER_KEY as string | undefined;
+  if (!masterKey) return null;
+  try {
+    const linha = await env.DB.prepare(
+      `SELECT value_encrypted FROM integration_secrets
+        WHERE provider = 'github' AND field_key = 'GITHUB_TOKEN'`,
+    ).first<{ value_encrypted: string | null }>();
+    if (!linha?.value_encrypted) return null;
+    const { decifrar } = await import("../services/secret-crypto");
+    return (await decifrar(masterKey, linha.value_encrypted)).trim() || null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -101,9 +135,10 @@ export async function publicarSeOGatewayMudou(
 
   const noAr: string | null = ultimo.commit?.id ?? null;
 
-  const token = ((env as any).GITHUB_TOKEN as string | undefined) ?? null;
-  const noRepo = await commitDoGateway(token);
-  if (!noRepo) return { publicou: false, motivo: "não consegui ler o GitHub" };
+  const token = ((env as any).GITHUB_TOKEN as string | undefined) ?? (await tokenDoGitHub(env));
+  const lido = await commitDoGateway(token);
+  if ("erro" in lido) return { publicou: false, motivo: lido.erro };
+  const noRepo = lido.sha;
 
   if (noAr && noAr === noRepo) {
     return { publicou: false, motivo: "o gateway no ar já é o do repositório" };

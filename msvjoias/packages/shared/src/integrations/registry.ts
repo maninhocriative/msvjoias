@@ -321,6 +321,29 @@ export const INTEGRACOES: Integracao[] = [
     fields: [],
   },
   {
+    provider: "github",
+    label: "GitHub (leitura do repositorio)",
+    description: "So para o CRM saber quando o codigo do gateway mudou e publicar sozinho. Nao escreve nada no repositorio.",
+    group: "infra",
+    docsUrl: "https://github.com/settings/tokens",
+    testable: true,
+    fields: [
+      {
+        key: "GITHUB_TOKEN",
+        label: "Token de leitura",
+        type: "secret",
+        placeholder: "ghp_...",
+        /* Sem token tambem funciona, mas mal: a API publica do GitHub da 60
+         * chamadas por hora POR IP, e os Workers da Cloudflare dividem IP
+         * com muita gente -- na pratica o limite ja chega estourado. Com
+         * token sao 5.000 por hora, contadas so para esta conta. */
+        help: "GitHub > Settings > Developer settings > Tokens. Nao precisa marcar nenhuma permissao: o repositorio e publico e o CRM so le. Sem token funciona, mas falha quando o limite por IP estoura.",
+        required: false,
+        workerSecret: false,
+      },
+    ],
+  },
+  {
     provider: "render",
     /* O nome precisa separar este card do card do WhatsApp.
      *
