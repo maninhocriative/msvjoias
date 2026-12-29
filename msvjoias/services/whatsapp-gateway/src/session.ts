@@ -583,10 +583,15 @@ export async function fotoDoContato(
   const s = sock;
   if (!s) return null;
 
-  const jid = `${telefone.replace(/\D/g, "")}@s.whatsapp.net`;
+  const jid = await enderecoNoWhatsApp(telefone);
+  if (!jid) return null;
+
   try {
     const url = await s.profilePictureUrl(jid, grande ? "image" : "preview");
-    if (!url) return null;
+    if (!url) {
+      console.log(`[foto] ${jid} não tem foto ou escondeu na privacidade`);
+      return null;
+    }
 
     const r = await fetch(url, { signal: AbortSignal.timeout(15_000) });
     if (!r.ok) return null;
@@ -595,8 +600,56 @@ export async function fotoDoContato(
       bytes: new Uint8Array(await r.arrayBuffer()),
       mime: r.headers.get("content-type") || "image/jpeg",
     };
-  } catch {
-    // sem foto, escondida, ou o link já venceu: para quem chama é o mesmo
+  } catch (erro) {
+    /* Antes este catch engolia tudo em silêncio, e "sem foto" ficava
+     * indistinguível de "deu erro". Quem olhava a tela via o mesmo círculo
+     * com a letra, sem jeito de saber qual dos dois era. */
+    console.log(`[foto] ${jid}: ${(erro as Error).message}`);
     return null;
   }
+}
+
+/**
+ * O endereço com que o contato existe no WhatsApp.
+ *
+ * Não dá para montar `numero@s.whatsapp.net` e torcer. Muitos celulares
+ * brasileiros estão no WhatsApp SEM o nono dígito, e muitos cadastros
+ * guardam COM. Perguntar pelo endereço errado devolve "não tem foto", que é
+ * indistinguível de um contato que de fato não tem — foi o que aconteceu
+ * aqui com um número de 12 dígitos.
+ *
+ * Quem sabe o endereço certo é o WhatsApp, e `onWhatsApp` responde isso.
+ * A resposta fica guardada: é uma consulta à rede do WhatsApp, e repeti-la a
+ * cada abertura de conversa é pedir para ser bloqueado.
+ */
+const enderecosConhecidos = new Map<string, string | null>();
+
+export async function enderecoNoWhatsApp(telefone: string): Promise<string | null> {
+  const numero = telefone.replace(/\D/g, "");
+  if (!numero) return null;
+
+  const guardado = enderecosConhecidos.get(numero);
+  if (guardado !== undefined) return guardado;
+
+  const s = sock;
+  if (!s) return `${numero}@s.whatsapp.net`;
+
+  let resposta: string | null = null;
+  try {
+    const achados = await s.onWhatsApp(numero);
+    const certo = achados?.find((a) => a.exists);
+    resposta = certo?.jid ?? null;
+    if (!resposta) console.log(`[foto] ${numero} não está no WhatsApp`);
+  } catch (erro) {
+    /* Falha de rede não é resposta: não guarda, para tentar de novo depois. */
+    console.log(`[foto] não consegui perguntar por ${numero}: ${(erro as Error).message}`);
+    return `${numero}@s.whatsapp.net`;
+  }
+
+  /* Mantém no máximo 500 endereços; o mais antigo sai. */
+  if (enderecosConhecidos.size >= 500) {
+    enderecosConhecidos.delete(enderecosConhecidos.keys().next().value!);
+  }
+  enderecosConhecidos.set(numero, resposta);
+  return resposta;
 }

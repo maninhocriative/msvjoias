@@ -143,3 +143,37 @@ describe("QR só enquanto alguém espera", () => {
     expect(rota.indexOf("marcarPedidoDeQr()")).toBeLessThan(rota.indexOf("getQr()"));
   });
 });
+
+describe("endereço do contato no WhatsApp", () => {
+  const sessao = () => readFileSync(new URL("./session.ts", import.meta.url), "utf8");
+
+  it("não monta o endereço na mão: pergunta ao WhatsApp", () => {
+    const f = sessao();
+    const fn = f.slice(f.indexOf("export async function fotoDoContato"), f.indexOf("export async function enderecoNoWhatsApp"));
+    /* Montar `numero@s.whatsapp.net` erra sempre que o cadastro e o WhatsApp
+     * discordam sobre o nono dígito — e o erro aparece como "sem foto". */
+    expect(fn).toContain("await enderecoNoWhatsApp(telefone)");
+    expect(fn).not.toMatch(/`\$\{telefone[^`]*@s\.whatsapp\.net`/);
+  });
+
+  it("guarda a resposta, para não perguntar a cada abertura de conversa", () => {
+    expect(sessao()).toContain("enderecosConhecidos.set(numero, resposta)");
+  });
+
+  it("falha de rede não vira resposta guardada", () => {
+    const f = sessao();
+    const fn = f.slice(f.indexOf("export async function enderecoNoWhatsApp"));
+    const catchBlock = fn.slice(fn.indexOf("} catch (erro) {"), fn.indexOf("/* Mantém no máximo"));
+    expect(catchBlock).not.toContain("enderecosConhecidos.set");
+  });
+
+  it("o cache não cresce sem limite", () => {
+    expect(sessao()).toContain("enderecosConhecidos.size >= 500");
+  });
+
+  it("'sem foto' deixou de ser indistinguível de 'deu erro'", () => {
+    const f = sessao();
+    const fn = f.slice(f.indexOf("export async function fotoDoContato"), f.indexOf("export async function enderecoNoWhatsApp"));
+    expect(fn).toContain("[foto]");
+  });
+});
