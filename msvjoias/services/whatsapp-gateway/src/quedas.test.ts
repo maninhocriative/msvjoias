@@ -95,3 +95,51 @@ describe("espera antes de avisar", () => {
     expect(fonte).not.toContain('void alertar({ tipo: "queda"');
   });
 });
+
+describe("rota de saúde", () => {
+  /* O Anexo A da documentação decide manter ou desfazer uma publicação por
+   * estes três campos. Sem eles, "publicado" é confundido com "funcionando". */
+  it("devolve versão, conectado e conectadoHa", () => {
+    const fonte = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+    const rota = fonte.slice(fonte.indexOf('app.get("/saude"'), fonte.indexOf('app.get("/status"'));
+    expect(rota).toContain("versao:");
+    expect(rota).toContain("conectado:");
+    expect(rota).toContain("conectadoHa:");
+  });
+
+  it("não revela o número pareado", () => {
+    const fonte = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+    const rota = fonte.slice(fonte.indexOf('app.get("/saude"'), fonte.indexOf('app.get("/status"'));
+    expect(rota).not.toContain("numeroPareado");
+    expect(rota).not.toMatch(/telefone/i);
+  });
+
+  it("conectadoHa é null quando não está conectado", () => {
+    const fonte = readFileSync(new URL("./session.ts", import.meta.url), "utf8");
+    expect(fonte).toContain('status === "conectado" && conectadoEm !== null');
+  });
+});
+
+describe("QR só enquanto alguém espera", () => {
+  const sessao = () => readFileSync(new URL("./session.ts", import.meta.url), "utf8");
+
+  it("o vigia para quando ninguém está na tela", () => {
+    expect(sessao()).toContain("if (!alguemEsperaOQr()) {");
+  });
+
+  it("um minuto é a janela de quem espera", () => {
+    expect(sessao()).toContain("ESPERANDO_O_QR_MS = 60_000");
+  });
+
+  it("voltar à tela com código vencido reinicia na hora", () => {
+    const f = sessao();
+    const fn = f.slice(f.indexOf("export function marcarPedidoDeQr"), f.indexOf("const alguemEsperaOQr"));
+    expect(fn).toContain("void iniciar();");
+  });
+
+  it("a rota do QR marca o pedido antes de responder", () => {
+    const idx = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+    const rota = idx.slice(idx.indexOf('app.get("/qr"'), idx.indexOf('app.get("/foto'));
+    expect(rota.indexOf("marcarPedidoDeQr()")).toBeLessThan(rota.indexOf("getQr()"));
+  });
+});

@@ -1,10 +1,11 @@
+import { readFileSync } from "node:fs";
 import cors from "cors";
 import express from "express";
 import { config, conferirConfig } from "./config.js";
 import { ligarFila, rodarUmaVez } from "./fila.js";
 import { estadoDoRitmo } from "./ritmo.js";
 import { enviarTexto, jidDe } from "./sender.js";
-import { desconectar, encerrar, fotoDoContato, getQr, getQrIdadeMs, getSocket, getStatus, iniciar } from "./session.js";
+import { desconectar, encerrar, fotoDoContato, getQr, getQrIdadeMs, getSocket, getStatus, iniciar, conectadoHaSegundos, marcarPedidoDeQr } from "./session.js";
 
 /**
  * Gateway do WhatsApp da MSV Joias.
@@ -18,6 +19,20 @@ import { desconectar, encerrar, fotoDoContato, getQr, getQrIdadeMs, getSocket, g
  */
 
 conferirConfig();
+
+/* A versão da biblioteca do WhatsApp, lida uma vez ao ligar.
+ *
+ * Sem ela, não dá para saber qual versão está de fato no ar depois de uma
+ * publicação — e foi uma versão com defeito que derrubou a conexão a cada
+ * 50 minutos no sistema que serviu de referência. */
+const versaoDaBiblioteca: string = (() => {
+  try {
+    const url = new URL("../node_modules/@whiskeysockets/baileys/package.json", import.meta.url);
+    return JSON.parse(readFileSync(url, "utf8")).version ?? "desconhecida";
+  } catch {
+    return "desconhecida";
+  }
+})();
 
 const app = express();
 app.use(express.json({ limit: "2mb" }));
@@ -43,8 +58,18 @@ app.use((req, res, next) => {
   return next();
 });
 
+/* Aberta de propósito: é o que o vigia externo visita e o que decide se uma
+ * versão nova da biblioteca se firmou. Não devolve o número pareado. */
 app.get("/saude", (_req, res) => {
-  res.json({ ok: true, servico: "msvjoias-whatsapp-gateway", status: getStatus().status });
+  const agora = getStatus();
+  res.json({
+    ok: true,
+    servico: "msvjoias-whatsapp-gateway",
+    status: agora.status,
+    versao: versaoDaBiblioteca,
+    conectado: agora.status === "conectado",
+    conectadoHa: conectadoHaSegundos(),
+  });
 });
 
 /** O CRM lê daqui o estado da conexão. O formato é o que a tela já espera. */
@@ -53,6 +78,8 @@ app.get("/status", (_req, res) => {
 });
 
 app.get("/qr", (_req, res) => {
+  /* Alguém abriu a tela: a partir daqui vale gerar código novo. */
+  marcarPedidoDeQr();
   const estado = getStatus();
   // idadeMs deixa a tela saber quanto resta deste codigo, em vez de chutar
   res.json({

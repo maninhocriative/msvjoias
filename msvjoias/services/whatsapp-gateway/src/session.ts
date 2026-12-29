@@ -55,6 +55,35 @@ let seguidasDoCodigo = 0;
  * sempre haja um codigo vivo enquanto alguem espera. */
 let vigiaDoQr: NodeJS.Timeout | null = null;
 const VALIDADE_DO_QR_MS = 25_000;
+
+/**
+ * Quando alguém pediu o QR pela última vez.
+ *
+ * Sem isto o vigia reiniciava a sessão a cada 25 segundos para sempre, mesmo
+ * com ninguém na tela: um número que ninguém vai parear hoje mantinha o
+ * servidor girando a noite inteira. Um código novo só faz sentido enquanto
+ * alguém está com o celular na mão.
+ */
+let ultimoPedidoDeQr = 0;
+const ESPERANDO_O_QR_MS = 60_000;
+
+/** A tela pediu o QR: há alguém esperando no último minuto. */
+export function marcarPedidoDeQr(): void {
+  const primeiroEmMuitoTempo = !alguemEsperaOQr();
+  ultimoPedidoDeQr = Date.now();
+
+  /* O vigia desarma quando ninguém olha. Se a tela voltou e o código que
+   * está guardado já venceu, não adianta esperar o próximo ciclo: reinicia
+   * agora, senão a pessoa fica olhando um código morto. */
+  if (!primeiroEmMuitoTempo) return;
+  if (status !== "aguardando_qr") return;
+  if (qrEm !== null && Date.now() - qrEm <= VALIDADE_DO_QR_MS) { armarVigiaDoQr(); return; }
+  qrAtual = null;
+  qrEm = null;
+  void iniciar();
+}
+
+const alguemEsperaOQr = () => Date.now() - ultimoPedidoDeQr <= ESPERANDO_O_QR_MS;
 let erro: string | null = null;
 let abrindo: Promise<void> | null = null;
 let restaurou = false;
@@ -66,6 +95,18 @@ export const getStatus = () => ({ status, error: erro, qrReady: qrAtual !== null
 export const getQr = () => qrAtual;
 /** Ha quantos ms este QR existe. null quando nao ha QR. */
 export const getQrIdadeMs = () => (qrEm === null ? null : Date.now() - qrEm);
+
+/**
+ * Há quantos segundos a conexão atual está aberta, ou null se não está.
+ *
+ * "Publicado" não quer dizer "funcionando": o serviço sobe e responde mesmo
+ * com o WhatsApp desconectado. Quem decide se uma versão nova vale é este
+ * número — conectar não basta, tem de ficar de pé.
+ */
+export const conectadoHaSegundos = () =>
+  status === "conectado" && conectadoEm !== null
+    ? Math.floor((Date.now() - conectadoEm) / 1000)
+    : null;
 
 /**
  * Anota a mudança de estado no diário do CRM.
@@ -150,6 +191,14 @@ function armarVigiaDoQr(): void {
   vigiaDoQr = setInterval(() => {
     if (status !== "aguardando_qr" || qrEm === null) { pararVigiaDoQr(); return; }
     if (Date.now() - qrEm <= VALIDADE_DO_QR_MS) return;
+
+    /* Código vencido, mas ninguém está olhando: para o vigia e espera o
+     * próximo pedido da tela, que gera um código novo na hora. */
+    if (!alguemEsperaOQr()) {
+      console.log("[sessao] QR venceu e ninguém está na tela; espero alguém pedir");
+      pararVigiaDoQr();
+      return;
+    }
 
     /* Codigo vencido e nenhum novo veio: o Baileys desistiu. Reiniciar e o
      * unico jeito de arrancar um codigo novo dele. Nao conta tentativa --
