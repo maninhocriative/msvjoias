@@ -1,3 +1,4 @@
+import { vigiarONumero } from "./seguranca/vigia";
 import { rodarCampanhas } from "./campanhas/envio";
 import { avisarODonoSePreciso } from "./agentes/aviso";
 import { conferirAssinatura, urlDeMidia } from "./services/url-assinada";
@@ -36,7 +37,7 @@ import {
   handlePushIntegration, handleRevealIntegration, handleSaveIntegration, handleTestIntegration,
 } from "./routes/integrations";
 import { handleClearResolvedErrors, handleErrors, handleReportError, handleResolveError } from "./routes/errors";
-import { handleFotoDoContato, handleWhatsAppDisconnect, handleWhatsAppQr, handleWhatsAppStatus } from "./routes/whatsapp-connection";
+import { desconectarNumero, handleFotoDoContato, handleWhatsAppDisconnect, handleWhatsAppQr, handleWhatsAppStatus } from "./routes/whatsapp-connection";
 import { chamar, credenciais, handleRenderDeploy, handleRenderStatus } from "./routes/render";
 import { publicarSeOGatewayMudou } from "./routes/render-automatico";
 import { handleWebhookGitHub } from "./routes/webhook-github";
@@ -104,6 +105,19 @@ export default {
           else console.log(`[campanha] nada saiu: ${r.motivo}`);
         })
         .catch((e) => console.error("[campanha] falhei:", e)),
+    );
+
+    /* O vigia do número roda ANTES de tudo o que pode mandar mensagem.
+     *
+     * Rodar depois deixaria a janela aberta: o ciclo em que o padrão se
+     * fecha seria também o ciclo em que mais uma mensagem sai. */
+    ctx.waitUntil(
+      vigiarONumero(env, () => desconectarNumero(env))
+        .then((r) => {
+          if (r.desligou) console.warn(`[vigia] número DESLIGADO: ${r.motivo}`);
+          else if (r.sinais.length > 0) console.log(`[vigia] ${r.sinais.length} sinal(is) anotado(s)`);
+        })
+        .catch((e) => console.error("[vigia] falhei:", e)),
     );
   },
 

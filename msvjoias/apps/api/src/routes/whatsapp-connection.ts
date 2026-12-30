@@ -107,19 +107,23 @@ export async function handleWhatsAppQr(env: Env): Promise<Response> {
 
   try {
     const r = await chamarGateway(gw, "/qr");
-    const c = r.corpo as { qrDataUrl?: string | null; status?: string; idadeMs?: number | null };
+    const c = r.corpo as { qrDataUrl?: string | null; status?: string; idadeMs?: number | null; restaS?: number | null };
     if (!r.ok) return jsonResponse({ error: `Gateway respondeu HTTP ${r.status}`, detalhe: c }, { status: 502 });
 
-    /* Quanto ainda resta DESTE codigo.
+    /* Quanto resta DESTE código, dito pelo gateway.
      *
-     * Antes devolviamos 20 fixo, o que e um palpite: o codigo entregue podia
-     * ter nascido ha 19 segundos e morrer na mao de quem apontou a camera.
-     * Com a idade que o gateway informa, a conta e a de verdade. */
-    const VIDA_DO_QR_S = 20;
+     * O CRM calculava com uma constante própria de 20 segundos, enquanto o
+     * gateway trabalha com 25 — dois números para a mesma coisa, e um deles
+     * sempre errado. Agora quem conta é quem sabe; aqui só repassa.
+     *
+     * O `idadeMs` continua servindo de reserva para um gateway antigo, que
+     * ainda não manda `restaS`. */
     const idadeS = typeof c?.idadeMs === "number" ? Math.floor(c.idadeMs / 1000) : null;
-    const restante = c?.qrDataUrl
-      ? (idadeS === null ? VIDA_DO_QR_S : Math.max(0, VIDA_DO_QR_S - idadeS))
-      : null;
+    const restante = typeof c?.restaS === "number"
+      ? c.restaS
+      : c?.qrDataUrl
+        ? (idadeS === null ? null : Math.max(0, 25 - idadeS))
+        : null;
 
     return jsonResponse({
       qrDataUrl: c?.qrDataUrl ?? null,
@@ -201,4 +205,20 @@ export async function handleFotoDoContato(env: Env, telefone: string): Promise<R
   } catch {
     return jsonResponse({ error: "não consegui buscar a foto" }, { status: 502 });
   }
+}
+
+/**
+ * Desconecta o número sem passar por rota de usuário.
+ *
+ * Existe para o vigia: quando o padrão de risco aparece, desligar não pode
+ * depender de alguém clicar. Não desloga — só encerra a conexão, então o
+ * número volta sozinho quando alguém pedir o QR, sem perder o pareamento no
+ * celular.
+ */
+export async function desconectarNumero(env: Env): Promise<void> {
+  const gw = await lerGateway(env);
+  if (!gw) throw new Error("gateway não configurado");
+
+  const r = await chamarGateway(gw, "/disconnect", { method: "POST" }, 8_000);
+  if (!r.ok) throw new Error(`gateway respondeu ${r.status}`);
 }

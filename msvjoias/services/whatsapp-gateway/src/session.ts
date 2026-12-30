@@ -113,6 +113,19 @@ export const esperarPeloQr = (prazoMs = 12_000) => esperaDoQr.esperar(prazoMs);
 export const getQrIdadeMs = () => (qrEm === null ? null : Date.now() - qrEm);
 
 /**
+ * Quantos segundos este código ainda vale.
+ *
+ * Quem responde é o gateway, não quem pergunta: a validade é uma constante
+ * daqui, e o CRM calculava com um palpite próprio — vinte segundos contra os
+ * vinte e cinco usados aqui. Dois números para a mesma coisa é um que vai
+ * ficar errado.
+ */
+export const getQrRestaS = (): number | null => {
+  if (qrEm === null || qrAtual === null) return null;
+  return Math.max(0, Math.ceil((VALIDADE_DO_QR_MS - (Date.now() - qrEm)) / 1000));
+};
+
+/**
  * Há quantos segundos a conexão atual está aberta, ou null se não está.
  *
  * "Publicado" não quer dizer "funcionando": o serviço sobe e responde mesmo
