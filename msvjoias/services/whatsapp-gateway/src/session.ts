@@ -65,6 +65,16 @@ const VALIDADE_DO_QR_MS = 25_000;
  * alguém está com o celular na mão.
  */
 let ultimoPedidoDeQr = 0;
+
+/**
+ * Quantas vezes aceitamos cair e voltar dentro de uma hora.
+ *
+ * Nenhum celular de verdade reconecta dez vezes por hora. Passar disso é o
+ * que faz o WhatsApp olhar o número como automação — e foi o que aconteceu.
+ */
+const MAXIMO_DE_TENTATIVAS_POR_HORA = 10;
+let tentativasNaHora = 0;
+let inicioDaJanela = Date.now();
 const ESPERANDO_O_QR_MS = 60_000;
 
 /** A tela pediu o QR: há alguém esperando no último minuto. */
@@ -296,6 +306,8 @@ async function abrirDeVerdade(): Promise<void> {
       seguidasDoCodigo = 0;
       pararVigiaDoQr();
       tentativas = 0;
+      tentativasNaHora = 0;
+      inicioDaJanela = Date.now();
       numeroPareado = digitosDoJid(sock?.user?.id ?? "") || numeroPareado;
       mudar("conectado");
       await guardarSessao();
@@ -374,8 +386,44 @@ async function abrirDeVerdade(): Promise<void> {
       conectadoEm = null;
 
       tentativas += 1;
-      const espera = esperaDaQueda(tentativas);
-      mudar("desconectado", `Conexão caiu (código ${codigo ?? "?"}). Nova tentativa em ${Math.round(espera / 1000)}s.`, codigo);
+
+      /* Sem sessão e sem ninguém na tela, parar de insistir.
+       *
+       * Este foi o defeito que custou um número. Em "aguardando_qr" não há
+       * sessão nenhuma: o socket fica parado esperando alguém ler o código,
+       * expira com 408, e esta linha reconectava — abrindo conexão nova a
+       * cada três minutos, DEZESSEIS POR HORA, vinte e quatro horas por dia,
+       * para um QR que ninguém ia ler. Para o WhatsApp, um número que se
+       * conecta e cai centenas de vezes por dia é robô, e foi assim que a
+       * Meta restringiu a conta em 29/12/2026.
+       *
+       * Quando alguém abrir a tela e pedir o QR, `marcarPedidoDeQr` reinicia
+       * na hora. Até lá, silêncio. */
+      if (!restaurou && !alguemEsperaOQr()) {
+        mudar("desconectado", "Sem sessão e ninguém na tela. Espero alguém pedir o QR Code.", codigo);
+        return;
+      }
+
+      /* Teto de tentativas por hora, independente de tudo o mais.
+       *
+       * A espera que dobra chega a 60s e para de crescer. Sessenta segundos
+       * entre tentativas, sem teto, ainda é sessenta conexões por hora — e
+       * nenhum aparelho de verdade faz isso. Passando do teto, a espera vai
+       * para quinze minutos até a hora virar. */
+      const agora = Date.now();
+      if (agora - inicioDaJanela > 60 * 60_000) { inicioDaJanela = agora; tentativasNaHora = 0; }
+      tentativasNaHora += 1;
+
+      const demais = tentativasNaHora > MAXIMO_DE_TENTATIVAS_POR_HORA;
+      const espera = demais ? 15 * 60_000 : esperaDaQueda(tentativas);
+
+      mudar(
+        "desconectado",
+        demais
+          ? `Caiu ${tentativasNaHora} vezes nesta hora. Esperando 15 min para não parecer robô.`
+          : `Conexão caiu (código ${codigo ?? "?"}). Nova tentativa em ${Math.round(espera / 1000)}s.`,
+        codigo,
+      );
       setTimeout(() => { void iniciar(); }, espera);
     }
   });

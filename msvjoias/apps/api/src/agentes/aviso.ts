@@ -10,8 +10,41 @@ import type { Env } from "../types";
 import { comoMensagem, levantarODia } from "./relatorio";
 import { mesmoContato, variacoes } from "../whatsapp/telefone";
 
-/** Nunca mais de um aviso por este intervalo, por mais que o dia esteja ruim. */
+/**
+ * As travas deste aviso, escritas depois de ele derrubar um número.
+ *
+ * Em 29/12 a Mel mandou DEZ avisos quase idênticos entre 21h e 8h — um por
+ * hora, madrugada adentro, sobre o mesmo assunto. Só havia a trava de uma
+ * por hora, e "uma por hora" sem mais nada é vinte e quatro por dia. Somado
+ * a um número que reconectava sozinho, foi o bastante para a Meta restringir
+ * a conta.
+ *
+ * Cada uma destas sozinha teria evitado aquilo.
+ */
+
+/** Nunca mais de um aviso neste intervalo, por pior que esteja o dia. */
 const SILENCIO_MS = 60 * 60 * 1000;
+
+/** Teto por dia. Aviso demais vira ruído, e ruído ninguém lê. */
+const MAXIMO_POR_DIA = 6;
+
+/**
+ * Só avisa dentro deste horário, em Manaus.
+ *
+ * A regra de janela existia para campanha e não valia aqui — e mensagem
+ * automática às 3h da manhã é o retrato do que o WhatsApp procura. Problema
+ * que apareceu de madrugada espera o dia começar: ninguém ia atender
+ * cliente às 3h mesmo.
+ */
+const HORA_INICIO = 8;
+const HORA_FIM = 21;
+const MANAUS_UTC = -4;
+
+function dentroDoHorario(agora: Date): boolean {
+  const emManaus = new Date(agora.getTime() + MANAUS_UTC * 3_600_000);
+  const hora = emManaus.getUTCHours();
+  return hora >= HORA_INICIO && hora < HORA_FIM;
+}
 
 type Dono = { agenteId: string; agenteNome: string; telefone: string };
 
@@ -76,7 +109,23 @@ export type Resultado =
   | { avisou: false; motivo: string }
   | { avisou: true; texto: string };
 
-export async function avisarODonoSePreciso(env: Env): Promise<Resultado> {
+/**
+ * Dois avisos dizem a mesma coisa?
+ *
+ * Compara sem os números, porque "esperando há 3h" e "esperando há 4h" são
+ * o MESMO assunto: o tempo muda sozinho a cada hora e faria toda repetição
+ * parecer novidade. Foi exatamente assim que dez avisos iguais passaram.
+ */
+function semDiferenca(a: string, b: string): boolean {
+  const limpar = (t: string) => t.replace(/\d+/g, "#").replace(/\s+/g, " ").trim();
+  return limpar(a) === limpar(b);
+}
+
+export async function avisarODonoSePreciso(env: Env, agora = new Date()): Promise<Resultado> {
+  if (!dentroDoHorario(agora)) {
+    return { avisou: false, motivo: "fora do horário de avisar" };
+  }
+
   const dono = await donoDoAgente(env);
   if (!dono) return { avisou: false, motivo: "nenhum agente pessoal com número na memória" };
 
@@ -92,17 +141,42 @@ export async function avisarODonoSePreciso(env: Env): Promise<Resultado> {
 
   if (recente) return { avisou: false, motivo: "já avisei há menos de uma hora" };
 
+  /* Teto do dia, contado na própria fila: dois ciclos do cron podem correr
+   * juntos, e a conta só está certa se a prova vier do banco. */
+  const hoje = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM outbox_messages
+      WHERE conversation_id = ? AND created_at >= ?`,
+  ).bind(conversaId, new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+    .first<{ n: number }>();
+
+  if (Number(hoje?.n ?? 0) >= MAXIMO_POR_DIA) {
+    return { avisou: false, motivo: `já avisei ${hoje!.n} vezes nas últimas 24h` };
+  }
+
   const achados = await levantarODia(env);
   const texto = comoMensagem(achados, dono.agenteNome);
   if (!texto) return { avisou: false, motivo: "nada que justifique interromper" };
 
-  const agora = new Date().toISOString();
+  /* Nada mudou desde o último aviso: repetir não informa, só incomoda — e
+   * dez mensagens iguais seguidas é o padrão que faz o WhatsApp olhar torto
+   * para o número. */
+  const anterior = await env.DB.prepare(
+    `SELECT body FROM outbox_messages
+      WHERE conversation_id = ?
+      ORDER BY created_at DESC LIMIT 1`,
+  ).bind(conversaId).first<{ body: string }>();
+
+  if (anterior?.body && semDiferenca(anterior.body, texto)) {
+    return { avisou: false, motivo: "o mesmo aviso de antes; não repito" };
+  }
+
+  const agoraIso = agora.toISOString();
   await env.DB.prepare(
     `INSERT INTO outbox_messages
        (id, conversation_id, channel, to_channel_customer_id, message_type, body,
         status, attempts, scheduled_for, created_at, updated_at)
      VALUES (?, ?, 'whatsapp', ?, 'text', ?, 'pending', 0, ?, ?, ?)`,
-  ).bind(crypto.randomUUID(), conversaId, dono.telefone, texto, agora, agora, agora).run();
+  ).bind(crypto.randomUUID(), conversaId, dono.telefone, texto, agoraIso, agoraIso, agoraIso).run();
 
   return { avisou: true, texto };
 }

@@ -230,3 +230,51 @@ describe("saída do processo", () => {
     expect(fn).not.toMatch(/logout/i);
   });
 });
+
+describe("não parecer robô para o WhatsApp", () => {
+  const sessao = () => readFileSync(new URL("./session.ts", import.meta.url), "utf8");
+
+  /**
+   * Em 29/12/2026 o gateway reconectou 16 vezes por hora, 24h por dia, para
+   * um QR que ninguém ia ler — e a Meta restringiu o número. Cada teste aqui
+   * guarda uma das travas que faltaram.
+   */
+  it("sem sessão e sem ninguém na tela, para de tentar", () => {
+    expect(sessao()).toContain("if (!restaurou && !alguemEsperaOQr())");
+  });
+
+  it("e nessa hora NÃO agenda outra tentativa", () => {
+    const f = sessao();
+    const i = f.indexOf("if (!restaurou && !alguemEsperaOQr())");
+    const bloco = f.slice(i, i + 260);
+    expect(bloco).toContain("return;");
+    expect(bloco).not.toContain("setTimeout");
+  });
+
+  it("tem teto de tentativas por hora", () => {
+    const f = sessao();
+    expect(f).toMatch(/MAXIMO_DE_TENTATIVAS_POR_HORA = \d+/);
+    const teto = Number(f.match(/MAXIMO_DE_TENTATIVAS_POR_HORA = (\d+)/)![1]);
+    /* Nenhum celular de verdade reconecta dez vezes por hora. */
+    expect(teto).toBeLessThanOrEqual(12);
+  });
+
+  it("passando do teto, a espera vira minutos, não segundos", () => {
+    const f = sessao();
+    expect(f).toContain("15 * 60_000");
+  });
+
+  it("conexão que firma zera a contagem da hora", () => {
+    /* Senão um dia ruim de manhã silenciaria o gateway à tarde. */
+    const f = sessao();
+    const aoConectar = f.slice(f.indexOf('u.connection === "open"'), f.indexOf('mudar("conectado")'));
+    expect(aoConectar).toContain("tentativasNaHora = 0");
+  });
+
+  it("quem pede o QR na tela destrava na hora", () => {
+    /* A trava não pode virar um gateway que nunca mais conecta. */
+    const f = sessao();
+    const fn = f.slice(f.indexOf("export function marcarPedidoDeQr"), f.indexOf("const alguemEsperaOQr"));
+    expect(fn).toContain("void iniciar()");
+  });
+});
