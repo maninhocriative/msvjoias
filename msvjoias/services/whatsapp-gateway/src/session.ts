@@ -1,3 +1,4 @@
+import { EsperaDoQr } from "./espera.js";
 import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
@@ -103,6 +104,11 @@ let tentativas = 0;
 export const getSocket = () => sock;
 export const getStatus = () => ({ status, error: erro, qrReady: qrAtual !== null });
 export const getQr = () => qrAtual;
+
+/** A fila de quem espera o QR; a lógica mora em espera.ts, testável. */
+const esperaDoQr = new EsperaDoQr();
+
+export const esperarPeloQr = (prazoMs = 12_000) => esperaDoQr.esperar(prazoMs);
 /** Ha quantos ms este QR existe. null quando nao ha QR. */
 export const getQrIdadeMs = () => (qrEm === null ? null : Date.now() - qrEm);
 
@@ -293,6 +299,9 @@ async function abrirDeVerdade(): Promise<void> {
   sock.ev.on("connection.update", async (u) => {
     if (u.qr) {
       qrAtual = await QRCode.toDataURL(u.qr, { margin: 1, width: 320 });
+      /* Entrega a quem já está com a tela aberta esperando, em vez de
+       * deixar o próximo ciclo de 3 segundos descobrir sozinho. */
+      esperaDoQr.entregar(qrAtual);
       qrEm = Date.now();
       mudar("aguardando_qr", "Leia o QR Code para parear o número.");
       armarVigiaDoQr();

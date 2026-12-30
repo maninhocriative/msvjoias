@@ -5,7 +5,7 @@ import { config, conferirConfig } from "./config.js";
 import { ligarFila, rodarUmaVez } from "./fila.js";
 import { estadoDoRitmo } from "./ritmo.js";
 import { enviarTexto, jidDe } from "./sender.js";
-import { desconectar, encerrar, fotoDoContato, getQr, getQrIdadeMs, getSocket, getStatus, iniciar, conectadoHaSegundos, marcarPedidoDeQr } from "./session.js";
+import { desconectar, encerrar, fotoDoContato, getQr, getQrIdadeMs, getSocket, getStatus, iniciar, conectadoHaSegundos, marcarPedidoDeQr, esperarPeloQr } from "./session.js";
 
 /**
  * Gateway do WhatsApp da MSV Joias.
@@ -77,13 +77,24 @@ app.get("/status", (_req, res) => {
   res.json({ ...getStatus(), ritmo: estadoDoRitmo(), conta: config.contaId });
 });
 
-app.get("/qr", (_req, res) => {
-  /* Alguém abriu a tela: a partir daqui vale gerar código novo. */
+app.get("/qr", async (_req, res) => {
+  /* Alguém abriu a tela: a partir daqui vale gerar código novo — e, se o
+   * gateway estava parado por falta de público, isto o acorda. */
   marcarPedidoDeQr();
+
+  /* Espera o código em vez de responder "não tem".
+   *
+   * Respondendo na hora, a tela pergunta de novo a cada 3 segundos e entre
+   * o pedido e o código cabem vários ciclos vazios — foi o que fazia o
+   * pareamento parecer lento. Esperando, a PRIMEIRA resposta já traz o
+   * código. O prazo existe para a tela não ficar pendurada se o WhatsApp
+   * não responder. */
+  const qr = await esperarPeloQr(12_000);
   const estado = getStatus();
+
   // idadeMs deixa a tela saber quanto resta deste codigo, em vez de chutar
   res.json({
-    qrDataUrl: getQr(),
+    qrDataUrl: qr,
     status: estado.status,
     error: estado.error,
     idadeMs: getQrIdadeMs(),

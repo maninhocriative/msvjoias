@@ -140,7 +140,10 @@ describe("QR só enquanto alguém espera", () => {
   it("a rota do QR marca o pedido antes de responder", () => {
     const idx = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
     const rota = idx.slice(idx.indexOf('app.get("/qr"'), idx.indexOf('app.get("/foto'));
-    expect(rota.indexOf("marcarPedidoDeQr()")).toBeLessThan(rota.indexOf("getQr()"));
+    /* A ordem importa mais agora: a espera só termina se o gateway tiver
+     * sido acordado. Marcar o pedido DEPOIS de esperar faria todo pedido
+     * estourar o prazo de 12s e voltar sem código. */
+    expect(rota.indexOf("marcarPedidoDeQr()")).toBeLessThan(rota.indexOf("esperarPeloQr("));
   });
 });
 
