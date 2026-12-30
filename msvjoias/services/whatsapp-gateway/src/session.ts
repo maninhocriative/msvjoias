@@ -399,7 +399,15 @@ async function abrirDeVerdade(): Promise<void> {
        *
        * Quando alguém abrir a tela e pedir o QR, `marcarPedidoDeQr` reinicia
        * na hora. Até lá, silêncio. */
-      if (!restaurou && !alguemEsperaOQr()) {
+      /* `restaurou` NÃO serve para saber se há sessão: ele vira true na
+       * primeira tentativa de restaurar, mesmo quando não havia nada para
+       * restaurar. Usei ele aqui e a trava não barrou nada — o loop
+       * continuou igual depois de publicada.
+       *
+       * Quem diz a verdade é o estado: em "aguardando_qr" o WhatsApp está
+       * pedindo o código, e pedir código é a prova de que não há sessão. */
+      const semSessao = status === "aguardando_qr";
+      if (semSessao && !alguemEsperaOQr()) {
         mudar("desconectado", "Sem sessão e ninguém na tela. Espero alguém pedir o QR Code.", codigo);
         return;
       }

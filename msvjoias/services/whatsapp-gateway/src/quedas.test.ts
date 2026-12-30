@@ -240,12 +240,16 @@ describe("não parecer robô para o WhatsApp", () => {
    * guarda uma das travas que faltaram.
    */
   it("sem sessão e sem ninguém na tela, para de tentar", () => {
-    expect(sessao()).toContain("if (!restaurou && !alguemEsperaOQr())");
+    /* `restaurou` nao serve: vira true na primeira tentativa, mesmo sem
+     * haver sessao. Quem diz a verdade e o estado. */
+    expect(sessao()).toContain("const semSessao = status === \"aguardando_qr\"");
+    expect(sessao()).toContain("if (semSessao && !alguemEsperaOQr())");
+    expect(sessao()).not.toContain("if (!restaurou && !alguemEsperaOQr())");
   });
 
   it("e nessa hora NÃO agenda outra tentativa", () => {
     const f = sessao();
-    const i = f.indexOf("if (!restaurou && !alguemEsperaOQr())");
+    const i = f.indexOf("if (semSessao && !alguemEsperaOQr())");
     const bloco = f.slice(i, i + 260);
     expect(bloco).toContain("return;");
     expect(bloco).not.toContain("setTimeout");
