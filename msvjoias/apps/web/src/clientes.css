@@ -789,6 +789,9 @@
   display: grid;
   gap: 14px;
   grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  /* Cards da mesma altura na linha. Sem isto, o card de quem tem instrução
+   * longa fica alto e o do lado fica baixo -- e a grade parece quebrada. */
+  grid-auto-rows: 1fr;
 }
 
 .agente-card {
@@ -799,6 +802,9 @@
   display: grid;
   gap: 12px;
   padding: 17px 18px;
+  /* topo · números · miolo que estica · ações no rodapé.
+   * Os botões no mesmo lugar em todos os cards: o olho acha sem procurar. */
+  grid-template-rows: auto auto 1fr auto;
 }
 /* A faixa verde no topo mostra quem está ligado sem precisar ler etiqueta. */
 .agente-card.ligado { border-top-color: var(--accent); }
@@ -846,16 +852,71 @@
   font-size: 12px;
   line-height: 1.5;
   margin: 0;
-  max-height: 72px;
-  overflow: hidden;
   padding: 10px 12px;
   position: relative;
+  /* Antes era max-height com overflow escondido: cortava no meio da letra,
+   * e ficava com cara de defeito. Agora corta em LINHA inteira e desbota,
+   * que é o jeito de dizer "continua" sem parecer quebrado. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
 }
+/* O véu que desbota a última linha. */
+.agente-card-instrucoes::after {
+  background: linear-gradient(to bottom, transparent, var(--surface-input));
+  bottom: 0;
+  content: "";
+  height: 22px;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+}
+.agente-card-instrucoes.vazio::after { display: none; }
 /* Agente sem instrução ligado atende sem saber o que dizer: o aviso precisa
  * parecer aviso, não texto cinza igual aos outros. */
 .agente-card-instrucoes.vazio { color: #d9a441; font-style: italic; }
 
-.agente-card-acoes { display: flex; gap: 8px; }
+.agente-card-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  /* Encostado no fim do card, em todos eles. */
+  align-self: end;
+}
+
+/* O cartão do cérebro, dentro do card da agente. */
+.agente-cerebro {
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+  padding: 10px 12px;
+}
+.agente-cerebro-topo {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+.agente-cerebro-topo strong { font-size: 12px; }
+.agente-cerebro-gasto {
+  color: var(--text-muted);
+  display: flex;
+  gap: 14px;
+}
+.agente-cerebro-gasto b { color: var(--text-strong, inherit); font-weight: 600; }
+/* Teto batido: ela parou de pensar, e isso não pode passar despercebido. */
+.agente-cerebro.teto-batido { border-color: #d9a441; }
+.agente-cerebro-aviso { color: #d9a441; margin: 0; }
+.agente-cerebro-chave {
+  color: var(--text-muted);
+  font-family: ui-monospace, monospace;
+}
 
 /* A foto no formulário: redonda, do tamanho que vai aparecer no chat. */
 .agente-foto-campo { align-items: center; display: flex; gap: 14px; }
@@ -1312,3 +1373,6 @@
 }
 .mem-linha.fundamental { background: var(--surface-panel); }
 .mem-interno.fundo { background: var(--surface-raised); margin-left: 22px; }
+
+/* O miolo do card: instruções e cérebro, esticando até os botões. */
+.agente-card-miolo { display: grid; gap: 10px; align-content: start; }

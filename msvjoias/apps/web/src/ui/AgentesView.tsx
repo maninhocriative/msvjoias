@@ -1,4 +1,5 @@
 import { MemoriasDoAgente } from "./MemoriasDoAgente";
+import { CerebroDoAgente } from "./CerebroDoAgente";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, Camera, MessageSquare, Plus, Power, RefreshCw, Trash2 , BookOpen } from "lucide-react";
@@ -19,7 +20,7 @@ import { Badge, Button, Card, EmptyState, Field, Input, Page, PageBody } from ".
 type Agente = {
   id: string; nome: string; papel: string | null; foto: string | null;
   modelo: string; instrucoes: string | null; ativo: boolean; memorias?: number;
-  limite_conversas: number; conversas_agora: number;
+  limite_conversas: number; conversas_agora: number; atende_cliente?: boolean;
   criado_por: string | null;
 };
 
@@ -267,11 +268,19 @@ export function AgentesView() {
                 </div>
               </dl>
 
-              {a.instrucoes ? <p className="agente-card-instrucoes">{a.instrucoes}</p> : (
-                <p className="agente-card-instrucoes vazio">
-                  Sem instruções. Ligar assim faz ele atender sem saber o que dizer.
-                </p>
-              )}
+              <div className="agente-card-miolo">
+                {a.instrucoes ? <p className="agente-card-instrucoes">{a.instrucoes}</p> : (
+                  <p className="agente-card-instrucoes vazio">
+                    Sem instruções. Ligar assim faz ele atender sem saber o que dizer.
+                  </p>
+                )}
+
+                {/* O cérebro só faz sentido para quem não atende cliente. O
+                  * componente pergunta ao servidor e conta o motivo quando
+                  * não dá -- esconder o botão sem explicação faz a pessoa
+                  * procurar onde não tem. */}
+                <CerebroDoAgente agenteId={a.id} nome={a.nome} />
+              </div>
 
               <div className="agente-card-acoes">
                 {/* Primeiro botão de propósito: antes de ligar, alguém precisa

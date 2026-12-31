@@ -49,6 +49,7 @@ import {
   handleApagarMemoria,
   handleVerPrompt
 } from "./routes/agentes";
+import { handleGravarCerebro, handleVerCerebro } from "./routes/agente-cerebro";
 import {
   handleAlternarGatilho, handleAnaliseDaBase, handleAprovarCampanha, handleCriarCampanha,
   handleLerPolitica, handleListarCampanhas, handleListarGatilhos, handlePreviaDeCampanha,
@@ -594,6 +595,18 @@ export default {
       if (request.method === "POST") {
         return handleCriarMemoria(env, agenteId, request, principal.email ?? principal.id);
       }
+    }
+
+    /* O cérebro do agente: chave de IA, modelo, teto e o gasto.
+     *
+     * Mesma permissão da tela de agentes, conferida aqui também: a chave é
+     * segredo, e segredo que depende só da tela esconder é segredo exposto. */
+    const cerebroMatch = url.pathname.match(/^\/agentes\/([^/]+)\/cerebro$/);
+    if (cerebroMatch && request.method === "GET") {
+      return handleVerCerebro(env, cerebroMatch[1]!);
+    }
+    if (cerebroMatch && request.method === "PUT") {
+      return handleGravarCerebro(env, cerebroMatch[1]!, request);
     }
 
     const promptMatch = url.pathname.match(/^\/agentes\/([^/]+)\/prompt$/);
