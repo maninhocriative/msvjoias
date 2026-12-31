@@ -10,6 +10,7 @@ import type { Boom } from "@hapi/boom";
 import pino from "pino";
 import QRCode from "qrcode";
 import { alertar, marcarAvisoDeQueda, cancelarAvisoDeQueda } from "./alerta.js";
+import { escolherVersao, type Versao } from "./versao.js";
 import { apagarSessao, guardarSessao, restaurarSessao, assumirSessao, marcarComoSubstituida, souAInstanciaAtual, idDestaInstancia } from "./auth-backup.js";
 import { decidirQueda, esperaDaQueda } from "./quedas.js";
 import { config } from "./config.js";
@@ -233,6 +234,13 @@ function esperaDaTentativa(): number {
  * Se já há uma cópia agendada, não agenda outra: o que importa é que a
  * próxima aconteça, não quantas vezes foi pedida.
  */
+/* A versao do WhatsApp Web, consultada UMA VEZ por processo.
+ *
+ * Antes era consultada a cada abertura: com as dezesseis reconexoes por hora
+ * de 29/12, dezesseis idas a internet por hora so para perguntar a versao --
+ * cada uma segurando a conexao ate responder. */
+let versaoDoWhatsApp: Versao | undefined;
+
 const INTERVALO_DA_COPIA_MS = 20_000;
 let copiaAgendada: NodeJS.Timeout | null = null;
 
@@ -330,7 +338,11 @@ async function abrirDeVerdade(): Promise<void> {
   }
 
   const { state, saveCreds } = await useMultiFileAuthState(config.pastaSessao);
-  const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined as never }));
+  /* Com limite de 5 segundos e uma vez so. Ver src/versao.ts: esta consulta
+   * sem teto era o que fazia o QR Code demorar a aparecer. */
+  versaoDoWhatsApp ??= await escolherVersao(
+    fetchLatestBaileysVersion as () => Promise<{ version: Versao }>,
+  );
 
   sock = makeWASocket({
     /* Chaves com cache em memória, como no sistema que não cai.
@@ -346,7 +358,11 @@ async function abrirDeVerdade(): Promise<void> {
       keys: makeCacheableSignalKeyStore(state.keys, logger),
     },
     logger,
-    version,
+    /* Spread condicional de proposito. `version: undefined` nao quer dizer
+     * "usa o padrao": o Baileys monta a configuracao com
+     * `{ ...padroes, ...nossas }`, entao a chave presente com undefined
+     * SOBRESCREVE o padrao e a conexao sobe sem versao nenhuma. */
+    ...(versaoDoWhatsApp ? { version: versaoDoWhatsApp } : {}),
     printQRInTerminal: false,
     // o navegador anunciado aparece no aparelho do dono, em "dispositivos conectados"
     browser: ["MSV Joias CRM", "Chrome", "1.0.0"],
@@ -672,7 +688,7 @@ async function assinarConversasAtivas(): Promise<void> {
      * O sistema de referência guarda cinco minutos por contato. */
     const lista = (telefones ?? [])
       .filter((t) => Date.now() - (assinadosEm.get(t) ?? 0) > VALIDADE_DA_ASSINATURA_MS)
-      .slice(0, 50);
+      .slice(0, 12);
 
     if (lista.length === 0) {
       console.log("[sessao] presenças já assinadas há pouco; nada a refazer");
@@ -690,8 +706,8 @@ async function assinarConversasAtivas(): Promise<void> {
       if (!jid) continue;
       await sock?.presenceSubscribe(jid).catch(() => { /* pode estar escondido */ });
       assinadosEm.set(jid.split("@")[0] ?? jid, Date.now());
-      // um respiro entre pedidos: rajada parece robo
-      await new Promise((ok) => setTimeout(ok, 250));
+      // 700ms, o mesmo respiro do sistema de referencia: rajada parece robo
+      await new Promise((ok) => setTimeout(ok, 700));
     }
     console.log(`[sessao] presenca assinada de ${(telefones ?? []).length} conversas`);
   } catch (erro) {
