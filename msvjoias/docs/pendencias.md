@@ -393,3 +393,32 @@ webhook, app, secret do repositório — só pela conta sem S.
 - Atualização automática da biblioteca (Anexo A da documentação)
 - API Key de IA no API Hub, para ligar a Luna
 - Validar o conector do ChatGPT
+
+---
+
+## 31/12/2026 — o que a documentação do chat estável apontou
+
+Comparação item por item contra a documentação do sistema que roda em produção.
+O que **já** estava igual: tabela de `quedas.ts` (idêntica), cache das chaves do
+Signal, cópia a cada 20 s, `markOnlineOnConnect: false`, autovisita de 10 min +
+vigia de 5, `node dist/index.js`, Baileys 7.3.1 exata, cópia da sessão
+comprimida (e, na nossa, cifrada).
+
+Corrigido nesta rodada:
+
+| O que estava errado | Custo | Onde |
+|---|---|---|
+| Versão do WhatsApp consultada **sem prazo**, a cada abertura | A conexão parava esperando um servidor de fora | `gateway/src/versao.ts` |
+| `version: undefined` passado ao Baileys | Apagava o padrão dele (ele junta opções com spread) | `gateway/src/session.ts` |
+| Sem resposta tratada como falha → ia para a fila | **Duplicava mensagem sozinho**, sem ninguém clicar | `api/src/whatsapp/envio-incerto.ts` |
+| Identificador só existia depois do envio | Não dava para perguntar "já saiu?" | `web/src/api/uid.ts`, `gateway/src/uma-vez.ts` |
+| Qualquer 4xx descartava o lote inteiro | Perdia mensagem de cliente boa junto com a ruim | `gateway/src/lote.ts` |
+| Eventos do Baileys tratados em paralelo | Conversa fora de ordem | `gateway/src/ordem.ts` |
+| Desligamento não esperava o que estava em tratamento | Mensagem morria no SIGTERM de cada publicação | `gateway/src/session.ts` |
+
+Presença passou a 12 contatos por conexão com 700 ms entre eles (era 50 com
+250 ms), no ritmo da referência.
+
+**Ainda sem prova de produção:** o caminho da mensagem incerta. Tem teste, mas
+exige o número pareado e forçar o gateway a não responder — combinado fazer
+junto com o Thiago quando ele for parear.
