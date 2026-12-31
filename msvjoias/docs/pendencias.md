@@ -422,3 +422,48 @@ Presença passou a 12 contatos por conexão com 700 ms entre eles (era 50 com
 **Ainda sem prova de produção:** o caminho da mensagem incerta. Tem teste, mas
 exige o número pareado e forçar o gateway a não responder — combinado fazer
 junto com o Thiago quando ele for parear.
+
+---
+
+## 31/12/2026 — noite
+
+### Resolvido hoje
+
+| O que | Causa |
+|---|---|
+| O clique não abria conexão | `marcarPedidoDeQr` devolvia em `status !== "aguardando_qr"` — e "desconectado" é o estado de quem vai parear |
+| O botão do QR girava sem parar | `EsperaDoQr.limpar()` existia e **nunca era chamado**: o código morto ficava na fila para sempre |
+| Ela avisava o dono sobre ele mesmo | O número dele existia como conversa de cliente, esperando resposta que nunca viria |
+| Aviso velho disparando na reconexão | Criado às 17:40, saía às 19:26 — agora é cancelado antes da reserva da fila |
+| Ela não obedecia ao "pare" | Não existia comando de parar, e o aviso é cron, não a agente falando |
+| Conversas e contatos duplicados | O nono dígito. Chave canônica + índice único + gatilhos |
+| 25 contatos repetidos | Juntados: 2.007 → 1.982, nenhum nome perdido |
+| Card estourando a borda | Item de grid tem `min-width: auto`; conteúdo largo empurra para fora |
+| "amor" em toda mensagem | O exemplo do registro começava com "oi amor" — ensinava o vício |
+| "digitando" não aparecia | `markOnlineOnConnect: false` impede transmitir presença. Uma trava anulava a outra |
+| Áudio invisível para a agente | A leitura dela filtrava por `body <> ''`, e mídia chega sem texto |
+
+### Construído hoje
+
+- **Ficha com `quem_disse`** (0039) — só a loja vira combinado
+- **Lado do dono** (0040) — sentimentos, evolução, diário, resumos, assuntos, ações
+- **Cérebro de IA por agente** (0041–0043) — chave cifrada, teto, medidor de gasto real
+- **Leitura de mídia** (0044) — áudio transcrito, imagem descrita, guardados
+- **Prepara ≠ executa**, fracionamento de mensagem, espaçamento de carinho
+
+### Falta
+
+1. **A tela da agente.** O card mostra "Memórias 8" e não há onde clicar.
+   Reclamação direta dele: *"não vi nada na memória dela lá"*.
+2. **Resumo do dia, busca na memória, diário gravando sozinho** — tabelas
+   prontas (0040), módulos não.
+3. **A porta única de envio** — `apps/api/src/envio/porta.ts` escrito, não
+   integrado.
+4. **A voz dela** — pedido dele, adiado por ele: *"não hoje"*.
+5. **Documento ainda não é lido** — áudio e imagem sim.
+6. **O repositório é público** e tem dado de cliente passando perto. Vale
+   perguntar se ele quer torná-lo privado.
+
+### Testes: 738
+
+530 API · 167 gateway · 41 tela.
