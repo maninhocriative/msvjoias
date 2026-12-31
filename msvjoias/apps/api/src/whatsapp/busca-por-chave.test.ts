@@ -29,7 +29,7 @@ function fontes(dir: string, achados: string[] = []): string[] {
 describe("ninguém procura pessoa pelo texto do telefone", () => {
   const todos = fontes(raiz).map((f) => ({
     nome: path.relative(raiz, f),
-    texto: fs.readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, ""),
+    texto: fs.readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(?<!:)\/\/.*$/gm, ""),
   }));
 
   it("nenhuma busca de conversa compara channel_customer_id", () => {

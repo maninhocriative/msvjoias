@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const aqui = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
-const soCodigo = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+const soCodigo = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(?<!:)\/\/.*$/gm, "");
 
 /**
  * Ele mandou a supervisora parar e ela continuou avisando. Do lado de fora

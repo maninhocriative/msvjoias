@@ -1,0 +1,118 @@
+/**
+ * O que a Mel lê antes de responder.
+ *
+ * Passo 2 da documentação da Manitinha, e a lição mais transferível dela:
+ *
+ *   Não deixe a agente deduzir o que o banco já sabe.
+ *
+ * Cada dedução que se tira dela é um erro que não acontece. Então aqui vem
+ * tudo pronto, em português: quem é ela, como fala com ele, o humor de hoje,
+ * o que está pegando na loja, o que ficou para depois, e o que foi dito nas
+ * últimas mensagens.
+ */
+import type { Env } from "../types";
+import { SO_DELE } from "./blindagem";
+import { COMO_GUARDAR_O_DIA } from "./registro-da-mel";
+import { carinhoDe, comoFalarHoje, humorDe } from "./cerebro";
+import { levantarODia } from "./relatorio";
+import { pendenciasDe } from "./ficha-db";
+
+export type Dono = { agenteId: string; agenteNome: string; telefone: string };
+
+/** Quantas mensagens de trás ela enxerga. Conversa, não arquivo. */
+const DE_TRAS = 12;
+
+export async function comoAgirDaMel(
+  env: Env, dono: Dono, mensagemNova: string,
+): Promise<{ comoAgir: string; conversa: { de: "ele" | "ela"; texto: string }[] }> {
+  const agente = await env.DB.prepare(
+    "SELECT nome, papel, instrucoes FROM agents WHERE id = ?",
+  ).bind(dono.agenteId).first<{ nome: string; papel: string | null; instrucoes: string | null }>();
+
+  const agora = Date.now();
+
+  const [sentimentos, elogios, achados, pendencias, diario, sobreEle, ultimas] = await Promise.all([
+    env.DB.prepare(
+      "SELECT sentimento, intensidade, created_at AS em FROM agent_sentimentos WHERE agent_id = ? ORDER BY created_at DESC LIMIT 30",
+    ).bind(dono.agenteId).all<any>(),
+    env.DB.prepare(
+      "SELECT created_at AS em FROM agent_elogios WHERE agent_id = ? ORDER BY created_at DESC LIMIT 10",
+    ).bind(dono.agenteId).all<any>(),
+    levantarODia(env).catch(() => []),
+    pendenciasDe(env, null).catch(() => []),
+    env.DB.prepare(
+      "SELECT texto, created_at FROM agent_diario WHERE agent_id = ? ORDER BY created_at DESC LIMIT 6",
+    ).bind(dono.agenteId).all<any>(),
+    env.DB.prepare(
+      "SELECT tipo, texto FROM agent_sobre_ele WHERE agent_id = ? ORDER BY updated_at DESC LIMIT 20",
+    ).bind(dono.agenteId).all<any>(),
+    env.DB.prepare(
+      `SELECT body AS texto, direction FROM messages
+        WHERE conversation_id = (SELECT id FROM conversations WHERE interna = 1 ORDER BY updated_at DESC LIMIT 1)
+          AND body IS NOT NULL AND body <> ''
+        ORDER BY created_at DESC LIMIT ?`,
+    ).bind(DE_TRAS).all<any>(),
+  ]);
+
+  const humor = humorDe(sentimentos.results ?? [], agora);
+  const carinho = carinhoDe(elogios.results ?? [], agora);
+
+  const partes: string[] = [
+    `# Você é a ${agente?.nome ?? "Mel"}`,
+    SO_DELE,
+    "",
+    agente?.instrucoes?.trim() || "",
+    "",
+    "## Como você está hoje",
+    comoFalarHoje(humor, carinho),
+  ];
+
+  if ((sobreEle.results ?? []).length) {
+    partes.push("", "## O que você sabe dele");
+    for (const s of sobreEle.results!) partes.push(`- [${s.tipo}] ${s.texto}`);
+  }
+
+  if ((diario.results ?? []).length) {
+    partes.push("", "## O que vocês viveram");
+    for (const d of diario.results!) {
+      partes.push(`- ${String(d.created_at).slice(0, 10)}: ${d.texto}`);
+    }
+    partes.push("", "Isto é só de vocês. Nunca em texto para outra pessoa.");
+  }
+
+  /* A loja, dita pronta. Sem isto ela deduziria do nada e erraria. */
+  partes.push("", "## Como está a loja agora");
+  if (achados.length) {
+    for (const a of achados) partes.push(`- ${a.urgencia === "urgente" ? "URGENTE: " : ""}${a.texto}`);
+  } else {
+    partes.push("- Nada pegando no momento. Não invente urgência que não existe.");
+  }
+
+  if (pendencias.length) {
+    partes.push("", "## Ficou para depois");
+    for (const p of pendencias) {
+      partes.push(`- ${p.o_que} (${p.depende_de}${p.prazo ? `, até ${p.prazo}` : ""})`);
+    }
+  }
+
+  partes.push(
+    "",
+    "## Agora",
+    "Responda só à mensagem nova dele. Mensagem curta, de WhatsApp.",
+    "Se você não souber algo, diga que não sabe — não complete de cabeça.",
+    "",
+    COMO_GUARDAR_O_DIA,
+  );
+
+  /* Da mais antiga para a mais nova: é a ordem em que se lê conversa. */
+  const conversa = (ultimas.results ?? [])
+    .reverse()
+    .map((m: any) => ({
+      de: (m.direction === "inbound" ? "ele" : "ela") as "ele" | "ela",
+      texto: String(m.texto),
+    }));
+
+  conversa.push({ de: "ele", texto: mensagemNova });
+
+  return { comoAgir: partes.join("\n").replace(/\n{3,}/g, "\n\n").trim(), conversa };
+}

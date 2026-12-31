@@ -73,7 +73,7 @@ describe("a regra proibida: '10 ou 11 dígitos? ponha 55'", () => {
     /* A documentação diz para usar uma função só e nunca escrever a regra de
      * novo à mão. Este caso quebra se alguém trouxer o atalho de volta. */
     const fonte = fs.readFileSync(path.join(aqui, "telefone.ts"), "utf8")
-      .replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+      .replace(/\/\*[\s\S]*?\*\//g, "").replace(/(?<!:)\/\/.*$/gm, "");
     expect(fonte).not.toMatch(/length\s*===?\s*1[01]\s*\)?\s*.{0,40}["'`]55/);
   });
 });

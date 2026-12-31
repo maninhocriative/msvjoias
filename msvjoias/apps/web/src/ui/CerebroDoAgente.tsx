@@ -27,6 +27,9 @@ type Cerebro = {
   hoje: Gasto; mes: Gasto; precos: Preco[];
 };
 
+/** "US$ 5.40" vira "US$ 5,40": o resto da tela fala português. */
+const emReais = (v: string) => v.replace(".", ",");
+
 export function CerebroDoAgente({ agenteId, nome }: { agenteId: string; nome: string }) {
   const qc = useQueryClient();
   const [abriu, setAbriu] = useState(false);
@@ -77,22 +80,32 @@ export function CerebroDoAgente({ agenteId, nome }: { agenteId: string; nome: st
       <div className="agente-cerebro-topo">
         <strong><Brain size={12} /> Cérebro próprio</strong>
         <Badge tone={c.ligada ? "ok" : "neutro"} dot={c.ligada}>
-          {c.ligada ? "pensando" : c.temChave ? "chave posta, desligado" : "sem chave"}
+          {c.ligada ? "pensando" : c.temChave ? "pronta" : "sem chave"}
         </Badge>
       </div>
 
       {c.temChave ? (
-        <div className="agente-cerebro-gasto">
-          <span>chave <b className="agente-cerebro-chave">••••{c.chaveDica}</b></span>
-          {c.modelo ? <span>{c.modelo}</span> : null}
-        </div>
-      ) : null}
-
-      {c.temChave ? (
-        <div className="agente-cerebro-gasto">
-          <span>hoje <b>{c.hoje.dolar}</b> em {c.hoje.chamadas} {c.hoje.chamadas === 1 ? "vez" : "vezes"}</span>
-          <span>no mês <b>{c.mes.dolar}</b></span>
-        </div>
+        <dl className="agente-cerebro-linhas">
+          <div>
+            <dt>Chave</dt>
+            <dd className="agente-cerebro-chave">••••{c.chaveDica}</dd>
+          </div>
+          <div>
+            <dt>Modelo</dt>
+            <dd>{c.modelo ?? "não escolhido"}</dd>
+          </div>
+          <div>
+            <dt>Hoje</dt>
+            <dd>
+              {emReais(c.hoje.dolar)}
+              <small>{c.hoje.chamadas === 0 ? "nenhuma vez ainda" : `${c.hoje.chamadas} ${c.hoje.chamadas === 1 ? "vez" : "vezes"}`}</small>
+            </dd>
+          </div>
+          <div>
+            <dt>No mês</dt>
+            <dd>{emReais(c.mes.dolar)}</dd>
+          </div>
+        </dl>
       ) : null}
 
       {c.tetoBatido ? <p className="agente-cerebro-aviso">{c.tetoMotivo}</p> : null}

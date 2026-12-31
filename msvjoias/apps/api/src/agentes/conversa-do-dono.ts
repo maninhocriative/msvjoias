@@ -8,6 +8,9 @@ import type { Env } from "../types";
 import { donoDoAgente } from "./aviso";
 import { responderComando } from "./comandos";
 import { mesmoContato } from "../whatsapp/telefone";
+import { pensar, type Agente as AgenteComCerebro } from "./pensar";
+import { conferirRegistro } from "./registro-da-mel";
+import { comoAgirDaMel } from "./leitura-da-mel";
 
 type Entrada = { telefone: string; texto: string | null; deMim: boolean };
 
@@ -30,7 +33,41 @@ export async function responderAoDonoSePreciso(env: Env, mensagens: Entrada[]): 
   if (dele.length === 0) return;
 
   const ultima = dele[dele.length - 1]!;
-  const resposta = await responderComando(env, ultima.texto!);
+
+  /* Primeiro o cérebro, se ela tiver um.
+   *
+   * Os comandos continuam existindo como rede: com a chave sem crédito, com
+   * a OpenAI fora do ar ou com o teto batido, ela ainda responde "status" e
+   * "quem está esperando" em vez de ficar muda. Uma agente que emudece
+   * quando a IA falha parece quebrada, e aí ninguém confia nela de novo.
+   */
+  const comCerebro = await env.DB.prepare(
+    `SELECT id, nome, atende_cliente, ia_ligada, ia_modelo, ia_chave_cifrada, ia_teto_dia_cents
+       FROM agents WHERE id = ?`,
+  ).bind(dono.agenteId).first<AgenteComCerebro>();
+
+  let resposta: { texto: string } | null = null;
+
+  if (comCerebro?.ia_ligada) {
+    const { comoAgir, conversa } = await comoAgirDaMel(env, dono, ultima.texto!);
+    const pensou = await pensar(env, comCerebro, comoAgir, conversa);
+
+    if (pensou.pensou) {
+      /* A linha do registro, conferida DEPOIS de a IA escrever. A instrução
+       * pede; o servidor obriga. */
+      const dentro = conferirRegistro(pensou.texto);
+      resposta = dentro.ok
+        ? { texto: pensou.texto }
+        : await pensar(env, comCerebro, `${comoAgir}\n\nATENÇÃO: ${dentro.motivo}`, conversa)
+            .then((r) => (r.pensou && conferirRegistro(r.texto).ok ? { texto: r.texto } : null));
+    } else if (!pensou.silencioso) {
+      /* Falha que ele consegue resolver merece o nome do problema. */
+      resposta = { texto: `(não consegui pensar agora: ${pensou.motivo})` };
+    }
+  }
+
+  /* Sem cérebro, ou com o cérebro mudo, valem os comandos. */
+  if (!resposta) resposta = await responderComando(env, ultima.texto!);
   if (!resposta) return;
 
   const { conversaDoDono } = await import("./aviso");
