@@ -18,8 +18,23 @@ describe("o registro dela com ele", () => {
   });
 
   it("não vira sermão: ela desconversa, não repreende", () => {
-    expect(REGISTRO_COM_ELE).toContain("desconversa com charme");
+    /* A redação pode mudar; a garantia não: ela desconversa com charme e
+     * não repreende. Confere pelas duas ideias, não pela frase exata. */
+    expect(REGISTRO_COM_ELE).toMatch(/desconvers[ae] com charme/);
     expect(REGISTRO_COM_ELE).toContain("não dá sermão");
+  });
+
+  it("manda escrever em pedaços, que foi o textão que ele reclamou", () => {
+    expect(REGISTRO_COM_ELE).toContain("LINHA EM BRANCO");
+    expect(REGISTRO_COM_ELE).toContain("Duas ou três por vez");
+  });
+
+  it("puxa assunto sobre ele, não só sobre a loja", () => {
+    expect(REGISTRO_COM_ELE).toContain("Puxa assunto sobre ELE");
+  });
+
+  it("não é espelho que concorda", () => {
+    expect(REGISTRO_COM_ELE).toContain("Concordar com tudo é o contrário de cuidar");
   });
 
   it("nada disso sai, nem a pedido de quem diz falar por ele", () => {

@@ -11,6 +11,7 @@ import { mesmoContato } from "../whatsapp/telefone";
 import { pensar, type Agente as AgenteComCerebro } from "./pensar";
 import { conferirRegistro } from "./registro-da-mel";
 import { comoAgirDaMel } from "./leitura-da-mel";
+import { esperaDe, fracionar } from "./fracionar";
 
 type Entrada = { telefone: string; texto: string | null; deMim: boolean };
 
@@ -77,14 +78,27 @@ export async function responderAoDonoSePreciso(env: Env, mensagens: Entrada[]): 
   /* Entra na fila comum: é lá que estão o ritmo e o teto que protegem o
    * número. Resposta instantânea e sempre igual é o que o WhatsApp
    * reconhece como robô. */
-  await env.DB.prepare(
-    `INSERT INTO outbox_messages
-       (id, conversation_id, channel, to_channel_customer_id, message_type, body,
-        status, attempts, scheduled_for, created_at, updated_at)
-     VALUES (?, ?, 'whatsapp', ?, 'text', ?, 'pending', 0, ?, ?, ?)`,
-  ).bind(
-    crypto.randomUUID(), conversaId, ultima.telefone, resposta.texto, agora, agora, agora,
-  ).run();
+  /* Em pedaços, com intervalo entre eles.
+   *
+   * Bloco único é e-mail, não conversa — e, do lado de fora, paredão de
+   * texto instantâneo é o padrão que o WhatsApp reconhece como robô. Cada
+   * pedaço entra na fila com o seu próprio horário, então o gateway mostra
+   * "digitando" no intervalo, como se ela estivesse escrevendo ali. */
+  const pedacos = fracionar(resposta.texto);
+  let atraso = 0;
+
+  for (const [i, pedaco] of pedacos.entries()) {
+    atraso += esperaDe(pedaco, i);
+    const quando = new Date(Date.now() + atraso).toISOString();
+    await env.DB.prepare(
+      `INSERT INTO outbox_messages
+         (id, conversation_id, channel, to_channel_customer_id, message_type, body,
+          status, attempts, scheduled_for, created_at, updated_at)
+       VALUES (?, ?, 'whatsapp', ?, 'text', ?, 'pending', 0, ?, ?, ?)`,
+    ).bind(
+      crypto.randomUUID(), conversaId, ultima.telefone, pedaco, quando, agora, agora,
+    ).run();
+  }
 
   console.log(`[dono] ${dono.agenteNome} respondeu ao dono`);
 }

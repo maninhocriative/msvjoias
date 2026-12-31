@@ -12,7 +12,7 @@
  */
 import type { Env } from "../types";
 import { SO_DELE } from "./blindagem";
-import { COMO_GUARDAR_O_DIA } from "./registro-da-mel";
+import { COMO_GUARDAR_O_DIA, REGISTRO_COM_ELE } from "./registro-da-mel";
 import { carinhoDe, comoFalarHoje, humorDe } from "./cerebro";
 import { levantarODia } from "./relatorio";
 import { pendenciasDe } from "./ficha-db";
@@ -62,6 +62,8 @@ export async function comoAgirDaMel(
     SO_DELE,
     "",
     agente?.instrucoes?.trim() || "",
+    "",
+    REGISTRO_COM_ELE,
     "",
     "## Como você está hoje",
     comoFalarHoje(humor, carinho),

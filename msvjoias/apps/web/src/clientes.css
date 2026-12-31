@@ -1411,3 +1411,40 @@
   margin-top: 1px;
 }
 .agente-cerebro-linhas .agente-cerebro-chave { letter-spacing: 0.08em; }
+
+/* Nada estoura a borda do card.
+ *
+ * Item de grid tem `min-width: auto` por padrão: conteúdo largo -- o nome do
+ * modelo, a etiqueta "pensando" -- empurra para fora em vez de encolher, e a
+ * borda do card fica atravessada pelo conteúdo. `min-width: 0` devolve ao
+ * navegador a permissão de encolher.
+ *
+ * Isto vem DEPOIS das regras do card de propósito: é correção de defeito
+ * visto na tela publicada, não ajuste de gosto. */
+.agente-card,
+.agente-card > *,
+.agente-card-miolo,
+.agente-card-miolo > *,
+.agente-cerebro,
+.agente-cerebro > *,
+.agente-cerebro-topo,
+.agente-cerebro-linhas > * {
+  min-width: 0;
+}
+
+/* A etiqueta encolhe o texto antes de furar a borda. */
+.agente-cerebro-topo > :last-child,
+.agente-card-topo > :last-child {
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Botão longo quebra para a linha de baixo em vez de alargar o card. */
+.agente-cerebro .agente-card-acoes { flex-wrap: wrap; }
+.agente-cerebro .agente-card-acoes > * { max-width: 100%; }
+
+/* Nada do card transborda, aconteça o que acontecer. */
+.agente-card { overflow: hidden; }
