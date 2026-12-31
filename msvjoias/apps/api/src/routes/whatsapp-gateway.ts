@@ -2,12 +2,13 @@ import { responderAoDonoSePreciso } from "../agentes/conversa-do-dono";
 import { vereditoDoRitmo } from "../whatsapp/ritmo-da-fila.js";
 import { SQL_CANCELAR_AVISOS_VENCIDOS, VALIDADE_DO_AVISO_MIN } from "../whatsapp/aviso-vencido.js";
 import { chaveTelefone } from "../whatsapp/telefone.js";
+import { lerMidia } from "../agentes/ler-midia";
+import { decifrar } from "../services/secret-crypto";
 import { telefoneValido } from "../whatsapp/telefone";
 import type { Env } from "../types";
 import { urlDaImagem } from "../catalogo/card";
 import { responderSePuder } from "../agentes/motor";
 import { jsonResponse } from "../http/cors";
-import { decifrar } from "../services/secret-crypto";
 
 /**
  * O lado do CRM na conversa com o gateway.
@@ -623,6 +624,31 @@ export async function handleMidiaRecebida(env: Env, request: Request): Promise<R
   await env.DB.prepare(
     "UPDATE messages SET media_storage_key = ?, media_mime_type = ?, updated_at = ? WHERE id = ?",
   ).bind(chave, mime, agora, mensagem.id).run();
+
+  /* Ouve o áudio, vê a imagem -- agora, enquanto o arquivo está fresco.
+   *
+   * Aqui, e não na hora de responder: quando ela for escrever, a transcrição
+   * já está pronta e a resposta não espera. E a leitura fica guardada, então
+   * o mesmo áudio nunca é transcrito duas vezes.
+   *
+   * Só com cérebro ligado: sem chave não há com que ouvir, e deixar a
+   * mensagem sem leitura é melhor do que travar a entrada. */
+  try {
+    const cerebro = await env.DB.prepare(
+      `SELECT id, ia_modelo, ia_chave_cifrada FROM agents
+        WHERE ia_ligada = 1 AND atende_cliente = 0 AND ia_chave_cifrada IS NOT NULL
+        ORDER BY created_at LIMIT 1`,
+    ).first<{ id: string; ia_modelo: string | null; ia_chave_cifrada: string }>();
+
+    const mestra = (env as any).SECRETS_MASTER_KEY as string | undefined;
+    if (cerebro && mestra) {
+      const chaveDaIa = await decifrar(mestra, cerebro.ia_chave_cifrada);
+      await lerMidia(env, mensagem.id, chaveDaIa, cerebro);
+    }
+  } catch (erro) {
+    /* Mídia ilegível não derruba a entrada de mensagem. */
+    console.error("[midia] não consegui ler:", erro);
+  }
 
   // avisa a tela: o balão já está lá, agora ganha a imagem
   try {

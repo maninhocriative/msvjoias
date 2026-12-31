@@ -16,6 +16,7 @@ import { COMO_GUARDAR_O_DIA, REGISTRO_COM_ELE } from "./registro-da-mel";
 import { carinhoDe, comoFalarHoje, humorDe } from "./cerebro";
 import { levantarODia } from "./relatorio";
 import { pendenciasDe } from "./ficha-db";
+import { comoTexto as midiaComoTexto, tipoDe } from "./ler-midia";
 
 export type Dono = { agenteId: string; agenteNome: string; telefone: string };
 
@@ -46,10 +47,18 @@ export async function comoAgirDaMel(
     env.DB.prepare(
       "SELECT tipo, texto FROM agent_sobre_ele WHERE agent_id = ? ORDER BY updated_at DESC LIMIT 20",
     ).bind(dono.agenteId).all<any>(),
+    /* Áudio e imagem entram também.
+     *
+     * Antes a consulta filtrava por texto, e mídia chega SEM texto: ele
+     * mandava um áudio e ela não ficava sabendo que existiu. Agora a
+     * mensagem entra com o que foi ouvido ou visto -- e, quando não deu
+     * para ler, com o aviso de que algo chegou e ela não abriu. */
     env.DB.prepare(
-      `SELECT body AS texto, direction FROM messages
+      `SELECT body AS texto, direction, media_mime_type AS mime,
+              media_leitura AS leitura, media_leitura_erro AS erro, media_storage_key AS arquivo
+         FROM messages
         WHERE conversation_id = (SELECT id FROM conversations WHERE interna = 1 ORDER BY updated_at DESC LIMIT 1)
-          AND body IS NOT NULL AND body <> ''
+          AND ((body IS NOT NULL AND body <> '') OR media_storage_key IS NOT NULL)
         ORDER BY created_at DESC LIMIT ?`,
     ).bind(DE_TRAS).all<any>(),
   ]);
@@ -109,10 +118,17 @@ export async function comoAgirDaMel(
   /* Da mais antiga para a mais nova: é a ordem em que se lê conversa. */
   const conversa = (ultimas.results ?? [])
     .reverse()
-    .map((m: any) => ({
-      de: (m.direction === "inbound" ? "ele" : "ela") as "ele" | "ela",
-      texto: String(m.texto),
-    }));
+    .map((m: any) => {
+      const dito = String(m.texto ?? "").trim();
+      const daMidia = m.arquivo ? midiaComoTexto(tipoDe(m.mime), m.leitura, m.erro) : "";
+      /* Legenda e mídia juntas: a pessoa manda a foto E escreve embaixo. */
+      const texto = [dito, daMidia].filter(Boolean).join("\n");
+      return {
+        de: (m.direction === "inbound" ? "ele" : "ela") as "ele" | "ela",
+        texto,
+      };
+    })
+    .filter((m: { texto: string }) => m.texto);
 
   conversa.push({ de: "ele", texto: mensagemNova });
 
