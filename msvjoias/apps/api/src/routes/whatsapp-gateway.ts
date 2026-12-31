@@ -1,6 +1,7 @@
 import { responderAoDonoSePreciso } from "../agentes/conversa-do-dono";
 import { vereditoDoRitmo } from "../whatsapp/ritmo-da-fila.js";
 import { SQL_CANCELAR_AVISOS_VENCIDOS, VALIDADE_DO_AVISO_MIN } from "../whatsapp/aviso-vencido.js";
+import { chaveTelefone } from "../whatsapp/telefone.js";
 import { telefoneValido } from "../whatsapp/telefone";
 import type { Env } from "../types";
 import { urlDaImagem } from "../catalogo/card";
@@ -331,9 +332,20 @@ async function acharOuCriarConversa(
   contaId: string,
   agora: string,
 ): Promise<string> {
+  /* Procura pela CHAVE, não pelo texto do telefone.
+   *
+   * Era aqui que nascia a conversa repetida: a busca comparava o número
+   * exato, e no Brasil o nono dígito aparece e some conforme a origem. O
+   * WhatsApp mandava 5592984078295, o banco tinha 559284078295, a busca não
+   * achava e uma segunda conversa era criada para a mesma pessoa. Foi assim
+   * que o dono virou dois contatos e passou a receber aviso sobre si mesmo.
+   *
+   * `interna = 0` porque a conversa interna dos avisos é separada por
+   * construção e divide a mesma chave de propósito. */
+  const chave = chaveTelefone(telefone);
   const existente = await env.DB.prepare(
-    "SELECT id FROM conversations WHERE channel_customer_id = ? AND channel = 'whatsapp' LIMIT 1",
-  ).bind(telefone).first<{ id: string }>();
+    "SELECT id FROM conversations WHERE phone_key = ? AND channel = 'whatsapp' AND interna = 0 LIMIT 1",
+  ).bind(chave).first<{ id: string }>();
   if (existente) return existente.id;
 
   const id = crypto.randomUUID();
@@ -345,7 +357,9 @@ async function acharOuCriarConversa(
 
   // cliente novo entra na base já na primeira mensagem: depois ninguém volta
   // para cadastrar, e aí a campanha não alcança quem já falou com a loja
-  const cliente = await env.DB.prepare("SELECT id FROM customers WHERE phone = ?").bind(telefone).first<{ id: string }>();
+  /* Mesma história no cadastro: pela chave, senão o mesmo cliente entra duas
+   * vezes na base e a campanha fala com ele em dobro. */
+  const cliente = await env.DB.prepare("SELECT id FROM customers WHERE phone_key = ?").bind(chave).first<{ id: string }>();
   if (!cliente) {
     await env.DB.prepare(
       `INSERT INTO customers (id, phone, name, country_code, area_code, source, stage, stage_at,

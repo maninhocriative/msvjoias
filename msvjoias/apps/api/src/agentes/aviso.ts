@@ -8,7 +8,7 @@
  */
 import type { Env } from "../types";
 import { comoMensagem, levantarODia } from "./relatorio";
-import { mesmoContato, variacoes } from "../whatsapp/telefone";
+import { chaveTelefone, mesmoContato } from "../whatsapp/telefone";
 import { silencioAtivo } from "./silencio-db";
 
 /**
@@ -106,12 +106,16 @@ export async function donoDoAgente(env: Env): Promise<Dono | null> {
  * parecia estar ignorando ele.
  */
 export async function conversaDoDono(env: Env, dono: Dono): Promise<string> {
-  for (const forma of variacoes(dono.telefone)) {
-    const existe = await env.DB.prepare(
-      "SELECT id FROM conversations WHERE channel_customer_id = ? ORDER BY interna DESC LIMIT 1",
-    ).bind(forma).first<{ id: string }>();
-    if (existe) return existe.id;
-  }
+  /* Uma consulta, pela chave.
+   *
+   * Antes era um laço pelas variações do número, procurando pelo texto exato
+   * de cada uma -- jeito de contornar o nono dígito em vez de resolvê-lo.
+   * Agora a chave já é a mesma para as duas formas, e `interna DESC` continua
+   * preferindo a conversa dos avisos quando ela existe. */
+  const existe = await env.DB.prepare(
+    "SELECT id FROM conversations WHERE phone_key = ? ORDER BY interna DESC LIMIT 1",
+  ).bind(chaveTelefone(dono.telefone)).first<{ id: string }>();
+  if (existe) return existe.id;
 
   const id = crypto.randomUUID();
   const agora = new Date().toISOString();

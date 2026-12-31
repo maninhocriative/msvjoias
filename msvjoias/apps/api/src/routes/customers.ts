@@ -17,6 +17,7 @@ import { lerCentavos } from "@msvjoias/shared";
 import { supabaseGet } from "../services/supabase-rest";
 import type { AuthPrincipal } from "../middleware/auth";
 import type { Env } from "../types";
+import { chaveTelefone } from "../whatsapp/telefone.js";
 
 const agora = () => new Date().toISOString();
 
@@ -148,8 +149,8 @@ export async function handleCreateCustomer(
   if (Object.keys(erros).length) return jsonResponse({ error: "Dados inválidos", erros }, { status: 422 });
 
   const jaExiste = await env.DB
-    .prepare("SELECT id, name, phone FROM customers WHERE phone = ?")
-    .bind(telefone).first<any>();
+    .prepare("SELECT id, name, phone FROM customers WHERE phone_key = ?")
+    .bind(chaveTelefone(telefone)).first<any>();
 
   const ddd = telefone!.startsWith("55") ? telefone!.slice(2, 4) : null;
   const cidades: Record<string, string> = {
@@ -386,7 +387,7 @@ export async function handleFindCustomerByPhone(env: Env, request: Request): Pro
   const telefone = normalizarTelefone(new URL(request.url).searchParams.get("telefone"));
   if (!telefone) return jsonResponse({ error: "Telefone inválido" }, { status: 400 });
 
-  const cliente = await env.DB.prepare("SELECT * FROM customers WHERE phone = ?").bind(telefone).first();
+  const cliente = await env.DB.prepare("SELECT * FROM customers WHERE phone_key = ?").bind(chaveTelefone(telefone)).first();
   return jsonResponse({
     telefoneNormalizado: telefone,
     cliente: cliente ?? null,

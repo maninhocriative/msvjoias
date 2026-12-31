@@ -14,6 +14,7 @@ import { supabaseGet } from "../services/supabase-rest";
 import { normalizarTelefone } from "./customers";
 import type { AuthPrincipal } from "../middleware/auth";
 import type { Env } from "../types";
+import { chaveTelefone } from "../whatsapp/telefone.js";
 
 const agora = () => new Date().toISOString();
 
@@ -108,7 +109,7 @@ export async function handleCreateSaleV2(
   let conversationSource: string | null = conversationId ? "informada" : null;
 
   if (telefone) {
-    const cliente = await env.DB.prepare("SELECT id FROM customers WHERE phone = ?").bind(telefone).first<any>();
+    const cliente = await env.DB.prepare("SELECT id FROM customers WHERE phone_key = ?").bind(chaveTelefone(telefone)).first<any>();
     if (cliente) {
       customerId = cliente.id;
       await env.DB.prepare("UPDATE customers SET last_interaction_at = ?, updated_at = ? WHERE id = ?")
@@ -127,8 +128,8 @@ export async function handleCreateSaleV2(
 
     if (!conversationId) {
       const conversa = await env.DB.prepare(
-        "SELECT id FROM conversations WHERE channel_customer_id = ? ORDER BY last_message_at DESC LIMIT 1",
-      ).bind(telefone).first<any>();
+        "SELECT id FROM conversations WHERE phone_key = ? ORDER BY last_message_at DESC LIMIT 1",
+      ).bind(chaveTelefone(telefone)).first<any>();
       if (conversa) { conversationId = conversa.id; conversationSource = "d1"; }
     }
   }
@@ -179,10 +180,10 @@ export async function handleSaleContext(env: Env, request: Request): Promise<Res
   if (!telefone) return jsonResponse({ error: "Telefone inválido" }, { status: 400 });
 
   const [cliente, conversaD1] = await Promise.all([
-    env.DB.prepare("SELECT id, name, phone, source, last_interaction_at FROM customers WHERE phone = ?").bind(telefone).first<any>(),
+    env.DB.prepare("SELECT id, name, phone, source, last_interaction_at FROM customers WHERE phone_key = ?").bind(chaveTelefone(telefone)).first<any>(),
     env.DB.prepare(
-      "SELECT id, channel, last_message_text, last_message_at FROM conversations WHERE channel_customer_id = ? ORDER BY last_message_at DESC LIMIT 1",
-    ).bind(telefone).first<any>(),
+      "SELECT id, channel, last_message_text, last_message_at FROM conversations WHERE phone_key = ? ORDER BY last_message_at DESC LIMIT 1",
+    ).bind(chaveTelefone(telefone)).first<any>(),
   ]);
 
   let conversaLegado: any = null;

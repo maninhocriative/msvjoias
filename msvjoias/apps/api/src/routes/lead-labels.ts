@@ -1,5 +1,6 @@
 import type { Env } from "../types";
 import { jsonResponse } from "../http/cors";
+import { chaveTelefone } from "../whatsapp/telefone.js";
 
 /**
  * Etiquetas de lead.
@@ -162,7 +163,7 @@ async function acharOuCriarCliente(
   const telefone = telefoneValido(conversa.channel_customer_id);
   if (!telefone) return null;
 
-  const achado = await env.DB.prepare("SELECT id FROM customers WHERE phone = ?").bind(telefone).first<{ id: string }>();
+  const achado = await env.DB.prepare("SELECT id FROM customers WHERE phone_key = ?").bind(chaveTelefone(telefone)).first<{ id: string }>();
   if (achado) return achado.id;
 
   const id = crypto.randomUUID();

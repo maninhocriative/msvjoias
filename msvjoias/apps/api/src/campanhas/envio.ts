@@ -10,6 +10,7 @@
  */
 import type { Env } from "../types";
 import { dentroDaJanela, type Politica } from "./publico";
+import { chaveTelefone } from "../whatsapp/telefone.js";
 
 /**
  * Um envio por ciclo do cron.
@@ -61,8 +62,8 @@ function inicioDoDiaEmManaus(agora: Date): string {
 /** A conversa daquele telefone, criando se ainda não houver. */
 async function conversaDe(env: Env, telefone: string, nome: string | null): Promise<string> {
   const existe = await env.DB.prepare(
-    "SELECT id FROM conversations WHERE channel_customer_id = ? AND interna = 0 LIMIT 1",
-  ).bind(telefone).first<{ id: string }>();
+    "SELECT id FROM conversations WHERE phone_key = ? AND interna = 0 LIMIT 1",
+  ).bind(chaveTelefone(telefone)).first<{ id: string }>();
   if (existe) return existe.id;
 
   const id = crypto.randomUUID();

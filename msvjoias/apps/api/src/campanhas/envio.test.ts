@@ -38,8 +38,23 @@ function montar() {
     CREATE TABLE conversations (
       id TEXT PRIMARY KEY, channel TEXT, channel_conversation_id TEXT,
       channel_customer_id TEXT, customer_name TEXT, status TEXT,
-      interna INTEGER NOT NULL DEFAULT 0, created_at TEXT, updated_at TEXT
+      interna INTEGER NOT NULL DEFAULT 0, created_at TEXT, updated_at TEXT,
+      phone_key TEXT
     );
+    /* O gatilho da produção vem junto de propósito: sem ele o teste passaria
+     * com uma chave que o código preenche na mão, e a produção depende do
+     * banco preencher. Dois comportamentos diferentes para a mesma coisa é um
+     * que vai ficar errado. */
+    CREATE TRIGGER conversas_chave_ins AFTER INSERT ON conversations
+    WHEN NEW.channel_customer_id IS NOT NULL
+    BEGIN
+      UPDATE conversations SET phone_key = CASE
+        WHEN NEW.channel_customer_id LIKE '55%' AND LENGTH(NEW.channel_customer_id) = 13
+             AND substr(NEW.channel_customer_id, 5, 1) = '9'
+        THEN substr(NEW.channel_customer_id, 1, 4) || substr(NEW.channel_customer_id, 6)
+        ELSE NEW.channel_customer_id END
+      WHERE id = NEW.id;
+    END;
     CREATE TABLE outbox_messages (
       id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, channel TEXT,
       to_channel_customer_id TEXT, message_type TEXT, body TEXT,
