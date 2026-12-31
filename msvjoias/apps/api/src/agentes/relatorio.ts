@@ -10,6 +10,8 @@
  * material que ela usa para escrever com as palavras dela.
  */
 import type { Env } from "../types";
+import { donoDoAgente } from "./aviso";
+import { variacoes } from "../whatsapp/telefone";
 
 export type Achado = {
   /* urgente aparece primeiro e é o que justifica interromper alguém. */
@@ -24,6 +26,19 @@ const ESPERA_ATENCAO_MIN = 10;
 export async function levantarODia(env: Env): Promise<Achado[]> {
   const achados: Achado[] = [];
 
+  /* O número do próprio dono, em todas as formas.
+   *
+   * Sem isto a supervisora avisava o dono sobre ELE MESMO, de hora em hora,
+   * para sempre: o número dele existe como conversa de cliente comum, com uma
+   * mensagem que ninguém respondeu — e ninguém ia responder, porque quem
+   * escreveu foi ele. A conversa nunca saía da lista, então o aviso nunca
+   * parava. Foi uma das causas da restrição que a Meta pôs no número.
+   *
+   * `interna = 0` não bastava: a conversa dele é de cliente, não interna. */
+  const dono = await donoDoAgente(env);
+  const dele = dono ? variacoes(dono.telefone) : [];
+  const forasDoDono = dele.map(() => "?").join(", ");
+
   /* Quem escreveu e ninguém respondeu. É o único item que pode custar uma
    * venda enquanto você lê — por isso vem primeiro e com minutos exatos. */
   const { results: esperando } = await env.DB.prepare(
@@ -31,6 +46,7 @@ export async function levantarODia(env: Env): Promise<Achado[]> {
             CAST((julianday('now') - julianday(c.last_message_at)) * 24 * 60 AS INTEGER) AS minutos
        FROM conversations c
       WHERE c.interna = 0
+        ${dele.length ? `AND c.channel_customer_id NOT IN (${forasDoDono})` : ""}
         AND c.status != 'closed'
         AND c.last_message_at IS NOT NULL
         AND EXISTS (
@@ -46,7 +62,7 @@ export async function levantarODia(env: Env): Promise<Achado[]> {
         )
       ORDER BY c.last_message_at
       LIMIT 10`,
-  ).all<{ nome: string | null; telefone: string; minutos: number }>();
+  ).bind(...dele).all<{ nome: string | null; telefone: string; minutos: number }>();
 
   for (const e of esperando ?? []) {
     if (e.minutos < ESPERA_ATENCAO_MIN) continue;

@@ -7,6 +7,8 @@
  */
 import type { Env } from "../types";
 import { levantarODia } from "./relatorio";
+import { confirmacao, lerPedidoDeSilencio } from "./silencio";
+import { guardarSilencio, soltarSilencio } from "./silencio-db";
 
 export type Resposta = { texto: string } | null;
 
@@ -34,6 +36,21 @@ const AJUDA = [
 export async function responderComando(env: Env, texto: string): Promise<Resposta> {
   const t = normalizar(texto);
   if (!t) return null;
+
+  /* Mandar parar vem ANTES de tudo.
+   *
+   * Se ele escreve "para de me mandar status", a palavra "status" casaria com
+   * o comando de status e ela responderia com um relatório -- exatamente o
+   * que ele pediu para ela não fazer. */
+  const pedido = lerPedidoDeSilencio(texto);
+  if (pedido.silenciar === "voltar") {
+    await soltarSilencio(env);
+    return { texto: "Pronto, voltei a te avisar." };
+  }
+  if (pedido.silenciar === true) {
+    await guardarSilencio(env, pedido.minutos, texto);
+    return { texto: confirmacao(pedido.minutos, pedido.comoEntendi) };
+  }
 
   if (/^(ajuda|help|comandos|o que voce faz|\?)$/.test(t)) return { texto: AJUDA };
 

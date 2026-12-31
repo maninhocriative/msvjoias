@@ -2,10 +2,19 @@ import { describe, expect, it } from "vitest";
 import { responderComando } from "./comandos";
 import type { Env } from "../types";
 
-/** Um banco que responde zero a tudo: o que importa aqui é o que ela entende. */
-const vazio = {
-  DB: { prepare: () => ({ first: async () => ({ n: 0, total: 0, esperando: 0, falharam: 0 }), all: async () => ({ results: [] }) }) },
-} as unknown as Env;
+/** Um banco que responde zero a tudo: o que importa aqui é o que ela entende.
+ *
+ * `bind` devolve a si mesmo porque o levantamento passou a consultar com
+ * parâmetro -- ele precisa saber qual é o número do dono para NÃO avisar o
+ * dono sobre ele mesmo. Sem `bind` aqui, o teste quebrava por falta de
+ * dublê, não por defeito no que ela entende. */
+const resposta = {
+  first: async () => ({ n: 0, total: 0, esperando: 0, falharam: 0 }),
+  all: async () => ({ results: [] }),
+  run: async () => ({ success: true }),
+} as any;
+resposta.bind = () => resposta;
+const vazio = { DB: { prepare: () => resposta } } as unknown as Env;
 
 const diz = async (texto: string) => (await responderComando(vazio, texto))?.texto ?? "";
 

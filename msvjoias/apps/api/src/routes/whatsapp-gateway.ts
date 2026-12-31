@@ -1,5 +1,6 @@
 import { responderAoDonoSePreciso } from "../agentes/conversa-do-dono";
 import { vereditoDoRitmo } from "../whatsapp/ritmo-da-fila.js";
+import { SQL_CANCELAR_AVISOS_VENCIDOS, VALIDADE_DO_AVISO_MIN } from "../whatsapp/aviso-vencido.js";
 import { telefoneValido } from "../whatsapp/telefone";
 import type { Env } from "../types";
 import { urlDaImagem } from "../catalogo/card";
@@ -406,6 +407,14 @@ export async function handleFila(env: Env, request: Request): Promise<Response> 
      * para fora da janela sai quando a janela abrir. */
     return jsonResponse({ mensagens: [], esperando: true, motivo: ritmo.motivo });
   }
+
+  /* Avisos vencidos saem da fila ANTES da reserva.
+   *
+   * Tem de ser aqui, e não depois: o que a reserva pegar, sai. Foi este o
+   * erro de uma trava anterior -- publicada num ponto onde já não barrava
+   * nada. */
+  const limiteDoAviso = new Date(quando.getTime() - VALIDADE_DO_AVISO_MIN * 60_000).toISOString();
+  await env.DB.prepare(SQL_CANCELAR_AVISOS_VENCIDOS).bind(agora, limiteDoAviso).run();
 
   // marca como 'sending' quem vai sair, identificando a reserva
   await env.DB.prepare(

@@ -9,6 +9,7 @@
 import type { Env } from "../types";
 import { comoMensagem, levantarODia } from "./relatorio";
 import { mesmoContato, variacoes } from "../whatsapp/telefone";
+import { silencioAtivo } from "./silencio-db";
 
 /**
  * As travas deste aviso, escritas depois de ele derrubar um número.
@@ -24,6 +25,25 @@ import { mesmoContato, variacoes } from "../whatsapp/telefone";
 
 /** Nunca mais de um aviso neste intervalo, por pior que esteja o dia. */
 const SILENCIO_MS = 60 * 60 * 1000;
+
+/**
+ * O intervalo de verdade, que ele afrouxa sem mexer em código.
+ *
+ * Uma hora era constante fixa aqui dentro. Quando ele pediu "o aviso pode
+ * vir, mas com intervalo", mudar isso exigia deploy -- e ajuste que exige
+ * deploy é ajuste que ninguém faz. Agora sai dos ajustes do sistema, com uma
+ * hora de piso: abaixo disso volta a ser rajada, que é o que queima número.
+ */
+const PISO_DO_INTERVALO_MIN = 60;
+
+async function intervaloMin(env: Env): Promise<number> {
+  const linha = await env.DB.prepare(
+    "SELECT value FROM settings WHERE key = 'aviso_intervalo_min'",
+  ).first<{ value: string }>();
+  const pedido = Number(linha?.value ?? "");
+  if (!Number.isFinite(pedido) || pedido <= 0) return PISO_DO_INTERVALO_MIN;
+  return Math.max(PISO_DO_INTERVALO_MIN, Math.floor(pedido));
+}
 
 /** Teto por dia. Aviso demais vira ruído, e ruído ninguém lê. */
 const MAXIMO_POR_DIA = 6;
@@ -131,13 +151,22 @@ export async function avisarODonoSePreciso(env: Env, agora = new Date()): Promis
 
   const conversaId = await conversaDoDono(env, dono);
 
+  /* Ele mandou parar. Isto vem antes de qualquer conta: a ordem dele vale
+   * mais do que o teto, o intervalo e a urgência do achado.
+   *
+   * Em 31/12 esta linha não existia, e os avisos continuaram depois de ele
+   * pedir para pararem -- ele leu como desobediência, e com razão: do lado de
+   * fora não há diferença. */
+  const calada = await silencioAtivo(env);
+  if (calada) return { avisou: false, motivo: `mandou parar; calada até ${calada}` };
+
   /* Silêncio entre avisos, conferido na própria fila: dois ciclos do cron
    * podem correr juntos, e a conta só está certa se a prova vier do banco. */
   const recente = await env.DB.prepare(
     `SELECT 1 FROM outbox_messages
       WHERE conversation_id = ? AND created_at >= ?
       LIMIT 1`,
-  ).bind(conversaId, new Date(Date.now() - SILENCIO_MS).toISOString()).first();
+  ).bind(conversaId, new Date(Date.now() - (await intervaloMin(env)) * 60_000).toISOString()).first();
 
   if (recente) return { avisou: false, motivo: "já avisei há menos de uma hora" };
 
