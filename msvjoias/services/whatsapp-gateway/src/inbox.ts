@@ -1,4 +1,5 @@
 import type { WAMessage } from "@whiskeysockets/baileys";
+import { dividirLote, esperaDaEntrega, loteFoiRecusado, TENTATIVAS } from "./lote.js";
 import { config } from "./config.js";
 
 /**
@@ -85,21 +86,79 @@ function tipoDa(m: WAMessage): Formato {
 }
 
 /**
- * Entrega ao CRM, com retentativa.
+ * Entrega ao CRM.
  *
- * Uma falha de rede aqui perdia a mensagem do cliente para sempre — e o
- * `fetch failed` acontece de verdade: o Worker hiberna, a rede oscila.
- * Mensagem de cliente não é telemetria; perder uma é perder uma venda.
+ * Mensagem de cliente nao e telemetria: perder uma e perder uma venda. Por
+ * isso aqui nada e descartado sem ter sido isolado primeiro.
  *
- * Três tentativas com espera crescente. Se todas falharem, registra com o
- * conteúdo, para dar para recuperar à mão pelo log.
+ * Duas regras diferentes, porque sao dois problemas diferentes:
+ *
+ * - O CRM recusou o LOTE (400, 413, 422): repetir daria o mesmo erro para
+ *   sempre. Entao o lote se DIVIDE, e cada metade tenta sozinha, ate sobrar
+ *   a mensagem ruim de verdade. So ela e registrada e deixada para tras.
+ *   Antes, qualquer 4xx jogava fora o lote inteiro -- foi assim que o erro
+ *   1101 de 29/12 levou junto mensagens que nao tinham nada de errado.
+ *
+ * - Qualquer outra coisa (5xx, token trocado, rede, Worker hibernando): a
+ *   mensagem continua valida e precisa chegar. Insiste com espera que dobra.
+ *   Antes eram tres tentativas, e uma oscilacao de trinta segundos ja perdia
+ *   a mensagem.
  */
 export async function entregarAoCrm(mensagens: MensagemRecebida[]): Promise<void> {
   if (!mensagens.length) return;
 
-  const esperas = [0, 2_000, 6_000];
-  for (let tentativa = 0; tentativa < esperas.length; tentativa += 1) {
-    if (esperas[tentativa]) await new Promise((ok) => setTimeout(ok, esperas[tentativa]));
+  /* A fila comeca com o lote inteiro. Quando um e recusado, ele e trocado
+   * pelas duas metades NO MESMO LUGAR: a ordem em que as mensagens chegaram
+   * e a ordem em que elas entram no CRM. */
+  const fila: MensagemRecebida[][] = [mensagens];
+
+  while (fila.length) {
+    const lote = fila[0]!;
+    const { ok, status } = await tentarLote(lote);
+
+    if (ok) {
+      fila.shift();
+      continue;
+    }
+
+    if (loteFoiRecusado(status)) {
+      const partes = dividirLote(lote);
+      if (partes.length) {
+        // ainda da para dividir: troca este lote pelas duas metades
+        fila.splice(0, 1, ...partes);
+        continue;
+      }
+      /* Sobrou uma so: e ela a ruim. O conteudo vai para o log, que e a
+       * ultima chance de alguem recuperar a mao. */
+      console.error(
+        `[inbox] mensagem recusada pelo CRM (HTTP ${status}):`,
+        JSON.stringify(lote.map((m) => ({ de: m.telefone, texto: m.texto?.slice(0, 80) }))),
+      );
+      fila.shift();
+      continue;
+    }
+
+    // nao e culpa do lote, e ja insistiu o que tinha de insistir
+    console.error(
+      `[inbox] NAO ENTREGUE depois de ${TENTATIVAS} tentativas:`,
+      JSON.stringify(lote.map((m) => ({ de: m.telefone, texto: m.texto?.slice(0, 80) }))),
+    );
+    fila.shift();
+  }
+}
+
+/**
+ * Tenta um lote ate conseguir, ou ate o teto de tentativas.
+ *
+ * Devolve o status da ULTIMA resposta, que e o que diz a quem chamou se o
+ * problema foi do lote (divide) ou do caminho (ja insistiu).
+ */
+async function tentarLote(lote: MensagemRecebida[]): Promise<{ ok: boolean; status: number | null }> {
+  let status: number | null = null;
+
+  for (let tentativa = 0; tentativa < TENTATIVAS; tentativa += 1) {
+    if (tentativa > 0) await new Promise((ok) => setTimeout(ok, esperaDaEntrega(tentativa - 1)));
+
     try {
       const resposta = await fetch(`${config.crmUrl}/whatsapp/entrada`, {
         method: "POST",
@@ -107,31 +166,27 @@ export async function entregarAoCrm(mensagens: MensagemRecebida[]): Promise<void
           "content-type": "application/json",
           authorization: `Bearer ${config.crmToken}`,
         },
-        body: JSON.stringify({ mensagens }),
+        body: JSON.stringify({ mensagens: lote }),
         signal: AbortSignal.timeout(30_000),
       });
 
       if (resposta.ok) {
-        if (tentativa > 0) console.log(`[inbox] entregue na tentativa ${tentativa + 1}`);
-        return;
+        if (tentativa > 0) console.log(`[inbox] ${lote.length} entregues na tentativa ${tentativa + 1}`);
+        return { ok: true, status: resposta.status };
       }
 
-      // 4xx não melhora repetindo: é o pedido que está errado
-      if (resposta.status >= 400 && resposta.status < 500) {
-        console.error(`[inbox] CRM recusou ${mensagens.length} mensagens: HTTP ${resposta.status}`);
-        return;
-      }
-      console.warn(`[inbox] tentativa ${tentativa + 1}: HTTP ${resposta.status}`);
+      status = resposta.status;
+      // o lote esta errado: insistir e perda de tempo, quem chamou divide
+      if (loteFoiRecusado(status)) return { ok: false, status };
+
+      console.warn(`[inbox] tentativa ${tentativa + 1}: HTTP ${status}`);
     } catch (erro) {
+      status = null;
       console.warn(`[inbox] tentativa ${tentativa + 1} falhou: ${String(erro).slice(0, 120)}`);
     }
   }
 
-  // o conteúdo vai para o log: é a última chance de não perder a mensagem
-  console.error(
-    "[inbox] NÃO ENTREGUE depois de 3 tentativas:",
-    JSON.stringify(mensagens.map((m) => ({ de: m.telefone, texto: m.texto?.slice(0, 80) }))),
-  );
+  return { ok: false, status };
 }
 
 /**

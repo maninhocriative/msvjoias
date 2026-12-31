@@ -14,7 +14,8 @@ import { escolherVersao, type Versao } from "./versao.js";
 import { apagarSessao, guardarSessao, restaurarSessao, assumirSessao, marcarComoSubstituida, souAInstanciaAtual, idDestaInstancia } from "./auth-backup.js";
 import { decidirQueda, esperaDaQueda } from "./quedas.js";
 import { config } from "./config.js";
-import { digitosDoJid, ehLid, entregarAoCrm, entregarRecibos, normalizar, recibosDe } from "./inbox.js";
+import { criarCorrente } from "./ordem.js";
+import { digitosDoJid, ehLid, entregarAoCrm, entregarRecibos, normalizar, recibosDe, type MensagemRecebida } from "./inbox.js";
 import { baixarAnexo, guardarNoCrm } from "./midia.js";
 
 /**
@@ -240,6 +241,17 @@ function esperaDaTentativa(): number {
  * de 29/12, dezesseis idas a internet por hora so para perguntar a versao --
  * cada uma segurando a conexao ate responder. */
 let versaoDoWhatsApp: Versao | undefined;
+
+/* Corrente de promessas: UM evento de cada vez, na ordem em que chegaram.
+ *
+ * A logica mora em src/ordem.ts, com teste proprio que exercita a ordem de
+ * verdade -- inclusive um que mostra o rapido ultrapassando o lento quando
+ * NAO ha corrente, que era o nosso defeito. */
+const corrente = criarCorrente((erro) =>
+  console.error("[conversas]", String(erro).slice(0, 200)),
+);
+
+const emOrdem = (tarefa: () => Promise<void>) => corrente.emOrdem(tarefa);
 
 const INTERVALO_DA_COPIA_MS = 20_000;
 let copiaAgendada: NodeJS.Timeout | null = null;
@@ -555,11 +567,15 @@ async function abrirDeVerdade(): Promise<void> {
     }
   });
 
-  sock.ev.on("messages.update", async (atualizacoes) => {
-    await entregarRecibos(recibosDe(atualizacoes as never));
+  sock.ev.on("messages.update", (atualizacoes) => {
+    /* Na corrente tambem: o aviso de "lida" nao pode chegar ao CRM antes da
+     * mensagem a que ele se refere, senao nao acha o que atualizar. */
+    void emOrdem(async () => {
+      await entregarRecibos(recibosDe(atualizacoes as never));
+    });
   });
 
-  sock.ev.on("messages.upsert", async ({ messages, type }) => {
+  sock.ev.on("messages.upsert", ({ messages, type }) => {
     if (type !== "notify") return; // "append" é histórico, não mensagem nova
 
     /* Pedir presenca de quem escreveu.
@@ -574,36 +590,48 @@ async function abrirDeVerdade(): Promise<void> {
       }
     }
 
-    const normalizadas = [];
-    for (const m of messages) {
-      const telefone = await resolverTelefone(m.key.remoteJid ?? "");
-      const pronta = normalizar(m, telefone);
-      if (pronta) normalizadas.push(pronta);
-    }
-    await entregarAoCrm(normalizadas);
+    void emOrdem(async () => {
+      const normalizadas = [];
+      for (const m of messages) {
+        const telefone = await resolverTelefone(m.key.remoteJid ?? "");
+        const pronta = normalizar(m, telefone);
+        if (pronta) normalizadas.push(pronta);
+      }
+      await entregarAoCrm(normalizadas);
 
-    /**
-     * O anexo é baixado DEPOIS de a mensagem estar entregue.
-     *
-     * Primeiro a mensagem aparece na tela, depois o arquivo chega. Baixar
-     * antes faria o atendente esperar o vídeo para ver que chegou mensagem —
-     * e se o download falhasse, perderia as duas coisas.
-     */
-    for (const m of messages) {
-      const pronta = normalizadas.find((n) => n.externalId === m.key.id);
-      if (!pronta || pronta.tipo === "text") continue;
-
-      const conteudo = await baixarAnexo(m, pronta.tipo);
-      if (!conteudo) continue;
-
-      await guardarNoCrm(pronta.externalId, {
-        tipo: pronta.tipo,
-        mime: pronta.midiaMime ?? "application/octet-stream",
-        nome: nomeDoArquivo(m),
-        bytes: conteudo.length,
-      }, conteudo);
-    }
+      /* O anexo fica FORA da corrente, de proposito.
+       *
+       * A mensagem ja esta entregue; o arquivo e colado nela depois, pelo
+       * externalId. Baixar dentro da corrente faria um video de 10 MB segurar
+       * a mensagem seguinte de outro cliente -- e a ordem que importa e a das
+       * mensagens, nao a dos downloads. */
+      void baixarAnexos(messages, normalizadas);
+    });
   });
+}
+
+/**
+ * Baixa os anexos e cola em cada mensagem ja entregue.
+ *
+ * Roda depois e por fora: primeiro a mensagem aparece na tela, depois o
+ * arquivo chega. Baixar antes faria o atendente esperar o video para ver que
+ * chegou mensagem -- e se o download falhasse, perderia as duas coisas.
+ */
+async function baixarAnexos(messages: WAMessage[], normalizadas: MensagemRecebida[]): Promise<void> {
+  for (const m of messages) {
+    const pronta = normalizadas.find((n) => n.externalId === m.key.id);
+    if (!pronta || pronta.tipo === "text") continue;
+
+    const conteudo = await baixarAnexo(m, pronta.tipo);
+    if (!conteudo) continue;
+
+    await guardarNoCrm(pronta.externalId, {
+      tipo: pronta.tipo,
+      mime: pronta.midiaMime ?? "application/octet-stream",
+      nome: nomeDoArquivo(m),
+      bytes: conteudo.length,
+    }, conteudo);
+  }
 }
 
 /**
@@ -638,6 +666,22 @@ function nomeDoArquivo(m: WAMessage): string | null {
 
 /** Encerra sem apagar a sessão: usado no desligamento do processo. */
 export async function encerrar(): Promise<void> {
+  /* Espera as mensagens que estao sendo tratadas AGORA.
+   *
+   * O Render manda SIGTERM a cada publicacao. Sem esta espera, a mensagem que
+   * estava no meio do caminho morre com o processo: o cliente mandou, o
+   * WhatsApp entregou ao gateway, e ela nunca chegou ao CRM.
+   *
+   * Tres segundos de teto, porque o Render nao espera para sempre -- e uma
+   * entrega que esta repetindo ha minutos nao pode segurar o desligamento. */
+  if (corrente.pendentes > 0) {
+    console.log(`[sessao] esperando ${corrente.pendentes} evento(s) em tratamento`);
+    await Promise.race([
+      corrente.esperar(),
+      new Promise((ok) => setTimeout(ok, 3_000)),
+    ]);
+  }
+
   /* A cópia agendada vira cópia agora: desligar com ela pendente perderia
    * as chaves dos últimos vinte segundos. */
   cancelarCopiaAgendada();
