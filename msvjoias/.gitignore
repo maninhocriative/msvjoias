@@ -23,3 +23,6 @@ coverage
 # screenshots de conferencia, gerados durante o desenvolvimento
 *-check.png
 *-check-*.png
+
+# Backups de dados: telefone e nome de cliente nao vao para o repositorio.
+backups/
