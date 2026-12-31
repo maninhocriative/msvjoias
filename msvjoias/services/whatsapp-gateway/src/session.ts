@@ -87,6 +87,11 @@ export function marcarPedidoDeQr(): void {
    * está guardado já venceu, não adianta esperar o próximo ciclo: reinicia
    * agora, senão a pessoa fica olhando um código morto. */
   if (!primeiroEmMuitoTempo) return;
+
+  /* Já está no meio de uma tentativa: pedir de novo não adianta e só
+   * empilha conexões. Com a tela pedindo em cadeia isso quase não acontece,
+   * mas duas telas abertas bastariam. */
+  if (status === "conectando") return;
   if (status !== "aguardando_qr") return;
   if (qrEm !== null && Date.now() - qrEm <= VALIDADE_DO_QR_MS) { armarVigiaDoQr(); return; }
   qrAtual = null;

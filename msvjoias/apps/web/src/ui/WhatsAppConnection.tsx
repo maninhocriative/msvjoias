@@ -89,22 +89,38 @@ export function WhatsAppConnection() {
     return () => window.clearInterval(t);
   }, [lerStatus]);
 
-  // renova o QR sozinho enquanto estiver visível
+  /**
+   * Pede o QR em cadeia: um por vez, o próximo só depois da resposta.
+   *
+   * Antes era um relógio de 3 em 3 segundos. Funcionava enquanto a resposta
+   * era imediata — mas o gateway passou a SEGURAR o pedido até 12 segundos
+   * esperando o código, e aí os pedidos se empilharam: quatro em voo ao
+   * mesmo tempo, cada um podendo acordar o gateway. Era isso que fazia o
+   * botão parecer gerar código sem parar.
+   *
+   * Em cadeia não há empilhamento: a resposta de um é o gatilho do
+   * seguinte.
+   */
   useEffect(() => {
-    if (!mostrarQr) {
-      if (timerQr.current) window.clearInterval(timerQr.current);
-      return;
-    }
-    void lerQr();
-    /* Busca de 3 em 3 segundos enquanto o QR aparece.
-     *
-     * O intervalo fixo de 18s era quase a vida inteira do código: o que
-     * chegava na tela podia ter nascido 17 segundos antes e vencer na mão de
-     * quem apontou a câmera. Pedir mais vezes é barato -- a resposta é um
-     * data URL pequeno -- e garante que o código mostrado é o atual. */
-    timerQr.current = window.setInterval(() => void lerQr(), 3_000);
+    if (!mostrarQr) return;
+
+    let vivo = true;
+    let proximo: number | undefined;
+
+    const ciclo = async () => {
+      if (!vivo) return;
+      await lerQr();
+      if (!vivo) return;
+      /* Uma pausa curta entre um e outro: o gateway já segura o pedido
+       * enquanto não há código, então não é preciso insistir depressa. */
+      proximo = window.setTimeout(ciclo, 1_000);
+    };
+
+    void ciclo();
+
     return () => {
-      if (timerQr.current) window.clearInterval(timerQr.current);
+      vivo = false;
+      if (proximo) window.clearTimeout(proximo);
     };
   }, [mostrarQr, lerQr]);
 
