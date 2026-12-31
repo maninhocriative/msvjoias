@@ -87,15 +87,18 @@ describe("o caso que custou a conta", () => {
     expect(contar("SELECT COUNT(*) n FROM outbox_messages WHERE status='failed'").n).toBe(3);
   });
 
-  it("reconexão demais desliga, mesmo sem nenhuma mensagem", async () => {
+  it("reconexão demais é vista mesmo com o número já fora", async () => {
     for (let i = 0; i < 16; i++) {
       banco.exec(`INSERT INTO whatsapp_connection_log (id, estado, created_at)
                   VALUES ('q${i}', 'desconectado', '2026-12-30 21:${String(i).padStart(2, "0")}:00')`);
     }
 
     const r = await vigiarONumero(env, desconectar, AGORA);
-    expect(r.desligou).toBe(true);
+    /* Quem está em loop passa a maior parte do tempo desconectado: parar de
+     * olhar aí seria ficar cego justamente no caso que mais importa. Não há
+     * o que desligar, mas o sinal fica registrado. */
     expect(r.sinais.map((s) => s.sinal)).toContain("reconexao");
+    expect(r.desligou).toBe(false);
   });
 
   it("deixa rastro do que viu e do que fez", async () => {
@@ -163,5 +166,66 @@ describe("quando o desligamento falha", () => {
 
     expect(r.desligou).toBe(true);
     expect(contar("SELECT COUNT(*) n FROM outbox_messages WHERE status='pending'").n).toBe(0);
+  });
+});
+
+describe("o vigia não pode virar o problema", () => {
+  /* Assim que entrou no ar, ele desligou o número a cada cinco minutos:
+   * continuava enxergando as últimas 24h, e o estrago que o fez agir seguia
+   * dentro da janela. Um número desconectando sozinho de cinco em cinco
+   * minutos é, ele mesmo, padrão de robô. */
+
+  it("não desliga o que já está desligado", async () => {
+    banco.exec(`INSERT INTO whatsapp_connection_log (id, estado, created_at)
+                VALUES ('c1', 'desconectado', '2026-12-30 21:00:00')`);
+    for (const h of [1, 2, 3]) naFila(h, "repetida");
+
+    const r = await vigiarONumero(env, desconectar, AGORA);
+
+    expect(r.desligou).toBe(false);
+    expect(desligou).toBe(0);
+  });
+
+  it("com o número conectado, continua agindo", async () => {
+    banco.exec(`INSERT INTO whatsapp_connection_log (id, estado, created_at)
+                VALUES ('c1', 'conectado', '2026-12-30 21:00:00')`);
+    for (const h of [1, 2, 3]) naFila(h, "repetida");
+
+    const r = await vigiarONumero(env, desconectar, AGORA);
+    expect(r.desligou).toBe(true);
+  });
+
+  it("não repete a decisão sobre um episódio já tratado", async () => {
+    /* O que já fez o vigia agir uma vez não deve fazê-lo agir de novo. */
+    banco.exec(`INSERT INTO whatsapp_connection_log (id, estado, created_at)
+                VALUES ('c1', 'conectado', '2026-12-30 21:00:00')`);
+    banco.exec(`INSERT INTO numero_vigia (id, sinal, gravidade, detalhe, quantidade, desligou, created_at)
+                VALUES ('v1', 'repeticao', 'alto', 'antigo', 3, 1, '2026-12-30 20:00:00')`);
+
+    /* Estes são anteriores ao desligamento: já foram levados em conta. */
+    for (const h of [1, 2, 3]) naFila(h, "repetida");
+
+    const r = await vigiarONumero(env, desconectar, AGORA);
+    expect(r.desligou).toBe(false);
+  });
+
+  it("mas age sobre o que aconteceu DEPOIS do último desligamento", async () => {
+    banco.exec(`INSERT INTO whatsapp_connection_log (id, estado, created_at)
+                VALUES ('c1', 'conectado', '2026-12-30 21:00:00')`);
+    banco.exec(`INSERT INTO numero_vigia (id, sinal, gravidade, detalhe, quantidade, desligou, created_at)
+                VALUES ('v1', 'repeticao', 'alto', 'antigo', 3, 1, '2026-12-30 10:00:00')`);
+
+    /* 13h, 14h e 15h em Manaus = depois das 10h do desligamento. */
+    for (const h of [13, 14, 15]) naFila(h, "nova repeticao");
+
+    const r = await vigiarONumero(env, desconectar, AGORA);
+    expect(r.desligou).toBe(true);
+  });
+
+  it("sem histórico de conexão nenhum, segue analisando", async () => {
+    /* Sistema recém-instalado não pode nascer cego. */
+    for (const h of [1, 2, 3]) naFila(h, "repetida");
+    const r = await vigiarONumero(env, desconectar, AGORA);
+    expect(r.desligou).toBe(true);
   });
 });

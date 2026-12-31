@@ -19,9 +19,22 @@ export type Resultado = {
   motivo?: string;
 };
 
-/** Os envios recentes, do jeito que a lógica espera. */
+/**
+ * Os envios recentes, do jeito que a lógica espera.
+ *
+ * Conta a partir do último desligamento, e não de 24 horas fixas: o que já
+ * fez o vigia agir uma vez não deve fazê-lo agir de novo. Sem este corte,
+ * um episódio resolvido ficaria disparando a decisão por um dia inteiro.
+ */
 async function enviosRecentes(env: Env, agora: Date): Promise<Envio[]> {
-  const desde = new Date(agora.getTime() - 24 * 60 * 60_000).toISOString();
+  const ultimoDesligamento = await env.DB.prepare(
+    "SELECT MAX(created_at) AS quando FROM numero_vigia WHERE desligou = 1",
+  ).first<{ quando: string | null }>();
+
+  const vinteQuatroHoras = new Date(agora.getTime() - 24 * 60 * 60_000).toISOString();
+  const desde = ultimoDesligamento?.quando && ultimoDesligamento.quando > vinteQuatroHoras
+    ? ultimoDesligamento.quando.replace(" ", "T")
+    : vinteQuatroHoras;
 
   const { results } = await env.DB.prepare(
     `SELECT o.created_at, o.to_channel_customer_id AS para, o.body,
@@ -84,6 +97,24 @@ export async function vigiarONumero(
   desconectar: () => Promise<void>,
   agora = new Date(),
 ): Promise<Resultado> {
+  /* O número já está fora? Então não há o que desligar.
+   *
+   * Isto não é detalhe: sem ele, o vigia repetia a decisão a cada cinco
+   * minutos, porque continua enxergando as últimas 24 horas e o estrago que
+   * o fez agir segue dentro da janela. O efeito seria o oposto do
+   * pretendido — um número desconectando sozinho de cinco em cinco minutos
+   * é, ele mesmo, padrão de robô. Foi o que aconteceu assim que entrou no ar.
+   *
+   * Mas "não desligar" é diferente de "não olhar": a análise continua, e o
+   * que ela vir fica anotado. Quem está em loop de reconexão passa a maior
+   * parte do tempo desconectado — parar de olhar aí seria ficar cego
+   * justamente no caso que mais importa. */
+  const conexao = await env.DB.prepare(
+    "SELECT estado FROM whatsapp_connection_log ORDER BY created_at DESC LIMIT 1",
+  ).first<{ estado: string }>();
+
+  const jaEstaFora = Boolean(conexao) && conexao!.estado !== "conectado";
+
   const envios = await enviosRecentes(env, agora);
   const sinais = sinaisDosEnvios(envios, agora);
 
@@ -92,9 +123,11 @@ export async function vigiarONumero(
 
   if (sinais.length === 0) return { sinais: [], desligou: false };
 
-  const desligar = precisaDesligar(sinais);
+  const desligar = precisaDesligar(sinais) && !jaEstaFora;
 
   if (!desligar) {
+    /* Anota mesmo sem desligar: é o registro que permite entender depois
+     * por que o número caiu, e distinguir "caiu sozinho" de "foi protegido". */
     await anotar(env, sinais, false);
     return { sinais, desligou: false };
   }
