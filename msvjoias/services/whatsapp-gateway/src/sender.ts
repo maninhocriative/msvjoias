@@ -48,11 +48,38 @@ async function parecerGente(
   const gravando = "audio" in (conteudo as Record<string, unknown>);
   try {
     await sock.presenceSubscribe(jid);
+
+    /* Ficar disponível ANTES de dizer que está digitando.
+     *
+     * Era aqui o defeito: a sessão abre com `markOnlineOnConnect: false`,
+     * para não roubar as notificações do celular dele -- e conexão marcada
+     * como indisponível NÃO transmite "digitando". Uma trava anulava a
+     * outra, e o indicador nunca aparecia.
+     *
+     * Disponível só em volta do envio resolve as duas: o "digitando"
+     * aparece, e a conta não fica online a noite toda engolindo as
+     * notificações do aparelho. */
+    await sock.sendPresenceUpdate("available", jid);
     await sock.sendPresenceUpdate(gravando ? "recording" : "composing", jid);
     if (!imediato) await espera(tempoDigitando(texto));
     await sock.sendPresenceUpdate("paused", jid);
   } catch {
     // presença é enfeite: falha aqui nunca impede o envio
+  }
+}
+
+/**
+ * Sai do ar depois de mandar.
+ *
+ * Sem isto a conta fica disponível para sempre depois do primeiro envio, e
+ * aí as notificações do celular dele param de chegar -- que é justamente o
+ * que `markOnlineOnConnect: false` existia para evitar.
+ */
+async function sairDoAr(sock: NonNullable<ReturnType<typeof getSocket>>, jid: string) {
+  try {
+    await sock.sendPresenceUpdate("unavailable", jid);
+  } catch {
+    // idem: enfeite
   }
 }
 
@@ -139,6 +166,7 @@ async function enviarTextoAgora(telefone: string, texto: string, imediato: boole
    * consegue perguntar depois "essa mensagem ja esta na conversa?" em vez de
    * mandar outra no escuro. */
   const enviada = await sock.sendMessage(jid, conteudo, uidValido(uid) ? { messageId: uid } : {});
+  void sairDoAr(sock, jid);
   return {
     id: enviada?.key.id ?? null,
     para: jid.split("@")[0]!,
@@ -169,5 +197,6 @@ export async function enviarMidia(
 
   await parecerGente(sock, jid, conteudo, imediato);
   const enviada = await sock.sendMessage(jid, conteudo);
+  void sairDoAr(sock, jid);
   return { id: enviada?.key.id ?? null, para: jid.split("@")[0]!, em: new Date().toISOString() };
 }

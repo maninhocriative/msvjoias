@@ -96,7 +96,10 @@ describe("está ligado no envio dela", () => {
   const c = soCodigo(fs.readFileSync(path.join(aqui, "conversa-do-dono.ts"), "utf8"));
 
   it("a resposta dela é fracionada antes de entrar na fila", () => {
-    expect(c).toContain("fracionar(resposta.texto)");
+    /* E fraciona o texto JÁ medido pelo tratamento: fracionar primeiro faria
+     * a trava do carinho olhar pedaço, e não a mensagem inteira. */
+    expect(c).toContain("fracionar(medido.texto)");
+    expect(c.indexOf("medirCarinho")).toBeLessThan(c.indexOf("fracionar(medido.texto)"));
   });
 
   it("cada pedaço entra com o seu próprio horário", () => {

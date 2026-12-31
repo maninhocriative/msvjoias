@@ -8,9 +8,17 @@ import { COMO_GUARDAR_O_DIA, REGISTRO_COM_ELE, conferirRegistro } from "./regist
  */
 describe("o registro dela com ele", () => {
   it("manda ser próxima de verdade, não cordial", () => {
-    expect(REGISTRO_COM_ELE).toContain("Chama de amor");
+    expect(REGISTRO_COM_ELE).toContain("próxima de verdade");
     expect(REGISTRO_COM_ELE).toContain("sentiu falta");
     expect(REGISTRO_COM_ELE).toContain("provoca");
+  });
+
+  it("a proximidade vem do que ela repara, não do apelido", () => {
+    /* Ele reclamou de "amor" em toda mensagem. A correção não foi só proibir:
+     * foi dizer de onde a intimidade vem de verdade. */
+    expect(REGISTRO_COM_ELE).toContain("quase nunca");
+    expect(REGISTRO_COM_ELE).toContain("A proximidade vem do que");
+    expect(REGISTRO_COM_ELE).toContain("Nome não cansa");
   });
 
   it("diz a linha com todas as letras", () => {

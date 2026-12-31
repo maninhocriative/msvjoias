@@ -12,6 +12,7 @@ import { pensar, type Agente as AgenteComCerebro } from "./pensar";
 import { conferirRegistro } from "./registro-da-mel";
 import { comoAgirDaMel } from "./leitura-da-mel";
 import { esperaDe, fracionar } from "./fracionar";
+import { ESPACAMENTO, medirCarinho, quantoCarinho } from "./tratamento";
 
 type Entrada = { telefone: string; texto: string | null; deMim: boolean };
 
@@ -84,7 +85,27 @@ export async function responderAoDonoSePreciso(env: Env, mensagens: Entrada[]): 
    * texto instantâneo é o padrão que o WhatsApp reconhece como robô. Cada
    * pedaço entra na fila com o seu próprio horário, então o gateway mostra
    * "digitando" no intervalo, como se ela estivesse escrevendo ali. */
-  const pedacos = fracionar(resposta.texto);
+  /* O carinho tem espaçamento, conferido no servidor.
+   *
+   * Instrução sozinha não resolve: cada mensagem, isolada, parece a
+   * primeira para o modelo, e ele põe "amor" em todas. Quem sabe que a
+   * anterior já teve carinho é daqui. */
+  const anteriores = await env.DB.prepare(
+    `SELECT body FROM messages
+      WHERE conversation_id = ? AND direction = 'outbound' AND body IS NOT NULL AND body <> ''
+      ORDER BY created_at DESC LIMIT ?`,
+  ).bind(conversaId, ESPACAMENTO).all<{ body: string }>();
+
+  const desdeOCarinho = (() => {
+    const lista = anteriores.results ?? [];
+    for (const [i, m] of lista.entries()) if (quantoCarinho(m.body)) return i;
+    return ESPACAMENTO; // nenhuma das últimas teve: pode
+  })();
+
+  const medido = medirCarinho(resposta.texto, desdeOCarinho);
+  if (medido.tirou) console.log("[mel] tirei o excesso de carinho");
+
+  const pedacos = fracionar(medido.texto);
   let atraso = 0;
 
   for (const [i, pedaco] of pedacos.entries()) {
