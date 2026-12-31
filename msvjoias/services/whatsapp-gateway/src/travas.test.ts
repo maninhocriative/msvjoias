@@ -366,6 +366,14 @@ describe("reconexao nao abre socket por cima de socket", () => {
  * agenda reconexão, que derruba a outra. Era por isso que a queda voltava
  * depois de cada deploy.
  */
+/** O corpo inteiro de uma função, até o `}` na coluna zero. */
+function corpoDe(texto: string, assinatura: string): string {
+  const inicio = texto.indexOf(assinatura);
+  if (inicio < 0) throw new Error(`nao achei: ${assinatura}`);
+  const fim = texto.indexOf("\n}", inicio);
+  return texto.slice(inicio, fim < 0 ? undefined : fim);
+}
+
 describe("so uma instancia e dona da sessao", () => {
   const backup = fs.readFileSync(path.join(aqui, "auth-backup.ts"), "utf8");
   const sessao = fs.readFileSync(path.join(aqui, "session.ts"), "utf8");
@@ -392,9 +400,24 @@ describe("so uma instancia e dona da sessao", () => {
 
   it("instancia substituida para de RECONECTAR", () => {
     /* Só parar de gravar não basta: enquanto ela reconectar, continua
-     * derrubando a instância nova com 440. */
-    const fn = sessao.slice(sessao.indexOf("export async function iniciar"));
-    expect(fn.slice(0, 400)).toContain("souAInstanciaAtual()");
+     * derrubando a instância nova com 440.
+     *
+     * O corte vai até o fim do corpo da função, e não a 400 caracteres: a
+     * trava de punição entrou antes desta e empurrou a linha para fora da
+     * janela, quebrando um teste sem que a garantia tivesse mudado. */
+    const fn = corpoDe(sessao, "export async function iniciar");
+    expect(fn).toContain("souAInstanciaAtual()");
+  });
+
+  it("numero punido pelo WhatsApp nao tenta reconectar", () => {
+    /* A documentação oficial do Baileys avisa que `loginFailure` NÃO muda a
+     * política de reconexão dela. Sem esta trava, o gateway insistiria num
+     * número recém-banido — o jeito mais rápido de uma restrição temporária
+     * virar permanente. */
+    const fn = corpoDe(sessao, "export async function iniciar");
+    expect(fn).toContain("punicaoAtiva()");
+    // e tem de vir ANTES de abrir qualquer coisa
+    expect(fn.indexOf("punicaoAtiva()")).toBeLessThan(fn.indexOf("abrirDeVerdade"));
   });
 
   it("ser substituida nao volta atras", () => {

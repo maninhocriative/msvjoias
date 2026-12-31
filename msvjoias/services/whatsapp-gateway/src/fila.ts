@@ -1,6 +1,6 @@
 import { config } from "./config.js";
 import { enviarMidia, enviarTexto } from "./sender.js";
-import { getStatus } from "./session.js";
+import { getStatus, contaBloqueada } from "./session.js";
 import { podeEnviar, registrarEnvio, registrarFalha } from "./ritmo.js";
 
 /**
@@ -71,6 +71,18 @@ async function avisarResultado(id: string, ok: boolean, detalhe: string | null) 
 export async function rodarUmaVez(): Promise<void> {
   if (rodando) return;
   if (getStatus().status !== "conectado") return;
+
+  /* Conta com envios bloqueados pelo WhatsApp: nem tenta.
+   *
+   * Enquanto o bloqueio esta ativo, o WhatsApp recusa o envio de qualquer
+   * jeito. Tentar so gasta a tentativa, acumula falha -- e tres falhas
+   * seguidas pausam a fila por uma hora -- e chama atencao para um numero que
+   * ja esta sob punicao. */
+  const bloqueio = contaBloqueada();
+  if (bloqueio?.ativo) {
+    console.warn(`[fila] parada: o WhatsApp bloqueou os envios desta conta ate ${bloqueio.ate ?? "sem prazo"}`);
+    return;
+  }
 
   const veredito = podeEnviar();
   if (!veredito.pode) return;

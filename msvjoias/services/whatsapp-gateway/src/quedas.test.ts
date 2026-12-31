@@ -36,11 +36,34 @@ describe("o que fazer em cada queda", () => {
     expect(decidirQueda(401, 2)).toBe("apagar");
   });
 
-  it("500 aguenta seis vezes antes de apagar", () => {
-    /* 500 cobre qualquer falha desconhecida da biblioteca: apagar por um
-     * erro genérico é trocar problema passageiro por pareamento manual. */
-    expect(decidirQueda(500, 5)).toBe("tentar");
-    expect(decidirQueda(500, 6)).toBe("apagar");
+  it("500 NUNCA apaga a sessao, por mais que se repita", () => {
+    /* Mudou em 31/12 depois de ler a documentacao oficial do Baileys, que e
+     * explicita sobre o 500 (badSession): "An error at WhatsApp. The session
+     * is not broken" -- e manda reconectar com espera crescente.
+     *
+     * Antes apagavamos na sexta vez seguida, trocando um problema do lado
+     * deles por um pareamento manual do nosso. */
+    for (const n of [1, 5, 6, 50, 999]) expect(decidirQueda(500, n)).toBe("tentar");
+  });
+
+  it("queda de rede nunca apaga, por mais que se repita", () => {
+    // 408 connectionLost, 428 connectionClosed, 503 unavailableService
+    for (const codigo of [408, 428, 503]) {
+      for (const n of [1, 6, 999]) expect(decidirQueda(codigo, n), String(codigo)).toBe("tentar");
+    }
+  });
+
+  it("411 PARA: nem reconectar nem apagar resolvem desencontro de dispositivo", () => {
+    /* A doc oficial lista o 411 (multideviceMismatch) junto de 401, 403 e 440
+     * como "parar, porque precisa de uma pessoa". Antes nos apagavamos a
+     * sessao na sexta vez, o que nao resolve e ainda exige parear de novo. */
+    for (const n of [1, 6, 99]) expect(decidirQueda(411, n)).toBe("recusada");
+  });
+
+  it("codigo desconhecido tenta de novo, nunca apaga", () => {
+    for (const codigo of [null, undefined, 0, 999, 418]) {
+      expect(decidirQueda(codigo, 99), String(codigo)).toBe("tentar");
+    }
   });
 
   it("instabilidade comum so tenta de novo", () => {

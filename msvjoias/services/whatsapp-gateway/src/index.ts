@@ -5,7 +5,7 @@ import { config, conferirConfig } from "./config.js";
 import { ligarFila, rodarUmaVez } from "./fila.js";
 import { estadoDoRitmo } from "./ritmo.js";
 import { enviarTexto, jidDe } from "./sender.js";
-import { desconectar, encerrar, fotoDoContato, getQr, getQrIdadeMs, getSocket, getStatus, iniciar, conectadoHaSegundos, marcarPedidoDeQr, esperarPeloQr, getQrRestaS } from "./session.js";
+import { desconectar, encerrar, fotoDoContato, getQr, getQrIdadeMs, getSocket, getStatus, iniciar, conectadoHaSegundos, marcarPedidoDeQr, esperarPeloQr, getQrRestaS, punicaoAtiva, contaBloqueada } from "./session.js";
 
 /**
  * Gateway do WhatsApp da MSV Joias.
@@ -69,6 +69,11 @@ app.get("/saude", (_req, res) => {
     versao: versaoDaBiblioteca,
     conectado: agora.status === "conectado",
     conectadoHa: conectadoHaSegundos(),
+    /* Punição e bloqueio ficam à vista, inclusive sem token: nenhum dos dois
+     * identifica o número, e os dois são a resposta para "o número ainda está
+     * restrito?" -- que depois de 30/12 é a pergunta que mais importa. */
+    punicao: punicaoAtiva(),
+    bloqueioDeEnvios: contaBloqueada(),
   });
 });
 

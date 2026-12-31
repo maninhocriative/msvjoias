@@ -1,7 +1,6 @@
 import { EsperaDoQr } from "./espera.js";
 import makeWASocket, {
   DisconnectReason,
-  fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
   useMultiFileAuthState,
   type WAMessage,
@@ -10,10 +9,10 @@ import type { Boom } from "@hapi/boom";
 import pino from "pino";
 import QRCode from "qrcode";
 import { alertar, marcarAvisoDeQueda, cancelarAvisoDeQueda } from "./alerta.js";
-import { escolherVersao, type Versao } from "./versao.js";
 import { apagarSessao, guardarSessao, restaurarSessao, assumirSessao, marcarComoSubstituida, souAInstanciaAtual, idDestaInstancia } from "./auth-backup.js";
 import { decidirQueda, esperaDaQueda } from "./quedas.js";
 import { config } from "./config.js";
+import { reagirAoLoginFalhou, type LoginFalhou } from "./login-falhou.js";
 import { criarCorrente } from "./ordem.js";
 import { digitosDoJid, ehLid, entregarAoCrm, entregarRecibos, normalizar, recibosDe, type MensagemRecebida } from "./inbox.js";
 import { baixarAnexo, guardarNoCrm } from "./midia.js";
@@ -55,6 +54,39 @@ const assinadosEm = new Map<string, number>();
 const VALIDADE_DA_ASSINATURA_MS = 5 * 60_000;
 /** O que o gateway decidiu na última queda; entra no diário junto do estado. */
 let ultimaDecisao: string | null = null;
+
+/* Ate quando o WhatsApp proibiu este numero. 0 = nao ha punicao.
+ *
+ * Enquanto isto estiver no futuro, NENHUMA tentativa de conexao sai -- nem a
+ * reconexao automatica, nem o pedido de QR pela tela. A documentacao oficial
+ * avisa que o `loginFailure` NAO muda a politica de reconexao do Baileys:
+ * sem esta trava, o gateway seguiria tentando num numero recem-punido, que e
+ * o jeito mais rapido de uma restricao temporaria virar permanente. */
+let punidoAte = 0;
+
+/* O "time lock" do WhatsApp: ele pode bloquear os envios de uma conta por um
+ * tempo, sem banir. A documentacao oficial diz que o Baileys entrega isso em
+ * `connection.update`, no campo `reachoutTimeLock`, e que ele se atualiza
+ * sozinho quando um envio volta com erro 463.
+ *
+ * Isto nao e enfeite para a tela: e a unica forma de SABER, em vez de
+ * supor, se o numero da loja ainda esta restringido depois do que aconteceu
+ * em 30/12. Enquanto `isActive` for true, o WhatsApp recusa os envios -- e
+ * insistir contra isso so gasta tentativa e chama atencao. */
+let bloqueioDaConta: { ativo: boolean; ate: string | null; tipo: string | null } | null = null;
+
+export const contaBloqueada = () => bloqueioDaConta;
+let motivoDaPunicao: string | null = null;
+
+/** O numero esta proibido de conectar agora? */
+export function punicaoAtiva(agora = Date.now()): { ativa: boolean; ate: string | null; motivo: string | null } {
+  const ativa = punidoAte > agora;
+  return {
+    ativa,
+    ate: ativa ? new Date(punidoAte).toISOString() : null,
+    motivo: ativa ? motivoDaPunicao : null,
+  };
+}
 /** Quando a conexão atual abriu. Serve para saber se ela de fato se firmou. */
 let conectadoEm: number | null = null;
 /** O último código de queda e quantas vezes seguidas ele veio. */
@@ -235,13 +267,6 @@ function esperaDaTentativa(): number {
  * Se já há uma cópia agendada, não agenda outra: o que importa é que a
  * próxima aconteça, não quantas vezes foi pedida.
  */
-/* A versao do WhatsApp Web, consultada UMA VEZ por processo.
- *
- * Antes era consultada a cada abertura: com as dezesseis reconexoes por hora
- * de 29/12, dezesseis idas a internet por hora so para perguntar a versao --
- * cada uma segurando a conexao ate responder. */
-let versaoDoWhatsApp: Versao | undefined;
-
 /* Corrente de promessas: UM evento de cada vez, na ordem em que chegaram.
  *
  * A logica mora em src/ordem.ts, com teste proprio que exercita a ordem de
@@ -300,6 +325,21 @@ function armarVigiaDoQr(): void {
 }
 
 export async function iniciar(): Promise<void> {
+  /* Número punido não tenta, de jeito nenhum.
+   *
+   * Fica aqui, e não no agendamento da reconexão, porque assim cobre TODOS os
+   * caminhos de uma vez: a reconexão automática, o pedido de QR pela tela e o
+   * vigia. Nenhum deles precisa saber que existe punição.
+   *
+   * A documentação oficial do Baileys avisa que `loginFailure` não muda a
+   * política de reconexão dela — sem esta linha, o gateway insistiria num
+   * número recém-restringido. */
+  const punicao = punicaoAtiva();
+  if (punicao.ativa) {
+    mudar("erro", punicao.motivo ?? "O WhatsApp proibiu este número temporariamente.");
+    return;
+  }
+
   /* Instância substituída não reconecta.
    *
    * Insistir é o que mantém o loop de 440 vivo: ela reconecta, derruba a
@@ -350,12 +390,6 @@ async function abrirDeVerdade(): Promise<void> {
   }
 
   const { state, saveCreds } = await useMultiFileAuthState(config.pastaSessao);
-  /* Com limite de 5 segundos e uma vez so. Ver src/versao.ts: esta consulta
-   * sem teto era o que fazia o QR Code demorar a aparecer. */
-  versaoDoWhatsApp ??= await escolherVersao(
-    fetchLatestBaileysVersion as () => Promise<{ version: Versao }>,
-  );
-
   sock = makeWASocket({
     /* Chaves com cache em memória, como no sistema que não cai.
      *
@@ -370,11 +404,20 @@ async function abrirDeVerdade(): Promise<void> {
       keys: makeCacheableSignalKeyStore(state.keys, logger),
     },
     logger,
-    /* Spread condicional de proposito. `version: undefined` nao quer dizer
-     * "usa o padrao": o Baileys monta a configuracao com
-     * `{ ...padroes, ...nossas }`, entao a chave presente com undefined
-     * SOBRESCREVE o padrao e a conexao sobe sem versao nenhuma. */
-    ...(versaoDoWhatsApp ? { version: versaoDoWhatsApp } : {}),
+    /* `version` NAO e informado, de proposito.
+     *
+     * A documentacao oficial do Baileys e explicita: "Keep the default, which
+     * was tested with your Baileys version." A versao empacotada e a que foi
+     * testada com a 7.3.1 que usamos.
+     *
+     * Nos consultavamos `fetchLatestBaileysVersion()` a cada abertura, o que
+     * punha uma chamada de rede no caminho da conexao em troca de uma versao
+     * que ninguem testou com esta biblioteca. Ontem eu pus um prazo de 5s
+     * nessa consulta; hoje, lendo a doc oficial, a consulta inteira saiu.
+     *
+     * Se a versao empacotada ficar velha, o proprio WhatsApp avisa: vem como
+     * `loginFailure` com `kind: "client-outdated"`, tratado em
+     * src/login-falhou.ts. Melhor ser avisado do que adivinhar. */
     printQRInTerminal: false,
     // o navegador anunciado aparece no aparelho do dono, em "dispositivos conectados"
     browser: ["MSV Joias CRM", "Chrome", "1.0.0"],
@@ -397,6 +440,49 @@ async function abrirDeVerdade(): Promise<void> {
   });
 
   sock.ev.on("connection.update", async (u) => {
+    /* O WhatsApp recusou o login.
+     *
+     * Vem num update proprio, logo antes do `close`. Precisa ser lido ANTES
+     * de tudo, porque a reacao a um banimento e parar -- e a reconexao
+     * automatica dispararia no `close` que vem em seguida. */
+    /* O bloqueio de envios da conta, quando o WhatsApp informa. */
+    const trava = (u as { reachoutTimeLock?: { isActive?: boolean; timeEnforcementEnds?: unknown; enforcementType?: unknown } }).reachoutTimeLock;
+    if (trava) {
+      bloqueioDaConta = {
+        ativo: trava.isActive === true,
+        ate: trava.timeEnforcementEnds ? String(trava.timeEnforcementEnds) : null,
+        tipo: trava.enforcementType ? String(trava.enforcementType) : null,
+      };
+      if (bloqueioDaConta.ativo) {
+        console.warn(`[sessao] o WhatsApp bloqueou os ENVIOS desta conta ate ${bloqueioDaConta.ate ?? "sem prazo informado"}`);
+      }
+    }
+
+    const recusa = (u as { loginFailure?: LoginFalhou }).loginFailure;
+    if (recusa) {
+      const reacao = reagirAoLoginFalhou(recusa, new Date());
+      console.error("[sessao] o WhatsApp recusou o login:", reacao.motivo);
+
+      if (reacao.acao === "esperar") {
+        punidoAte = reacao.ate.getTime();
+        motivoDaPunicao = reacao.motivo;
+      } else if (reacao.acao === "parar") {
+        /* Sem prazo: fica proibido ate alguem resolver no celular e pedir o
+         * QR de novo. A tela mostra o motivo. */
+        punidoAte = Number.MAX_SAFE_INTEGER;
+        motivoDaPunicao = reacao.motivo;
+      }
+
+      if (reacao.avisar) {
+        pararVigiaDoQr();
+        mudar("erro", reacao.motivo);
+        /* "deslogado" e o aviso mais forte que temos: ele chega ao CRM e
+         * aparece no diagnostico. Recusa de login precisa chegar a uma
+         * pessoa -- nenhuma trava de codigo desbloqueia uma conta. */
+        void alertar({ tipo: "deslogado", status: "erro", motivo: reacao.motivo });
+      }
+    }
+
     if (u.qr) {
       qrAtual = await QRCode.toDataURL(u.qr, { margin: 1, width: 320 });
       /* Entrega a quem já está com a tela aberta esperando, em vez de
@@ -426,6 +512,29 @@ async function abrirDeVerdade(): Promise<void> {
        * e se ninguem escreve, nunca se assina e nunca se sabe a presenca de
        * ninguem. A tela ficava em "sem informacao" para sempre, o que
        * parecia defeito e era so falta de pedido. */
+      /* Pergunta o bloqueio assim que conecta.
+       *
+       * O evento so chega quando algo muda; quem reconecta depois de uma
+       * restricao precisa PERGUNTAR. E a diferenca entre saber e supor. */
+      void (async () => {
+        try {
+          const r = await (sock as unknown as {
+            fetchAccountReachoutTimelock?: () => Promise<{ isActive?: boolean; timeEnforcementEnds?: unknown; enforcementType?: unknown }>;
+          }).fetchAccountReachoutTimelock?.();
+          if (r) {
+            bloqueioDaConta = {
+              ativo: r.isActive === true,
+              ate: r.timeEnforcementEnds ? String(r.timeEnforcementEnds) : null,
+              tipo: r.enforcementType ? String(r.enforcementType) : null,
+            };
+            console.log(`[sessao] bloqueio de envios da conta: ${bloqueioDaConta.ativo ? `ATIVO ate ${bloqueioDaConta.ate}` : "nenhum"}`);
+          }
+        } catch (erro) {
+          // versao da biblioteca sem esse metodo, ou o WhatsApp recusou a consulta
+          console.warn("[sessao] nao deu para consultar o bloqueio da conta:", String(erro).slice(0, 100));
+        }
+      })();
+
       void assinarConversasAtivas();
 
       if (!copiaPeriodica) {

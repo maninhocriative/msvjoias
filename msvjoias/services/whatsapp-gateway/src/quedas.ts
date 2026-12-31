@@ -32,10 +32,22 @@ export type Decisao =
  * um problema passageiro por um pareamento manual.
  */
 const ATE_APAGAR: Record<number, number> = {
-  401: 2,  // aparelho removido
-  500: 6,  // falha desconhecida
-  411: 6,  // sessão ruim
+  401: 2,  // aparelho removido no celular
 };
+
+/**
+ * Codigos que NUNCA apagam a sessao, por mais que se repitam.
+ *
+ * O 500 saiu da lista de apagar depois de ler a documentacao oficial do
+ * Baileys, que e explicita: sobre o 500 (`badSession`), "An error at
+ * WhatsApp. The session is not broken" -- e manda reconectar com espera
+ * crescente. Nos apagavamos na sexta vez seguida, trocando um problema do
+ * lado deles por um pareamento manual do nosso lado.
+ *
+ * O 411 (`multideviceMismatch`) a doc manda PARAR, nao apagar: reconectar
+ * nao resolve e apagar tambem nao. Vira "recusada", que para e avisa.
+ */
+const NUNCA_APAGAM = new Set([500, 408, 428, 503]);
 
 export function decidirQueda(codigo: number | null | undefined, seguidas: number): Decisao {
   // 515: o WhatsApp pede reinício logo depois de parear. É sucesso, não queda.
@@ -47,6 +59,13 @@ export function decidirQueda(codigo: number | null | undefined, seguidas: number
 
   // 403: o WhatsApp recusou a conta. Insistir piora.
   if (codigo === 403) return "recusada";
+
+  /* 411: a doc manda PARAR. Reconectar nao resolve e apagar tampouco --
+   * e um desencontro de multi-dispositivo, que so se resolve no celular. */
+  if (codigo === 411) return "recusada";
+
+  // o 500 e as quedas de rede: tentar sempre, nunca apagar
+  if (codigo != null && NUNCA_APAGAM.has(codigo)) return "tentar";
 
   const limite = codigo == null ? undefined : ATE_APAGAR[codigo];
   if (limite !== undefined && seguidas >= limite) return "apagar";

@@ -1,4 +1,5 @@
 import { responderAoDonoSePreciso } from "../agentes/conversa-do-dono";
+import { vereditoDoRitmo } from "../whatsapp/ritmo-da-fila.js";
 import { telefoneValido } from "../whatsapp/telefone";
 import type { Env } from "../types";
 import { urlDaImagem } from "../catalogo/card";
@@ -373,8 +374,38 @@ export async function handleFila(env: Env, request: Request): Promise<Response> 
   if (!(await doGateway(env, request))) return recusar();
 
   const limite = Math.min(5, Math.max(1, Number(new URL(request.url).searchParams.get("limit") ?? 1)));
-  const agora = new Date().toISOString();
+  const quando = new Date();
+  const agora = quando.toISOString();
   const reserva = crypto.randomUUID();
+
+  /* A TRAVA DE RITMO, no unico funil por onde passa tudo que sai sozinho.
+   *
+   * O gateway tambem tem a dele, mas vive na memoria do processo: o plano
+   * free hiberna a cada 15 minutos sem visita e, a cada reinicio, o contador
+   * zerava. O teto de 100 por dia praticamente nao existia.
+   *
+   * Aqui a conta sai do `sent_at` do banco, que nenhum reinicio apaga. E a
+   * janela de horario, que ANTES nao existia na saida -- so dentro do
+   * aviso.ts --, passa a valer para campanha, catalogo, rotina e agente.
+   * Ver src/whatsapp/ritmo-da-fila.ts. */
+  const contas = await env.DB.prepare(
+    `SELECT
+        COALESCE(SUM(sent_at > ?1), 0) AS na_hora,
+        COUNT(*)                       AS no_dia
+       FROM outbox_messages
+      WHERE status = 'sent' AND channel = 'whatsapp' AND sent_at > ?2`,
+  ).bind(
+    new Date(quando.getTime() - 3_600_000).toISOString(),
+    new Date(quando.getTime() - 86_400_000).toISOString(),
+  ).first<{ na_hora: number; no_dia: number }>();
+
+  const ritmo = vereditoDoRitmo(quando, Number(contas?.na_hora ?? 0), Number(contas?.no_dia ?? 0));
+  if (!ritmo.pode) {
+    /* Nao e erro: a fila ESPERA. Devolver lista vazia faz o gateway tentar de
+     * novo no proximo ciclo, sem marcar nada como falha -- mensagem agendada
+     * para fora da janela sai quando a janela abrir. */
+    return jsonResponse({ mensagens: [], esperando: true, motivo: ritmo.motivo });
+  }
 
   // marca como 'sending' quem vai sair, identificando a reserva
   await env.DB.prepare(
