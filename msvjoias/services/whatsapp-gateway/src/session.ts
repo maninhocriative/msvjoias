@@ -131,20 +131,55 @@ export function marcarPedidoDeQr(): void {
   /* O vigia desarma quando ninguém olha. Se a tela voltou e o código que
    * está guardado já venceu, não adianta esperar o próximo ciclo: reinicia
    * agora, senão a pessoa fica olhando um código morto. */
-  if (!primeiroEmMuitoTempo) return;
+  void primeiroEmMuitoTempo;
 
   /* Já está no meio de uma tentativa: pedir de novo não adianta e só
-   * empilha conexões. Com a tela pedindo em cadeia isso quase não acontece,
-   * mas duas telas abertas bastariam. */
-  if (status === "conectando") return;
-  if (status !== "aguardando_qr") return;
-  if (qrEm !== null && Date.now() - qrEm <= VALIDADE_DO_QR_MS) { armarVigiaDoQr(); return; }
-  qrAtual = null;
-  qrEm = null;
+   * empilha conexões. `abrindo` cobre o instante entre o pedido e o estado
+   * virar "conectando", onde dois pedidos em cadeia passariam juntos. */
+  if (status === "conectando" || abrindo !== null) return;
+
+  /* Já está pareado: não há o que gerar. */
+  if (status === "conectado") return;
+
+  /* Há código vivo na tela: só mantém o vigia de pé. */
+  if (status === "aguardando_qr" && qrEm !== null && Date.now() - qrEm <= VALIDADE_DO_QR_MS) {
+    armarVigiaDoQr();
+    return;
+  }
+
+  /* Sem código vivo: abre a conexão.
+   *
+   * Aqui estava o defeito que impedia o pareamento. A linha era
+   * `if (status !== "aguardando_qr") return;` — e em "desconectado", que é
+   * justamente o estado de quem vai parear, a função devolvia sem abrir
+   * nada. Clicar na tela não produzia efeito nenhum no servidor: o estado
+   * ficava em "desconectado" do começo ao fim da tentativa. O comentário da
+   * rota /qr dizia que este caminho acordava o gateway; não acordava.
+   *
+   * Abrir aqui não vira reconexão em série: `iniciar()` recusa enquanto há
+   * punição, enquanto outra instância assumiu e enquanto já existe uma
+   * abertura em curso. */
+  limparQr();
   void iniciar();
 }
 
 const alguemEsperaOQr = () => Date.now() - ultimoPedidoDeQr <= ESPERANDO_O_QR_MS;
+
+/**
+ * Apaga o código de pareamento de TODOS os lugares onde ele vive.
+ *
+ * Eram dois: a variável daqui e a fila de quem espera. O código limpava só a
+ * primeira, e `EsperaDoQr.limpar()` não era chamado em lugar nenhum do
+ * projeto. Resultado: o primeiro código gerado ficava guardado na fila para
+ * sempre, e cada pedido da tela era respondido NA HORA com aquela imagem
+ * morta. A tela recebia resposta em menos de um segundo, pedia outra, e o
+ * botão girava sem parar exibindo um código que ninguém conseguia ler.
+ */
+function limparQr(): void {
+  qrAtual = null;
+  qrEm = null;
+  esperaDoQr.limpar();
+}
 let erro: string | null = null;
 let abrindo: Promise<void> | null = null;
 let restaurou = false;
@@ -158,7 +193,13 @@ export const getQr = () => qrAtual;
 /** A fila de quem espera o QR; a lógica mora em espera.ts, testável. */
 const esperaDoQr = new EsperaDoQr();
 
-export const esperarPeloQr = (prazoMs = 12_000) => esperaDoQr.esperar(prazoMs);
+export const esperarPeloQr = (prazoMs = 12_000) => {
+  /* Último portão contra o código morto: se o que está guardado já passou da
+   * validade, some com ele antes de responder. Sem isto, a fila devolvia na
+   * hora um código vencido e a tela nunca via um vivo. */
+  if (qrEm !== null && Date.now() - qrEm > VALIDADE_DO_QR_MS) limparQr();
+  return esperaDoQr.esperar(prazoMs);
+};
 /** Ha quantos ms este QR existe. null quando nao ha QR. */
 export const getQrIdadeMs = () => (qrEm === null ? null : Date.now() - qrEm);
 
@@ -317,8 +358,7 @@ function armarVigiaDoQr(): void {
      * unico jeito de arrancar um codigo novo dele. Nao conta tentativa --
      * ninguem errou nada, so demorou a pegar o celular. */
     console.log("[sessao] QR venceu sem substituto; reiniciando para gerar outro");
-    qrAtual = null;
-    qrEm = null;
+    limparQr();
     pararVigiaDoQr();
     void iniciar();
   }, 5_000);
@@ -494,8 +534,7 @@ async function abrirDeVerdade(): Promise<void> {
     }
 
     if (u.connection === "open") {
-      qrAtual = null;
-      qrEm = null;
+      limparQr();
       conectadoEm = Date.now();
       ultimoCodigo = null;
       seguidasDoCodigo = 0;
@@ -582,7 +621,7 @@ async function abrirDeVerdade(): Promise<void> {
         /* Só aqui a sessão morre de verdade. Antes disso, insistir é melhor
          * do que obrigar alguém a pegar o celular e ler um QR Code. */
         await apagarSessao();
-        qrAtual = null;
+        limparQr();
         restaurou = false;
         seguidasDoCodigo = 0;
         mudar("desconectado", "Sessão encerrada. É preciso parear de novo.", codigo);
@@ -881,8 +920,7 @@ async function entregarPresenca(telefone: string, estado: string): Promise<void>
 export function desconectar(): void {
   const anterior = sock;
   sock = null;
-  qrAtual = null;
-  qrEm = null;
+  limparQr();
   pararVigiaDoQr();
   restaurou = false;
   mudar("desconectado", "Desconectado pelo painel.");

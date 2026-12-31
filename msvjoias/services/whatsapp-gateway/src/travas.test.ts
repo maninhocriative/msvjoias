@@ -177,9 +177,13 @@ describe("reinicio depois do pareamento", () => {
   });
 
   it("conectar limpa a idade junto com o QR", () => {
-    // idade sobrando faria a tela calcular tempo de um código que nao existe
+    /* Idade sobrando faria a tela calcular o tempo de um código que não
+     * existe. Quem apaga agora é `limparQr()`, que some com os TRÊS lugares
+     * de uma vez -- a variável, a idade e a fila de espera, que antes ficava
+     * guardando o código morto. Que ele apague a idade está provado em
+     * pareamento.test.ts, no caso "limparQr apaga os três lugares". */
     const aoAbrir = sessao.slice(sessao.indexOf('u.connection === "open"'));
-    expect(aoAbrir.slice(0, 200)).toContain("qrEm = null");
+    expect(aoAbrir.slice(0, 200)).toContain("limparQr()");
   });
 });
 
