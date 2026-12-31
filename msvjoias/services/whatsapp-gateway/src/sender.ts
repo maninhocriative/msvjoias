@@ -1,4 +1,5 @@
 import type { AnyMessageContent } from "@whiskeysockets/baileys";
+import { criarUmaVez, uidValido } from "./uma-vez.js";
 import { getSocket, getStatus, enderecoNoWhatsApp } from "./session.js";
 import { girar, conferirSpintax } from "./spintax.js";
 
@@ -96,7 +97,27 @@ async function enderecoDeEnvio(telefone: string): Promise<string> {
 
 export type Enviada = { id: string | null; para: string; em: string };
 
-export async function enviarTexto(telefone: string, texto: string, imediato = false): Promise<Enviada> {
+/* Memoria dos envios recentes, por identificador.
+ *
+ * Fica no modulo, e nao dentro da funcao, porque o pedido repetido chega em
+ * OUTRA requisicao HTTP: guardar dentro da funcao nao lembraria nada. */
+const umaVez = criarUmaVez<Enviada>();
+
+/**
+ * Envia uma vez so quando vem identificador; sem ele, envia como sempre.
+ *
+ * Quem passa o `uid` e a tela. Sem ele (fila, agente, rotina) nao ha pedido
+ * repetido para proteger: cada um ja tem a propria reserva no banco.
+ */
+function mandar(uid: string | null | undefined, telefone: string, enviar: () => Promise<Enviada>): Promise<Enviada> {
+  return uidValido(uid) ? umaVez.fazer(`${telefone} ${uid}`, enviar) : enviar();
+}
+
+export async function enviarTexto(telefone: string, texto: string, imediato = false, uid?: string | null): Promise<Enviada> {
+  return mandar(uid, telefone, () => enviarTextoAgora(telefone, texto, imediato, uid));
+}
+
+async function enviarTextoAgora(telefone: string, texto: string, imediato: boolean, uid?: string | null): Promise<Enviada> {
   const sock = getSocket();
   if (!sock || getStatus().status !== "conectado") {
     throw new Error("WhatsApp desconectado. Leia o QR Code no API Hub.");
@@ -112,7 +133,12 @@ export async function enviarTexto(telefone: string, texto: string, imediato = fa
   const conteudo: AnyMessageContent = { text: girar(texto) };
   await parecerGente(sock, jid, conteudo, imediato);
 
-  const enviada = await sock.sendMessage(jid, conteudo);
+  /* O identificador da TELA vira o id da mensagem no WhatsApp.
+   *
+   * E isto que fecha o circulo: a tela sabe o id antes de mandar, entao
+   * consegue perguntar depois "essa mensagem ja esta na conversa?" em vez de
+   * mandar outra no escuro. */
+  const enviada = await sock.sendMessage(jid, conteudo, uidValido(uid) ? { messageId: uid } : {});
   return {
     id: enviada?.key.id ?? null,
     para: jid.split("@")[0]!,

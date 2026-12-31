@@ -1200,3 +1200,54 @@ button, input { font: inherit; }
   line-height: 1.5;
   padding: 10px 12px;
 }
+
+/* ---------------------------------------------------------------------------
+ * Mensagem que pode ter saído.
+ *
+ * Nem tique verde (seria mentira), nem alerta vermelho de falha (mandaria a
+ * pessoa reenviar, que é justamente o que duplica). Âmbar, com os dois
+ * caminhos à vista: conferir e mandar de novo, ou tirar o aviso.
+ * ------------------------------------------------------------------------- */
+.wa-message-uncertain { color: #b45309; }
+
+.wa-incerta {
+  align-self: flex-end;
+  max-width: 75%;
+  margin: 2px 0 6px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgb(180 83 9 / 0.28);
+  background: rgb(180 83 9 / 0.08);
+  color: #92400e;
+  font-size: 12px;
+  line-height: 1.5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.wa-incerta button {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: #92400e;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.wa-incerta button:hover { color: #7c2d12; }
+
+[data-theme="dark"] .wa-message-uncertain { color: #fbbf24; }
+
+[data-theme="dark"] .wa-incerta {
+  border-color: rgb(251 191 36 / 0.3);
+  background: rgb(251 191 36 / 0.1);
+  color: #fcd34d;
+}
+
+[data-theme="dark"] .wa-incerta button { color: #fcd34d; }
+[data-theme="dark"] .wa-incerta button:hover { color: #fde68a; }

@@ -1,4 +1,6 @@
 import { urlDeMidia } from "../services/url-assinada";
+import { AVISO_INCERTO, desfechoDoEnvio, HTTP_INCERTO, type Desfecho } from "../whatsapp/envio-incerto.js";
+import { uidValido } from "../whatsapp/uid.js";
 import { jsonResponse } from "../http/cors";
 import { decifrar as decifrarSegredo } from "../services/secret-crypto";
 import { espelharNoCliente } from "./lead-labels";
@@ -170,6 +172,8 @@ export async function handleSendConversationMessage(env: Env, conversationId: st
     message?: string | null;
     message_type?: string | null;
     media_url?: string | null;
+    /** Identificador escolhido pela TELA. Ver src/whatsapp/uid.ts. */
+    uid?: string | null;
   };
   const message = String(payload.message ?? "").trim();
   if (!message && !payload.media_url) return jsonResponse({ error: "Message is required" }, { status: 400 });
@@ -187,8 +191,10 @@ export async function handleSendConversationMessage(env: Env, conversationId: st
      * quem está conversando com o cliente ao vivo. Isso inverte o propósito
      * da trava: ela existe para disparo em massa, não para conversa.
      *
-     * Se o gateway não responder, aí sim cai na fila — melhor sair com
-     * atraso do que não sair.
+     * Se o gateway disser que o WhatsApp está FORA, aí sim cai na fila.
+     * Mas se ele simplesmente não responder, a mensagem NÃO vai para a fila:
+     * ela pode ter saído, e reenviar seria duplicar na cara do cliente.
+     * Ver src/whatsapp/envio-incerto.ts.
      */
     const agora = new Date().toISOString();
     const id = crypto.randomUUID();
@@ -222,16 +228,42 @@ export async function handleSendConversationMessage(env: Env, conversationId: st
       );
     }
 
+    const uid = uidValido(payload.uid) ? payload.uid : null;
+
+    /* Esta mensagem JA ESTA na conversa?
+     *
+     * Entao a tentativa anterior foi em frente e só a resposta se perdeu.
+     * Responder "ok" aqui é o que deixa a pessoa tentar de novo à vontade
+     * sem que o cliente receba duas vezes. O identificador vem da tela, e é
+     * por isso que ele precisa nascer lá: aqui já dá para perguntar. */
+    if (uid) {
+      const antes = await env.DB.prepare(
+        `SELECT id, created_at FROM messages
+           WHERE conversation_id = ? AND external_message_id = ? AND direction = 'outbound' LIMIT 1`,
+      ).bind(conversationId, uid).first<{ id: string; created_at: string }>();
+      if (antes) {
+        return jsonResponse({
+          ok: true,
+          repetido: true,
+          message: { id: antes.id, external_message_id: uid, status: "sent", created_at: antes.created_at },
+        });
+      }
+    }
+
     // tenta na hora; só texto, porque mídia ainda precisa passar pelo R2
     let idExterno: string | null = null;
     let saiuAgora = false;
+    let desfecho: Desfecho | null = null;
+    let motivoDaFalha = "";
     if (!payload.media_url && message) {
-      const direto = await enviarPeloGateway(env, destino, message);
+      const direto = await enviarPeloGateway(env, destino, message, uid);
       if (direto.ok) {
         idExterno = direto.id;
         saiuAgora = true;
-      } else if (direto.motivo) {
-        console.warn("[envio] gateway recusou, caindo na fila:", direto.motivo);
+      } else {
+        motivoDaFalha = direto.motivo ?? "";
+        desfecho = desfechoDoEnvio(direto.status, motivoDaFalha);
+        console.warn(`[envio] gateway não confirmou (${desfecho}):`, motivoDaFalha);
       }
     }
 
@@ -254,6 +286,46 @@ export async function handleSendConversationMessage(env: Env, conversationId: st
         ).bind(message || tipo || "Mídia", agora, agora, agora, conversationId),
       ]);
       return jsonResponse({ ok: true, message: { id, external_message_id: idExterno, status: "sent", created_at: agora } });
+    }
+
+    /* Daqui NAO passa para a fila.
+     *
+     * "incerto": a mensagem pode ter saído. Reenviar é o que duplicava.
+     * "recusado": o conteúdo foi recusado, e na fila daria o mesmo erro.
+     *
+     * Nos dois casos a mensagem fica gravada e aparece na conversa marcada,
+     * para a pessoa conferir no celular e decidir. Quem decide reenviar é
+     * ela, nunca o sistema. */
+    if (desfecho === "incerto" || desfecho === "recusado") {
+      const incerto = desfecho === "incerto";
+      await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO messages (id, conversation_id, channel, direction, sender_type, agent_name, body,
+                                 normalized_body, message_type, external_message_id, status,
+                                 channel_account_id, created_at, updated_at)
+           VALUES (?, ?, 'whatsapp', 'outbound', 'human', 'humano', ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).bind(
+          id, conversationId, message || null, message.toLowerCase() || null, tipo,
+          uid, incerto ? "uncertain" : "failed", conversa?.channel_account_id ?? null, agora, agora,
+        ),
+        env.DB.prepare(
+          `UPDATE conversations SET automation_paused = 1, human_takeover = 1, human_required = 0,
+                                   status = 'human_active', current_agent = 'human', updated_at = ?
+            WHERE id = ?`,
+        ).bind(agora, conversationId),
+      ]);
+      return jsonResponse(
+        {
+          error: incerto ? AVISO_INCERTO : motivoDaFalha || "A mensagem não foi enviada.",
+          code: incerto ? "SEND_UNCERTAIN" : "SEND_REFUSED",
+          message: {
+            id, external_message_id: uid,
+            status: incerto ? "uncertain" : "failed",
+            created_at: agora,
+          },
+        },
+        { status: incerto ? HTTP_INCERTO : 409 },
+      );
     }
 
     await env.DB.batch([
@@ -654,9 +726,10 @@ async function enviarPeloGateway(
   env: Env,
   telefone: string,
   texto: string,
-): Promise<{ ok: boolean; id: string | null; motivo?: string }> {
+  uid?: string | null,
+): Promise<{ ok: boolean; id: string | null; status: number | null; motivo?: string }> {
   const masterKey = (env as unknown as { SECRETS_MASTER_KEY?: string }).SECRETS_MASTER_KEY;
-  if (!masterKey) return { ok: false, id: null, motivo: "sem chave mestra" };
+  if (!masterKey) return { ok: false, id: null, status: 409, motivo: "sem chave mestra, gateway não configurado" };
 
   const linhas = await env.DB.prepare(
     `SELECT field_key, value_encrypted FROM integration_secrets
@@ -671,21 +744,25 @@ async function enviarPeloGateway(
 
   const url = (valores.WHATSAPP_GATEWAY_URL ?? "").replace(/\/+$/, "");
   const token = valores.WHATSAPP_GATEWAY_TOKEN ?? "";
-  if (!url || !token) return { ok: false, id: null, motivo: "gateway não configurado" };
+  if (!url || !token) return { ok: false, id: null, status: 409, motivo: "gateway não configurado" };
 
   try {
     // 20s: o gateway mostra "digitando" antes de enviar, o que leva alguns segundos
     const resposta = await fetch(`${url}/enviar`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-      body: JSON.stringify({ telefone: telefone.replace(/\D/g, ""), texto }),
+      body: JSON.stringify({ telefone: telefone.replace(/\D/g, ""), texto, ...(uid ? { uid } : {}) }),
       signal: AbortSignal.timeout(20_000),
     });
     const corpo = (await resposta.json().catch(() => ({}))) as { ok?: boolean; id?: string; error?: string };
-    if (!resposta.ok || !corpo.ok) return { ok: false, id: null, motivo: corpo.error ?? `HTTP ${resposta.status}` };
-    return { ok: true, id: corpo.id ?? null };
+    if (!resposta.ok || !corpo.ok) {
+      return { ok: false, id: null, status: resposta.status, motivo: corpo.error ?? `HTTP ${resposta.status}` };
+    }
+    return { ok: true, id: corpo.id ?? null, status: resposta.status };
   } catch (erro) {
-    return { ok: false, id: null, motivo: String(erro).slice(0, 120) };
+    /* status null = NAO HOUVE RESPOSTA: tempo esgotado, rede caída, processo
+     * reiniciando. É o caso perigoso, porque o envio pode ter saído. */
+    return { ok: false, id: null, status: null, motivo: String(erro).slice(0, 120) };
   }
 }
 

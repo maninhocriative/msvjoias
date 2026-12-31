@@ -1,4 +1,5 @@
-import { ArrowDown, ArrowLeft, Bot, Check, CheckCheck, CircleAlert, Clock3, Download, Facebook, Gift, Hand, Image, LoaderCircle, MessageCircle, Mic, MoreVertical, Paperclip, Plus, Search, Send, ShoppingBag, Smile, Square, Tags, Trash2, TriangleAlert, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, Bot, Check, CheckCheck, CircleAlert, CircleHelp, Clock3, Download, Facebook, Gift, Hand, Image, LoaderCircle, MessageCircle, Mic, MoreVertical, Paperclip, Plus, Search, Send, ShoppingBag, Smile, Square, Tags, Trash2, TriangleAlert, X } from "lucide-react";
+import { ErroDeEnvio, novoUid } from "../api/uid";
 import { lerCentavos } from "./moeda";
 import { lerCardProduto, type CardProduto } from "./cardProduto";
 import { PlayerAudio } from "./PlayerAudio";
@@ -270,16 +271,24 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
     return () => { setTempoReal(false); socket?.close(); };
   }, [queryClient, selected?.id]);
 
+  /* Mensagens que podem ter saido, por identificador.
+   *
+   * Nao e erro e nao e sucesso: e "confira antes de mandar de novo". Fica na
+   * tela ate a pessoa resolver, porque sumir com ela e o que faz o cliente
+   * receber duas. */
+  const [incertas, setIncertas] = useState<Record<string, string>>({});
+
   const sendMutation = useMutation({
-    mutationFn: (input: { message: string; messageType?: string; mediaUrl?: string | null }) =>
+    mutationFn: (input: { message: string; messageType?: string; mediaUrl?: string | null; uid: string }) =>
       sendConversationMessage({ conversation: selected!, ...input }),
     onMutate: async (input) => {
       if (!selected) return null;
       const key = ["conversation-messages", selected.id];
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData(key);
+      const uid = input.uid;
       const optimistic: Message = {
-        id: `temp-${Date.now()}`,
+        id: uid,
         conversation_id: selected.id,
         channel: selected.channel,
         direction: "outbound",
@@ -303,11 +312,20 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
       setDraft("");
       return { key, previous };
     },
-    onError: (_error, _input, context) => {
+    onError: (error, input, context) => {
+      /* Incerto: a mensagem FICA na conversa, marcada.
+       *
+       * Tirar da tela e o erro que duplica: a pessoa nao ve mais nada, acha
+       * que nao foi, escreve de novo -- e o cliente recebe duas vezes. */
+      if (error instanceof ErroDeEnvio && error.incerto) {
+        setIncertas((atuais) => ({ ...atuais, [input.uid]: error.message }));
+        return;
+      }
       if (context) queryClient.setQueryData(context.key, context.previous);
     },
-    onSuccess: async () => {
+    onSuccess: async (_resultado, input) => {
       setDraft("");
+      setIncertas(({ [input.uid]: _tirada, ...resto }) => resto);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["conversation-messages", selected?.id] }),
         queryClient.invalidateQueries({ queryKey: ["conversations"] })
@@ -371,6 +389,7 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
           message: productCaption(product),
           messageType: "image",
           mediaUrl: product.image_url,
+          uid: novoUid(),
         }),
         (p) => setCatalogBatch(p),
       );
@@ -473,7 +492,7 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
   function handleSend() {
     if (!canSend) return;
     if (recordedAudio) { void sendRecordedAudio(); return; }
-    sendMutation.mutate({ message: draft.trim() });
+    sendMutation.mutate({ message: draft.trim(), uid: novoUid() });
   }
 
   function selectConversation(conversation: Conversation) {
@@ -562,7 +581,7 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
                 ? "audio"
                 : "document";
           // a legenda vale para o lote; sem ela, o nome do arquivo
-          await sendConversationMessage({ conversation, message: legenda || file.name, messageType, mediaUrl: uploaded.url });
+          await sendConversationMessage({ conversation, message: legenda || file.name, messageType, mediaUrl: uploaded.url, uid: novoUid() });
         },
         (p) => setMediaBatch(p),
       );
@@ -755,7 +774,16 @@ export function InboxView2({ onNavigate }: { onNavigate: (view: ViewId) => void 
               {loadingMessages ? <div className="wa-load-older">Carregando mensagens...</div> : null}
               {messages.length === 0 ? <div className="wa-empty-chat">Sem mensagens carregadas para esta conversa.</div> : null}
               {deferredMessageSearch && visibleMessages.length === 0 ? <div className="wa-empty-chat">Nenhuma mensagem encontrada.</div> : null}
-              <MessageTimeline messages={visibleMessages} onApagar={apagarMensagem} />
+              <MessageTimeline
+                messages={visibleMessages}
+                onApagar={apagarMensagem}
+                incertas={incertas}
+                /* Reenviar leva O MESMO identificador: se a primeira tinha
+                 * saído, a API reconhece e NAO manda outra. É isso que torna
+                 * o botão seguro de apertar. */
+                onReenviar={(m) => sendMutation.mutate({ message: m.body ?? "", uid: m.id })}
+                onDispensar={(uid) => setIncertas(({ [uid]: _tirada, ...resto }) => resto)}
+              />
               {newMessageCount > 0 ? <button className="wa-new-messages" onClick={scrollToLatest} type="button"><ArrowDown size={17} />{newMessageCount} nova{newMessageCount === 1 ? "" : "s"}</button> : null}
             </div>
 
@@ -1269,7 +1297,13 @@ function SaleModal({ conversation, products, onClose, onSaved }: { conversation:
 }
 
 const MessageTimeline = memo(function MessageTimeline(
-  { messages, onApagar }: { messages: Message[]; onApagar?: (m: Message) => void },
+  { messages, onApagar, incertas, onReenviar, onDispensar }: {
+    messages: Message[];
+    onApagar?: (m: Message) => void;
+    incertas?: Record<string, string>;
+    onReenviar?: (m: Message) => void;
+    onDispensar?: (uid: string) => void;
+  },
 ) {
   const visible = messages.filter((m) => m.message_type !== "internal_note");
   let previousDay = "";
@@ -1280,6 +1314,13 @@ const MessageTimeline = memo(function MessageTimeline(
     return <span className="wa-message-group" key={message.id}>
       {showDay ? <time className="wa-day-separator">{formatDay(message.created_at)}</time> : null}
       <MessageBubble message={message} onApagar={onApagar} />
+      {incertas?.[message.id] ? (
+        <p className="wa-incerta" role="status">
+          {incertas[message.id]}
+          <button onClick={() => onReenviar?.(message)} type="button">Conferi, enviar de novo</button>
+          <button onClick={() => onDispensar?.(message.id)} type="button">Já está lá, tirar o aviso</button>
+        </p>
+      ) : null}
     </span>;
   })}</>;
 });
@@ -1341,6 +1382,9 @@ function CardProdutoCorpo({ card }: { card: CardProduto }) {
 
 function DeliveryStatus({ status }: { status: string | null }) {
   if (status === "sending") return <Clock3 size={13} />;
+  /* Incerta: pode ter saido. Nao leva tique (seria mentira) nem o alerta
+   * vermelho de falha (mandaria a pessoa reenviar). */
+  if (status === "uncertain") return <CircleHelp className="wa-message-uncertain" size={14} />;
   if (status === "failed") return <CircleAlert className="wa-message-failed" size={14} />;
   if (status === "read") return <CheckCheck className="wa-message-read" size={14} />;
   if (status === "delivered") return <CheckCheck size={14} />;

@@ -404,7 +404,13 @@ describe("o numero da loja so fala com quem ja esta na conversa", () => {
   });
 
   it("o envio usa o destino da conversa, nao o do corpo", () => {
-    expect(conversas).toContain("enviarPeloGateway(env, destino, message)");
+    /* Sem o parentese de fechar: o envio ganhou o identificador da mensagem
+     * como quarto argumento, e travar a chamada inteira faria este teste
+     * quebrar a cada argumento novo sem que a garantia tivesse mudado. O que
+     * ele guarda e o `destino` no lugar do telefone do corpo. */
+    expect(conversas).toContain("enviarPeloGateway(env, destino, message");
+    expect(conversas).not.toContain("enviarPeloGateway(env, payload.phone");
+    expect(conversas).not.toContain("enviarPeloGateway(env, pedido");
     expect(conversas).not.toContain("enviarPeloGateway(env, String(payload.phone)");
   });
 

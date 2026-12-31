@@ -133,11 +133,11 @@ app.post("/disconnect", (_req, res) => {
  * o cliente sem resposta por causa de uma regra feita para campanha.
  */
 app.post("/enviar", async (req, res) => {
-  const { telefone, texto } = req.body as { telefone?: string; texto?: string };
+  const { telefone, texto, uid } = req.body as { telefone?: string; texto?: string; uid?: string };
   if (!telefone || !texto) return res.status(400).json({ error: "Informe telefone e texto." });
   try {
     // /enviar é a resposta do atendente: sai sem espera artificial
-    const enviada = await enviarTexto(telefone, texto, true);
+    const enviada = await enviarTexto(telefone, texto, true, uid);
     return res.json({ ok: true, ...enviada });
   } catch (erro) {
     const motivo = erro instanceof Error ? erro.message : String(erro);

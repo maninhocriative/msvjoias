@@ -1,4 +1,5 @@
 import { supabase } from "../auth/supabase";
+import { ErroDeEnvio } from "./uid";
 import { registrarErro } from "../ds/erros";
 
 export const API_URL = import.meta.env.VITE_API_URL ?? "https://msvjoias-api.thiagotaz2005.workers.dev";
@@ -178,7 +179,9 @@ export async function sendConversationMessage(input: {
   message: string;
   messageType?: string;
   mediaUrl?: string | null;
-}): Promise<{ message?: { id: string; external_message_id: string; status: string; created_at: string } }> {
+  /** Criado pela tela antes do envio. Ver src/api/uid.ts. */
+  uid?: string;
+}): Promise<{ message?: { id: string; external_message_id: string; status: string; created_at: string }; repetido?: boolean }> {
   const response = await apiFetch(`${API_URL}/conversations/${encodeURIComponent(input.conversation.id)}/send`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -187,10 +190,22 @@ export async function sendConversationMessage(input: {
       platform: input.conversation.channel,
       message: input.message,
       message_type: input.messageType ?? "text",
-      media_url: input.mediaUrl ?? null
+      media_url: input.mediaUrl ?? null,
+      ...(input.uid ? { uid: input.uid } : {})
     })
   });
-  if (!response.ok) throw new Error(await readApiError(response, "Falha ao enviar mensagem"));
+  if (!response.ok) {
+    /* 424 nao e "falhou": e "nao deu para confirmar".
+     *
+     * Precisa chegar na tela como coisa diferente, porque a resposta a cada
+     * um e oposta -- falha se reenvia, incerto se CONFERE antes. Tratar os
+     * dois igual e o que fazia o cliente receber a mensagem duas vezes. */
+    const corpo = await response.clone().json().catch(() => null) as { code?: string; error?: string } | null;
+    throw new ErroDeEnvio(
+      corpo?.error ?? await readApiError(response, "Falha ao enviar mensagem"),
+      corpo?.code,
+    );
+  }
   return response.json();
 }
 
