@@ -9,6 +9,7 @@
 import type { Env } from "../types";
 import { jsonResponse } from "../http/cors";
 import { apresentacao, textoDeIdentidade, comoTexto, lembrar, memoriasAtivas } from "../agentes/memoria";
+import { fichaComoTexto, fichaDe, pendenciasDe } from "../agentes/ficha-db";
 
 type Agente = {
   id: string; nome: string; papel: string | null;
@@ -71,6 +72,16 @@ async function montarResposta(
   const customerId = conversaId ? await clienteDaConversa(env, conversaId) : null;
   const memorias = await memoriasAtivas(env, agente.id, customerId);
 
+  /* A ficha desta pessoa, e só dela.
+   *
+   * Quem atende cliente lê a ficha do cliente da conversa. Quem não atende
+   * (a Mel) lê as pendências da loja inteira, porque o trabalho dela é
+   * justamente enxergar o todo. */
+  const [ficha, pendencias] = await Promise.all([
+    agente.atende_cliente ? fichaDe(env, customerId) : Promise.resolve([]),
+    pendenciasDe(env, agente.atende_cliente ? customerId : null),
+  ]);
+
   /* Um texto só, pronto para ser seguido — e não um JSON de campos que quem
    * lê precisa montar. O conteúdo é o mesmo; a diferença é que instrução
    * espalhada em chaves vira sugestão, e em texto corrido vira ordem. */
@@ -82,6 +93,8 @@ async function montarResposta(
     agente.instrucoes?.trim() || "",
     "",
     comoTexto(memorias),
+    "",
+    fichaComoTexto(ficha, pendencias),
   ];
 
   const avisos: string[] = [];
@@ -100,6 +113,8 @@ async function montarResposta(
     atendeCliente: Boolean(agente.atende_cliente),
     comoAgir: partes.join("\n").replace(/\n{3,}/g, "\n\n").trim(),
     memorias: memorias.length,
+    ficha: ficha.length,
+    pendencias: pendencias.length,
     avisos,
   };
 }
