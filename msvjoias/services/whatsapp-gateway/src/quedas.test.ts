@@ -285,3 +285,48 @@ describe("não parecer robô para o WhatsApp", () => {
     expect(fn).toContain("void iniciar()");
   });
 });
+
+describe("o que a documentação do sistema estável manda", () => {
+  const sessao = () => readFileSync(new URL("./session.ts", import.meta.url), "utf8");
+
+  /**
+   * Três diferenças entre o nosso gateway e o que roda estável há meses,
+   * achadas comparando o código dos dois. Cada uma, sozinha, explica parte
+   * dos 408 constantes de 29/12/2026.
+   */
+  it("usa cache em memória para as chaves do Signal", () => {
+    /* Sem isto, cada operação do Signal vai ao disco — muitas por minuto
+     * numa conversa ativa. Disco lento trava o event loop, e conexão
+     * travada vira timeout: o 408. Documentação, seção 3.9. */
+    expect(sessao()).toContain("makeCacheableSignalKeyStore(state.keys");
+  });
+
+  it("agenda a cópia da sessão em vez de copiar a cada evento", () => {
+    /* `creds.update` dispara muitas vezes por conversa, e cada cópia lê a
+     * pasta inteira e manda ao CRM. A cada evento, o processo passa mais
+     * tempo copiando do que conversando. Documentação, seção 3.3: "no
+     * máximo uma a cada 20 segundos". */
+    const f = sessao();
+    expect(f).toContain("INTERVALO_DA_COPIA_MS = 20_000");
+
+    const noCreds = f.slice(f.indexOf('sock.ev.on("creds.update"'), f.indexOf('sock.ev.on("connection.update"'));
+    expect(noCreds).toContain("agendarCopia()");
+    expect(noCreds).not.toContain("await guardarSessao()");
+  });
+
+  it("não reassina presença de quem já foi assinado há pouco", () => {
+    /* Reassinávamos todas a cada conexão: com as 16 reconexões por hora de
+     * 29/12, cerca de 800 chamadas por hora ao WhatsApp. */
+    const f = sessao();
+    expect(f).toContain("VALIDADE_DA_ASSINATURA_MS");
+    expect(f).toContain("assinadosEm");
+  });
+
+  it("a cópia pendente não se perde ao desligar", () => {
+    /* Desligar com cópia agendada perderia as chaves dos últimos 20s —
+     * e aí o próximo deploy pediria QR. */
+    const f = sessao();
+    const encerrar = f.slice(f.indexOf("export async function encerrar"), f.indexOf("export function desconectar"));
+    expect(encerrar).toContain("cancelarCopiaAgendada()");
+  });
+});

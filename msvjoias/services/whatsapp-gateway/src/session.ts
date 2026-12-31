@@ -2,6 +2,7 @@ import { EsperaDoQr } from "./espera.js";
 import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
+  makeCacheableSignalKeyStore,
   useMultiFileAuthState,
   type WAMessage,
 } from "@whiskeysockets/baileys";
@@ -40,6 +41,16 @@ let qrAtual: string | null = null;
 let qrEm: number | null = null;
 /** Número pareado, quando a sessão está aberta. Só para o diário saber de quem fala. */
 let numeroPareado: string | null = null;
+
+/**
+ * Quando cada contato teve a presença assinada.
+ *
+ * A assinatura vale alguns minutos do lado do WhatsApp; refazer antes disso
+ * é chamada à toa, e chamada à toa em volume é o que faz um número parecer
+ * robô.
+ */
+const assinadosEm = new Map<string, number>();
+const VALIDADE_DA_ASSINATURA_MS = 5 * 60_000;
 /** O que o gateway decidiu na última queda; entra no diário junto do estado. */
 let ultimaDecisao: string | null = null;
 /** Quando a conexão atual abriu. Serve para saber se ela de fato se firmou. */
@@ -216,6 +227,29 @@ function esperaDaTentativa(): number {
   return Math.min(60_000, 2_000 * 2 ** Math.min(tentativas, 5));
 }
 
+/**
+ * Marca que a sessão mudou e guarda daqui a pouco.
+ *
+ * Se já há uma cópia agendada, não agenda outra: o que importa é que a
+ * próxima aconteça, não quantas vezes foi pedida.
+ */
+const INTERVALO_DA_COPIA_MS = 20_000;
+let copiaAgendada: NodeJS.Timeout | null = null;
+
+function agendarCopia(): void {
+  if (copiaAgendada || !souAInstanciaAtual()) return;
+  copiaAgendada = setTimeout(() => {
+    copiaAgendada = null;
+    void guardarSessao();
+  }, INTERVALO_DA_COPIA_MS);
+  copiaAgendada.unref?.();
+}
+
+function cancelarCopiaAgendada(): void {
+  if (copiaAgendada) clearTimeout(copiaAgendada);
+  copiaAgendada = null;
+}
+
 function pararVigiaDoQr(): void {
   if (vigiaDoQr) { clearInterval(vigiaDoQr); vigiaDoQr = null; }
 }
@@ -299,7 +333,18 @@ async function abrirDeVerdade(): Promise<void> {
   const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined as never }));
 
   sock = makeWASocket({
-    auth: state,
+    /* Chaves com cache em memória, como no sistema que não cai.
+     *
+     * Sem isto, cada operação do Signal vai ao disco — e são muitas por
+     * minuto numa conversa ativa. O disco do plano free é lento, o event
+     * loop do Node trava esperando, e conexão travada vira timeout: o 408
+     * que derrubava o número de três em três minutos.
+     *
+     * Documentação do sistema de referência, seção 3.9. */
+    auth: {
+      creds: state.creds,
+      keys: makeCacheableSignalKeyStore(state.keys, logger),
+    },
     logger,
     version,
     printQRInTerminal: false,
@@ -311,7 +356,16 @@ async function abrirDeVerdade(): Promise<void> {
 
   sock.ev.on("creds.update", async () => {
     await saveCreds();
-    await guardarSessao();
+    /* Agendada, não imediata.
+     *
+     * `creds.update` dispara muitas vezes durante uma conversa, e cada
+     * cópia lê a pasta inteira e manda ao CRM. Fazendo isso a cada evento,
+     * o processo passa mais tempo copiando do que conversando — e o
+     * WhatsApp desiste por timeout.
+     *
+     * Documentação do sistema de referência, seção 3.3: "no máximo uma a
+     * cada 20 segundos". */
+    agendarCopia();
   });
 
   sock.ev.on("connection.update", async (u) => {
@@ -568,6 +622,9 @@ function nomeDoArquivo(m: WAMessage): string | null {
 
 /** Encerra sem apagar a sessão: usado no desligamento do processo. */
 export async function encerrar(): Promise<void> {
+  /* A cópia agendada vira cópia agora: desligar com ela pendente perderia
+   * as chaves dos últimos vinte segundos. */
+  cancelarCopiaAgendada();
   if (copiaPeriodica) { clearInterval(copiaPeriodica); copiaPeriodica = null; }
   await guardarSessao();
   try { sock?.end(undefined); } catch { /* já estava fechado */ }
@@ -605,7 +662,22 @@ async function assinarConversasAtivas(): Promise<void> {
     if (!r.ok) return;
 
     const { telefones } = (await r.json()) as { telefones?: string[] };
-    const lista = (telefones ?? []).slice(0, 50);
+    /* Não reassina quem já foi assinado há pouco.
+     *
+     * A assinatura vale alguns minutos no WhatsApp, e nós refazíamos TODAS
+     * a cada conexão. Com as dezesseis reconexões por hora de 29/12, isso
+     * deu cerca de oitocentas chamadas por hora ao WhatsApp — sozinho, já é
+     * motivo para olharem o número como automação.
+     *
+     * O sistema de referência guarda cinco minutos por contato. */
+    const lista = (telefones ?? [])
+      .filter((t) => Date.now() - (assinadosEm.get(t) ?? 0) > VALIDADE_DA_ASSINATURA_MS)
+      .slice(0, 50);
+
+    if (lista.length === 0) {
+      console.log("[sessao] presenças já assinadas há pouco; nada a refazer");
+      return;
+    }
 
     /* O endereço vem do WhatsApp, não é montado aqui.
      *
@@ -617,6 +689,7 @@ async function assinarConversasAtivas(): Promise<void> {
     for (const jid of enderecos) {
       if (!jid) continue;
       await sock?.presenceSubscribe(jid).catch(() => { /* pode estar escondido */ });
+      assinadosEm.set(jid.split("@")[0] ?? jid, Date.now());
       // um respiro entre pedidos: rajada parece robo
       await new Promise((ok) => setTimeout(ok, 250));
     }
