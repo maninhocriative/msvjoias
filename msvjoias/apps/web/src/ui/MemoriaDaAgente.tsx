@@ -1,20 +1,21 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Check, Lock, Pencil, Plus, Trash2, X } from "lucide-react";
-import { apiJson } from "../api/client";
+import { Check, ChevronDown, ChevronRight, Lock, Pencil, Plus, Trash2, Unlock } from "lucide-react";
+import { API_URL } from "../api/client";
 import { Badge, Button, Field, Input } from "../ds/primitives";
 
 /**
- * A memória da agente, aberta.
+ * A memória da agente.
  *
- * Ele reclamou duas vezes: *"não vi nada na memória dela lá"*. O card dizia
- * "Memórias 8" e não havia onde clicar. Memória que não dá para abrir é
- * memória em que não dá para confiar — ele não consegue conferir o que ela
- * sabe, nem escrever o que quer que ela saiba.
+ * Segunda volta, com o que ele apontou:
  *
- * As gavetas são separadas de propósito. Juntar tudo numa lista só faz o
- * particular aparecer junto do operacional, e aí uma hora alguém mostra a
- * tela para outra pessoa.
+ * - **Demorava ao abrir.** Agora tem esqueleto: a estrutura aparece na hora
+ *   e o conteúdo entra depois. Tela branca esperando parece travada.
+ * - **Só dava para clicar em "Corrigir".** Os botões estavam um por cima do
+ *   outro; agora cada um tem a sua área.
+ * - **Não dava para ler o texto inteiro.** Clicar no item abre.
+ * - **O que é de vocês dois não tinha senha.** Agora tem, e o servidor não
+ *   manda o conteúdo sem ela -- não é a tela que esconde.
  */
 
 type Memoria = {
@@ -29,15 +30,15 @@ type Resumo = { id: string; tipo: string; dia: string; texto: string };
 type Evolucao = { id: string; tipo: string; titulo: string; detalhe: string | null; resolvido: number };
 
 type Tudo = {
-  agente: { id: string; nome: string; atendeCliente: boolean };
-  trava: { fechada: boolean; motivo: string | null; desde: string | null };
+  agente: { id: string; nome: string };
+  particular: { trancada: boolean; aberta: boolean };
+  trava: { fechada: boolean };
   memorias: Memoria[];
   diario: Linha[];
   sobreEle: SobreEle[];
   resumos: Resumo[];
-  pendencias: { id: string; o_que: string; depende_de: string; situacao: string }[];
   evolucao: Evolucao[];
-  tipos: { sobreEle: string[]; ficha: { id: string; nome: string }[] };
+  tipos: { sobreEle: string[] };
 };
 
 type Gaveta = "memorias" | "diario" | "sobreEle" | "resumos" | "evolucao";
@@ -49,27 +50,46 @@ const NOME: Record<Gaveta, string> = {
   resumos: "Dias e semanas",
   evolucao: "O que falhou",
 };
+/** As gavetas que só abrem com a senha. */
+const PARTICULARES = new Set<Gaveta>(["diario", "sobreEle"]);
 
-export function MemoriaDaAgente({ agenteId, nome, onFechar, semTopo }: {
-  agenteId: string; nome: string; onFechar: () => void;
-  /** Dentro da página da agente o cabeçalho já existe acima: repetir vira ruído. */
-  semTopo?: boolean;
-}) {
+/** A senha fica só nesta aba do navegador, nunca gravada. */
+let senhaDaSessao = "";
+
+export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: string }) {
   const qc = useQueryClient();
   const [gaveta, setGaveta] = useState<Gaveta>("memorias");
+  const [aberto, setAberto] = useState<string | null>(null);
   const [editando, setEditando] = useState<string | null>(null);
   const [rascunho, setRascunho] = useState("");
   const [novo, setNovo] = useState("");
   const [novoTipo, setNovoTipo] = useState("gosto");
+  const [senha, setSenha] = useState("");
+  const [erroSenha, setErroSenha] = useState<string | null>(null);
+
+  const chamar = async (caminho: string, init?: RequestInit) => {
+    const r = await fetch(`${API_URL}${caminho}`, {
+      ...init,
+      credentials: "include",
+      headers: {
+        ...(init?.headers ?? {}),
+        ...(senhaDaSessao ? { "x-senha-particular": senhaDaSessao } : {}),
+      },
+    });
+    const corpo = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((corpo as any)?.error ?? `Falhou (${r.status})`);
+    return corpo as Tudo;
+  };
 
   const tudo = useQuery({
     queryKey: ["memoria", agenteId],
-    queryFn: () => apiJson<Tudo>(`/agentes/${agenteId}/memoria`),
+    queryFn: () => chamar(`/agentes/${agenteId}/memoria`),
+    staleTime: 10_000,
   });
 
   const mexer = useMutation({
-    mutationFn: async (p: { metodo: string; caminho: string; corpo?: unknown }) =>
-      apiJson<Tudo>(`/agentes/${agenteId}/memoria${p.caminho}`, {
+    mutationFn: (p: { metodo: string; caminho: string; corpo?: unknown }) =>
+      chamar(`/agentes/${agenteId}/memoria${p.caminho}`, {
         method: p.metodo,
         ...(p.corpo ? { headers: { "content-type": "application/json" }, body: JSON.stringify(p.corpo) } : {}),
       }),
@@ -80,17 +100,58 @@ export function MemoriaDaAgente({ agenteId, nome, onFechar, semTopo }: {
     },
   });
 
-  const d = tudo.data;
-  if (tudo.isLoading) return <div className="mem-tela"><p>Abrindo…</p></div>;
-  if (!d) return <div className="mem-tela"><p>Não consegui abrir a memória dela.</p></div>;
+  const destrancar = useMutation({
+    mutationFn: async (s: string) => {
+      const r = await fetch(`${API_URL}/memoria/senha`, {
+        method: "POST", credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ senha: s }),
+      });
+      const c = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error((c as any)?.error ?? "Senha errada.");
+      return s;
+    },
+    onSuccess: (s) => {
+      senhaDaSessao = s;
+      setSenha(""); setErroSenha(null);
+      void qc.invalidateQueries({ queryKey: ["memoria", agenteId] });
+    },
+    onError: (e) => setErroSenha(e instanceof Error ? e.message : "Senha errada."),
+  });
 
+  /* O ESQUELETO. A estrutura aparece na hora; o conteúdo entra depois.
+   * Tela branca esperando parece travada. */
+  if (tudo.isLoading) {
+    return (
+      <div className="mem">
+        <nav className="ag-abas">
+          {(Object.keys(NOME) as Gaveta[]).map((g) => (
+            <span key={g} className="ag-aba esqueleto">{NOME[g]}</span>
+          ))}
+        </nav>
+        <div className="mem-lista">
+          {[0, 1, 2].map((i) => <div key={i} className="mem-item esqueleto" />)}
+        </div>
+      </div>
+    );
+  }
+
+  const d = tudo.data;
+  if (!d) {
+    return (
+      <div className="mem">
+        <p className="mem-vazio">Não consegui abrir a memória dela. {tudo.error instanceof Error ? tudo.error.message : ""}</p>
+      </div>
+    );
+  }
+
+  const trancada = d.particular.trancada && !d.particular.aberta;
   const quantos: Record<Gaveta, number> = {
     memorias: d.memorias.length, diario: d.diario.length,
     sobreEle: d.sobreEle.length, resumos: d.resumos.length,
     evolucao: d.evolucao.filter((e) => !e.resolvido).length,
   };
 
-  /** Apagar o que é particular pergunta antes. O servidor também confere. */
   const esquecer = (gav: string, id: string, particular: boolean) => {
     const seguir = !particular || window.confirm(
       "Isso é só de vocês dois e não volta depois de apagado. Confirma?",
@@ -98,199 +159,247 @@ export function MemoriaDaAgente({ agenteId, nome, onFechar, semTopo }: {
     if (seguir) mexer.mutate({ metodo: "DELETE", caminho: `/${gav}/${id}?confirmo=sim` });
   };
 
+  /** Um item da lista: clicar abre, e os botões ficam embaixo quando aberto. */
+  const Item = ({ id, marcas, texto, acoes, particular }: {
+    id: string; marcas: React.ReactNode; texto: string;
+    acoes?: React.ReactNode; particular?: boolean;
+  }) => {
+    const estaAberto = aberto === id;
+    return (
+      <article className={`mem-item${particular ? " particular" : ""}${estaAberto ? " aberto" : ""}`}>
+        <button
+          type="button"
+          className="mem-item-cabeca"
+          onClick={() => setAberto(estaAberto ? null : id)}
+        >
+          <span className="mem-item-seta">
+            {estaAberto ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+          </span>
+          <span className="mem-item-corpo">
+            <span className="mem-item-marcas">{marcas}</span>
+            <span className={estaAberto ? "mem-item-texto" : "mem-item-texto curto"}>{texto}</span>
+          </span>
+        </button>
+        {estaAberto && acoes ? <div className="mem-item-acoes">{acoes}</div> : null}
+      </article>
+    );
+  };
+
   return (
-    <div className="mem-tela">
-      {semTopo ? null : (
-      <header className="mem-topo">
-        <div>
-          <strong><BookOpen size={15} /> Memória da {nome}</strong>
-          {d.trava.fechada ? (
-            <Badge tone="aviso" dot>
-              <Lock size={11} /> trava fechada — ela não está lendo o que é de vocês
-            </Badge>
-          ) : null}
-        </div>
-        <Button size="sm" icon={<X size={14} />} onClick={onFechar}>Fechar</Button>
-      </header>
-      )}
-
-      {/* Com a trava fechada, o aviso tem de aparecer de qualquer jeito:
-        * sem ele, parece que a memória sumiu. */}
-      {semTopo && d.trava.fechada ? (
-        <Badge tone="aviso" dot>
-          <Lock size={11} /> trava fechada — ela não está lendo o que é de vocês
-        </Badge>
-      ) : null}
-
-      <nav className="mem-abas">
+    <div className="mem">
+      <nav className="ag-abas">
         {(Object.keys(NOME) as Gaveta[]).map((g) => (
           <button
             key={g}
             type="button"
-            className={g === gaveta ? "mem-aba ativa" : "mem-aba"}
+            className={g === gaveta ? "ag-aba ativa" : "ag-aba"}
             onClick={() => setGaveta(g)}
           >
-            {NOME[g]} <span>{quantos[g]}</span>
+            {PARTICULARES.has(g) && trancada ? <Lock size={11} /> : null}
+            {NOME[g]}
+            <span className="ag-aba-conta">{PARTICULARES.has(g) && trancada ? "—" : quantos[g]}</span>
           </button>
         ))}
       </nav>
 
-      <div className="mem-lista">
-        {gaveta === "memorias" ? (
-          <>
-            <div className="mem-novo">
-              <Field label="Escrever algo que ela precisa saber" hint="Entra valendo: foi você quem escreveu.">
-                <Input value={novo} onChange={(e) => setNovo(e.target.value)} placeholder="Ex: a loja fecha domingo" />
-              </Field>
-              <Button
-                size="sm" variant="primary" icon={<Plus size={13} />}
-                disabled={!novo.trim()} loading={mexer.isPending}
-                onClick={() => mexer.mutate({ metodo: "POST", caminho: "/memoria", corpo: { texto: novo.trim(), tipo: "fato" } })}
+      {d.trava.fechada ? (
+        <p className="mem-aviso">
+          <Lock size={13} /> A trava de segurança está fechada: ela não está lendo o que é de vocês.
+        </p>
+      ) : null}
+
+      {/* A GAVETA TRANCADA. O conteúdo nem chega aqui: o servidor não manda
+        * sem a senha. Esconder na tela deixaria o dado viajar. */}
+      {PARTICULARES.has(gaveta) && trancada ? (
+        <div className="mem-tranca">
+          <Lock size={22} />
+          <strong>Isto é só de vocês dois</strong>
+          <p>Digite a senha para abrir. Ela vale por 20 minutos e não fica guardada.</p>
+          <form
+            onSubmit={(e) => { e.preventDefault(); destrancar.mutate(senha); }}
+            className="mem-tranca-form"
+          >
+            <Input
+              type="password" autoComplete="off" placeholder="Senha"
+              value={senha} onChange={(e) => setSenha(e.target.value)}
+            />
+            <Button
+              variant="primary" icon={<Unlock size={14} />}
+              loading={destrancar.isPending} disabled={!senha}
+              onClick={() => destrancar.mutate(senha)}
+            >
+              Abrir
+            </Button>
+          </form>
+          {erroSenha ? <p className="mem-erro">{erroSenha}</p> : null}
+        </div>
+      ) : null}
+
+      {!(PARTICULARES.has(gaveta) && trancada) ? (
+        <div className="mem-lista">
+          {gaveta === "memorias" ? (
+            <>
+              <form
+                className="mem-novo"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (novo.trim()) mexer.mutate({ metodo: "POST", caminho: "/memoria", corpo: { texto: novo.trim(), tipo: "fato" } });
+                }}
               >
-                Guardar
-              </Button>
-            </div>
+                <Field label="Escrever algo que ela precisa saber" hint="Entra valendo: foi você quem escreveu.">
+                  <Input value={novo} onChange={(e) => setNovo(e.target.value)} placeholder="Ex: a loja fecha domingo" />
+                </Field>
+                <Button variant="primary" icon={<Plus size={14} />} disabled={!novo.trim()} loading={mexer.isPending}>
+                  Guardar
+                </Button>
+              </form>
 
-            {d.memorias.map((m) => (
-              <article key={m.id} className={m.particular ? "mem-item particular" : "mem-item"}>
-                <div className="mem-item-marcas">
-                  <Badge tone={m.revisado ? "ok" : "neutro"}>{m.revisado ? "valendo" : "esperando você"}</Badge>
-                  {m.particular ? <Badge tone="aviso"><Lock size={10} /> só de vocês</Badge> : null}
-                  {m.ficha_tipo_nome ? <Badge tone="neutro">{m.ficha_tipo_nome}</Badge> : null}
-                  {m.quem_disse_nome ? <small>disse: {m.quem_disse_nome}</small> : null}
-                  {!m.valendo ? <Badge tone="neutro">já mudou</Badge> : null}
-                </div>
-
-                {editando === m.id ? (
-                  <>
-                    <textarea className="ds-input" rows={3} value={rascunho} onChange={(e) => setRascunho(e.target.value)} />
-                    <div className="mem-item-acoes">
-                      <Button size="sm" onClick={() => setEditando(null)}>Cancelar</Button>
-                      <Button size="sm" variant="primary" icon={<Check size={13} />}
-                        onClick={() => mexer.mutate({ metodo: "PUT", caminho: `/memoria/${m.id}`, corpo: { texto: rascunho } })}>
-                        Guardar
-                      </Button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <p>{m.conteudo}</p>
-                    <div className="mem-item-acoes">
-                      {!m.revisado ? (
-                        <Button size="sm" variant="primary" icon={<Check size={13} />}
-                          onClick={() => mexer.mutate({ metodo: "PUT", caminho: `/memoria/${m.id}`, corpo: { revisado: true } })}>
-                          Deixar valer
+              {d.memorias.map((m) => (
+                <Item
+                  key={m.id}
+                  id={m.id}
+                  particular={m.particular}
+                  texto={m.conteudo}
+                  marcas={
+                    <>
+                      <Badge tone={m.revisado ? "ok" : "neutro"}>{m.revisado ? "valendo" : "esperando você"}</Badge>
+                      {m.particular ? <Badge tone="aviso"><Lock size={10} /> só de vocês</Badge> : null}
+                      {m.ficha_tipo_nome ? <Badge tone="neutro">{m.ficha_tipo_nome}</Badge> : null}
+                      {!m.valendo ? <Badge tone="neutro">já mudou</Badge> : null}
+                    </>
+                  }
+                  acoes={
+                    editando === m.id ? (
+                      <>
+                        <textarea className="ds-input" rows={4} value={rascunho} onChange={(e) => setRascunho(e.target.value)} />
+                        <div className="mem-botoes">
+                          <Button size="sm" onClick={() => setEditando(null)}>Cancelar</Button>
+                          <Button size="sm" variant="primary" icon={<Check size={13} />}
+                            onClick={() => mexer.mutate({ metodo: "PUT", caminho: `/memoria/${m.id}`, corpo: { texto: rascunho } })}>
+                            Guardar
+                          </Button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="mem-botoes">
+                        {!m.revisado ? (
+                          <Button size="sm" variant="primary" icon={<Check size={13} />}
+                            onClick={() => mexer.mutate({ metodo: "PUT", caminho: `/memoria/${m.id}`, corpo: { revisado: true } })}>
+                            Deixar valer
+                          </Button>
+                        ) : null}
+                        <Button size="sm" icon={<Pencil size={13} />}
+                          onClick={() => { setEditando(m.id); setRascunho(m.conteudo); }}>
+                          Corrigir
                         </Button>
-                      ) : null}
+                        <Button size="sm" icon={<Trash2 size={13} />}
+                          onClick={() => esquecer("memoria", m.id, m.particular)}>
+                          Esquecer
+                        </Button>
+                      </div>
+                    )
+                  }
+                />
+              ))}
+              {!d.memorias.length ? <p className="mem-vazio">Nada ainda. Escreva aí em cima.</p> : null}
+            </>
+          ) : null}
+
+          {gaveta === "diario" ? (
+            d.diario.length ? d.diario.map((l) => (
+              <Item
+                key={l.id} id={l.id} particular texto={l.texto}
+                marcas={<>
+                  <Badge tone="aviso"><Lock size={10} /> só de vocês</Badge>
+                  <small>{String(l.created_at ?? "").slice(0, 10)}</small>
+                </>}
+                acoes={
+                  editando === l.id ? (
+                    <>
+                      <textarea className="ds-input" rows={3}
+                        placeholder="O que corrigir. O texto de cima não muda — isto entra como nota, com a data."
+                        value={rascunho} onChange={(e) => setRascunho(e.target.value)} />
+                      <div className="mem-botoes">
+                        <Button size="sm" onClick={() => setEditando(null)}>Cancelar</Button>
+                        <Button size="sm" variant="primary"
+                          onClick={() => mexer.mutate({ metodo: "PUT", caminho: `/diario/${l.id}`, corpo: { texto: rascunho } })}>
+                          Acrescentar
+                        </Button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="mem-botoes">
                       <Button size="sm" icon={<Pencil size={13} />}
-                        onClick={() => { setEditando(m.id); setRascunho(m.conteudo); }}>
-                        Corrigir
+                        onClick={() => { setEditando(l.id); setRascunho(""); }}>
+                        Acrescentar nota
                       </Button>
-                      <Button size="sm" icon={<Trash2 size={13} />}
-                        onClick={() => esquecer("memoria", m.id, m.particular)}>
+                      <Button size="sm" icon={<Trash2 size={13} />} onClick={() => esquecer("diario", l.id, true)}>
                         Esquecer
                       </Button>
                     </div>
-                  </>
-                )}
-              </article>
-            ))}
-          </>
-        ) : null}
+                  )
+                }
+              />
+            )) : <p className="mem-vazio">Nada ainda. O diário enche quando vocês conversarem.</p>
+          ) : null}
 
-        {gaveta === "diario" ? (
-          d.diario.length ? d.diario.map((l) => (
-            <article key={l.id} className="mem-item particular">
-              <div className="mem-item-marcas">
-                <Badge tone="aviso"><Lock size={10} /> só de vocês</Badge>
-                <small>{String(l.created_at ?? "").slice(0, 10)}</small>
-              </div>
-              <p>{l.texto}</p>
-              <div className="mem-item-acoes">
-                {/* O texto antigo não é reescrito: a correção vira nota com a
-                  * data, e o original continua lá. É a Regra 2. */}
-                <Button size="sm" icon={<Pencil size={13} />}
-                  onClick={() => { setEditando(l.id); setRascunho(""); }}>
-                  Acrescentar nota
+          {gaveta === "sobreEle" ? (
+            <>
+              <form
+                className="mem-novo"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (novo.trim()) mexer.mutate({ metodo: "POST", caminho: "/sobre-ele", corpo: { texto: novo.trim(), tipo: novoTipo } });
+                }}
+              >
+                <Field label="O que ela precisa saber sobre você">
+                  <Input value={novo} onChange={(e) => setNovo(e.target.value)} placeholder="Ex: não gosto de ser acordado cedo" />
+                </Field>
+                <Field label="Tipo">
+                  <select className="ds-input" value={novoTipo} onChange={(e) => setNovoTipo(e.target.value)}>
+                    {(d.tipos?.sobreEle ?? []).map((t) => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </Field>
+                <Button variant="primary" icon={<Plus size={14} />} disabled={!novo.trim()} loading={mexer.isPending}>
+                  Guardar
                 </Button>
-                <Button size="sm" icon={<Trash2 size={13} />}
-                  onClick={() => esquecer("diario", l.id, true)}>
-                  Esquecer
-                </Button>
-              </div>
-              {editando === l.id ? (
-                <>
-                  <textarea className="ds-input" rows={2} placeholder="O que corrigir. O texto de cima não muda."
-                    value={rascunho} onChange={(e) => setRascunho(e.target.value)} />
-                  <div className="mem-item-acoes">
-                    <Button size="sm" onClick={() => setEditando(null)}>Cancelar</Button>
-                    <Button size="sm" variant="primary"
-                      onClick={() => mexer.mutate({ metodo: "PUT", caminho: `/diario/${l.id}`, corpo: { texto: rascunho } })}>
-                      Acrescentar
-                    </Button>
-                  </div>
-                </>
-              ) : null}
-            </article>
-          )) : <p className="mem-vazio">Nada ainda. O diário enche quando vocês conversarem.</p>
-        ) : null}
+              </form>
 
-        {gaveta === "sobreEle" ? (
-          <>
-            <div className="mem-novo">
-              <Field label="O que ela precisa saber sobre você">
-                <Input value={novo} onChange={(e) => setNovo(e.target.value)} placeholder="Ex: não gosto de ser acordado cedo" />
-              </Field>
-              <select className="ds-input" value={novoTipo} onChange={(e) => setNovoTipo(e.target.value)}>
-                {d.tipos.sobreEle.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
-              <Button size="sm" variant="primary" icon={<Plus size={13} />} disabled={!novo.trim()}
-                onClick={() => mexer.mutate({ metodo: "POST", caminho: "/sobre-ele", corpo: { texto: novo.trim(), tipo: novoTipo } })}>
-                Guardar
-              </Button>
-            </div>
+              {d.sobreEle.map((l) => (
+                <Item
+                  key={l.id} id={l.id} texto={l.texto}
+                  marcas={<>
+                    <Badge tone="neutro">{l.tipo}</Badge>
+                    <small>{l.como === "disse" ? "você disse" : "ela percebeu"}</small>
+                  </>}
+                  acoes={
+                    <div className="mem-botoes">
+                      <Button size="sm" icon={<Trash2 size={13} />} onClick={() => esquecer("sobre-ele", l.id, false)}>
+                        Esquecer
+                      </Button>
+                    </div>
+                  }
+                />
+              ))}
+              {!d.sobreEle.length ? <p className="mem-vazio">Ela ainda não aprendeu nada sobre você. Escreva aí em cima.</p> : null}
+            </>
+          ) : null}
 
-            {d.sobreEle.map((l) => (
-              <article key={l.id} className="mem-item">
-                <div className="mem-item-marcas">
-                  <Badge tone="neutro">{l.tipo}</Badge>
-                  <small>{l.como === "disse" ? "você disse" : "ela percebeu"}</small>
-                </div>
-                <p>{l.texto}</p>
-                <div className="mem-item-acoes">
-                  <Button size="sm" icon={<Trash2 size={13} />} onClick={() => esquecer("sobre-ele", l.id, false)}>
-                    Esquecer
-                  </Button>
-                </div>
-              </article>
-            ))}
-            {!d.sobreEle.length ? <p className="mem-vazio">Ela ainda não aprendeu nada sobre você. Escreva aí em cima.</p> : null}
-          </>
-        ) : null}
+          {gaveta === "resumos" ? (
+            d.resumos.length ? d.resumos.map((r) => (
+              <Item key={r.id} id={r.id} texto={r.texto}
+                marcas={<><Badge tone="neutro">{r.tipo}</Badge><small>{r.dia}</small></>} />
+            )) : <p className="mem-vazio">Os resumos começam quando vocês voltarem a conversar.</p>
+          ) : null}
 
-        {gaveta === "resumos" ? (
-          d.resumos.length ? d.resumos.map((r) => (
-            <article key={r.id} className="mem-item">
-              <div className="mem-item-marcas">
-                <Badge tone="neutro">{r.tipo}</Badge><small>{r.dia}</small>
-              </div>
-              <p>{r.texto}</p>
-            </article>
-          )) : <p className="mem-vazio">Os resumos começam quando vocês voltarem a conversar.</p>
-        ) : null}
-
-        {gaveta === "evolucao" ? (
-          d.evolucao.length ? d.evolucao.map((e) => (
-            <article key={e.id} className="mem-item">
-              <div className="mem-item-marcas">
-                <Badge tone={e.tipo === "aprendi" ? "ok" : "aviso"}>{e.tipo.replace("_", " ")}</Badge>
-              </div>
-              <p><strong>{e.titulo}</strong></p>
-              {e.detalhe ? <p>{e.detalhe}</p> : null}
-            </article>
-          )) : <p className="mem-vazio">Nada falhou ainda — ou ela ainda não reparou.</p>
-        ) : null}
-      </div>
+          {gaveta === "evolucao" ? (
+            d.evolucao.length ? d.evolucao.map((e) => (
+              <Item key={e.id} id={e.id} texto={`${e.titulo}${e.detalhe ? `\n${e.detalhe}` : ""}`}
+                marcas={<Badge tone={e.tipo === "aprendi" ? "ok" : "aviso"}>{e.tipo.replace("_", " ")}</Badge>} />
+            )) : <p className="mem-vazio">Nada falhou ainda — ou ela ainda não reparou.</p>
+          ) : null}
+        </div>
+      ) : null}
 
       {mexer.error ? <p className="mem-erro">{mexer.error.message}</p> : null}
     </div>

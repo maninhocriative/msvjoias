@@ -30,7 +30,9 @@ describe("a tela abre todas as gavetas", () => {
   });
 
   it("as rotas estão ligadas", () => {
-    expect(index).toContain("handleVerMemoria(env, memoriaMatch[1]!)");
+    /* Agora passa a requisição junto: é de lá que vem a senha da gaveta
+     * particular, no cabeçalho. */
+    expect(index).toContain("handleVerMemoria(env, memoriaMatch[1]!, request)");
     expect(index).toContain("handleAcrescentar(env");
     expect(index).toContain("handleCorrigirMemoria(env");
     expect(index).toContain("handleEsquecer(env");
@@ -84,5 +86,64 @@ describe("o que ele escreve na tela", () => {
     /* O que a IA propõe espera revisão; o que ele digita, não. */
     const bloco = rota.slice(rota.indexOf('if (gaveta === "memoria") {', rota.indexOf("handleAcrescentar")));
     expect(bloco).toContain("'pessoa', 1,");
+  });
+});
+
+
+/**
+ * A senha da gaveta particular.
+ *
+ * Pedido dele: o diário e o que é só dos dois não podem abrir com um clique.
+ */
+describe("o particular tem senha", () => {
+  const rota2 = soCodigo(fs.readFileSync(path.join(aqui, "memoria.ts"), "utf8"));
+  const senha = soCodigo(fs.readFileSync(path.join(aqui, "..", "agentes", "senha-particular.ts"), "utf8"));
+  const idx = soCodigo(fs.readFileSync(path.join(aqui, "..", "index.ts"), "utf8"));
+
+  it("sem a senha, o conteúdo NÃO SAI DO SERVIDOR", () => {
+    /* Não é a tela que esconde: esconder na tela deixa o dado viajar, e aí
+     * basta abrir o inspetor do navegador. */
+    expect(rota2).toContain("diario: aberta ? (diario.results ?? []) : []");
+    expect(rota2).toContain("sobreEle: aberta ? (sobreEle.results ?? []) : []");
+  });
+
+  it("memória particular também é filtrada antes de sair", () => {
+    expect(rota2).toContain("aberta || !(m.interno || m.fundamental)");
+  });
+
+  it("a senha vem no CABEÇALHO, não na URL", () => {
+    /* Endereço fica no histórico e em log de servidor, e senha em log é
+     * senha vazada. */
+    expect(rota2).toContain('request.headers.get("x-senha-particular")');
+  });
+
+  it("é guardada como hash com salt, nunca em texto", () => {
+    expect(senha).toContain("PBKDF2");
+    expect(senha).toContain("deriveBits");
+    expect(senha).not.toMatch(/values*=s*senha/);
+  });
+
+  it("trocar a senha exige a senha de agora", () => {
+    /* Senão qualquer um troca e a porta deixa de ser porta. */
+    expect(senha).toContain("A senha de agora não confere");
+  });
+
+  it("erro demais faz esperar", () => {
+    expect(senha).toContain("ERROS_ATE_ESPERAR");
+    expect(senha).toContain("Muitas tentativas");
+  });
+
+  it("cada erro fica registrado, para ele saber se alguém tentou", () => {
+    expect(senha).toContain("Alguém errou a senha da gaveta particular");
+  });
+
+  it("sem senha definida, a gaveta fica aberta", () => {
+    /* Trancar antes de ele escolher uma o deixaria de fora da própria
+     * memória. */
+    expect(senha).toContain("if (!g.hash) return { ok: true");
+  });
+
+  it("as rotas da senha existem", () => {
+    expect(idx).toContain('url.pathname === "/memoria/senha"');
   });
 });

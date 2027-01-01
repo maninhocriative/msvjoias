@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { ArrowLeft, Bot } from "lucide-react";
-import { Badge } from "../ds/primitives";
+import { ArrowLeft, Bot, Power } from "lucide-react";
+import { Badge, Button } from "../ds/primitives";
 import { CerebroDoAgente } from "./CerebroDoAgente";
 import { MemoriaDaAgente } from "./MemoriaDaAgente";
 import type { Agente } from "./CardDoAgente";
@@ -8,11 +8,12 @@ import type { Agente } from "./CardDoAgente";
 /**
  * A página de uma agente.
  *
- * Ela TROCA a lista, e não abre em cima dela. Abrir em cima empurra a grade
- * para baixo, some com o contexto e deixa a pessoa sem saber se fechou ou
- * não — foi a primeira coisa que ele reclamou.
+ * Segunda volta, depois do que ele apontou:
  *
- * A volta é explícita, no alto: "← Todos os agentes".
+ * - **A foto de corpo é daqui**, não da lista. Aqui ela tem espaço e vira
+ *   presença; na lista virava enfeite competindo com o texto.
+ * - **O hero tem peso**: a figura à direita, o nome grande, o estado e os
+ *   números na mesma faixa. Antes era uma caixa com um avatar e duas linhas.
  */
 
 type Aba = "memoria" | "persona" | "cerebro";
@@ -23,8 +24,12 @@ const ABAS: { id: Aba; nome: string }[] = [
   { id: "cerebro", nome: "Cérebro" },
 ];
 
-export function PaginaDoAgente({ a, onVoltar }: { a: Agente; onVoltar: () => void }) {
+export function PaginaDoAgente({ a, onVoltar, onLigar, ligando }: {
+  a: Agente; onVoltar: () => void;
+  onLigar?: () => void; ligando?: boolean;
+}) {
   const [aba, setAba] = useState<Aba>("memoria");
+  const papel = a.papel ?? (a.atende_cliente ? "Atende cliente no WhatsApp" : "Sua. Cuida do que é seu.");
 
   return (
     <div className="ag-pagina">
@@ -32,30 +37,43 @@ export function PaginaDoAgente({ a, onVoltar }: { a: Agente; onVoltar: () => voi
         <ArrowLeft size={15} /> Todos os agentes
       </button>
 
-      <section className={a.fotoCorpo ? "ag-secao ag-cabeca-fundo" : "ag-secao"}>
+      <header className={a.fotoCorpo ? "ag-hero com-figura" : "ag-hero"}>
         {a.fotoCorpo ? (
-          <div className="ag-figura grande" aria-hidden><img alt="" src={a.fotoCorpo} /></div>
+          <div className="ag-hero-figura" aria-hidden><img alt="" src={a.fotoCorpo} /></div>
         ) : null}
-        <div className="ag-cabeca">
-          <span className="ag-foto">
-            {a.foto ? <img alt={a.nome} src={a.foto} /> : <Bot size={34} />}
-          </span>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <h2>{a.nome}</h2>
-            <p>{a.papel ?? (a.atende_cliente ? "Atende cliente no WhatsApp" : "Sua. Cuida do que é seu.")}</p>
-          </div>
-          <Badge tone={a.ativo ? "ok" : "neutro"} dot={a.ativo}>
-            {a.ativo ? "ligada" : "desligada"}
-          </Badge>
-        </div>
-      </section>
 
-      <nav className="mem-abas">
+        <div className="ag-hero-texto">
+          <span className="ag-hero-avatar">
+            {a.foto ? <img alt="" src={a.foto} /> : <Bot size={26} />}
+          </span>
+
+          <h2>{a.nome}</h2>
+          <p>{papel}</p>
+
+          <div className="ag-hero-linha">
+            <Badge tone={a.ativo ? "ok" : "neutro"} dot={a.ativo}>
+              {a.ativo ? "ligada" : "desligada"}
+            </Badge>
+            {onLigar ? (
+              <Button size="sm" icon={<Power size={13} />} loading={ligando} onClick={onLigar}>
+                {a.ativo ? "Desligar" : "Ligar"}
+              </Button>
+            ) : null}
+          </div>
+
+          <dl className="ag-hero-numeros">
+            <div><dt>Memórias</dt><dd>{a.memorias ?? 0}</dd></div>
+            <div><dt>Conversas agora</dt><dd>{a.conversas_agora}</dd></div>
+          </dl>
+        </div>
+      </header>
+
+      <nav className="ag-abas">
         {ABAS.map((x) => (
           <button
             key={x.id}
             type="button"
-            className={x.id === aba ? "mem-aba ativa" : "mem-aba"}
+            className={x.id === aba ? "ag-aba ativa" : "ag-aba"}
             onClick={() => setAba(x.id)}
           >
             {x.nome}
@@ -63,23 +81,19 @@ export function PaginaDoAgente({ a, onVoltar }: { a: Agente; onVoltar: () => voi
         ))}
       </nav>
 
-      {aba === "memoria" ? (
-        <MemoriaDaAgente agenteId={a.id} nome={a.nome} onFechar={onVoltar} semTopo />
-      ) : null}
+      {aba === "memoria" ? <MemoriaDaAgente agenteId={a.id} nome={a.nome} /> : null}
 
       {aba === "persona" ? (
         <section className="ag-secao">
           <header>
             <h3>Como ela fala</h3>
             <p>
-              O que o ChatGPT veste para falar por ela. Junto com as memórias,
-              é o que impede a IA de inventar preço, prazo e desconto.
+              O que o ChatGPT veste para falar por ela. Junto com as memórias, é o
+              que impede a IA de inventar preço, prazo e desconto.
             </p>
           </header>
           {a.instrucoes ? (
-            <p style={{ fontSize: 13, lineHeight: 1.65, margin: 0, whiteSpace: "pre-wrap" }}>
-              {a.instrucoes}
-            </p>
+            <p className="ag-persona">{a.instrucoes}</p>
           ) : (
             <p className="ag-card-aviso">
               Sem instruções. Ligar assim faz ela atender sem saber o que dizer.

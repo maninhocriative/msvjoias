@@ -52,6 +52,7 @@ import {
 import { handleGravarCerebro, handleVerCerebro } from "./routes/agente-cerebro";
 import { rodarResumos } from "./agentes/resumos-motor";
 import { handleAcrescentar, handleCorrigirMemoria, handleEsquecer, handleVerMemoria } from "./routes/memoria";
+import { conferir as conferirSenha, definir as definirSenha, temSenha } from "./agentes/senha-particular";
 import {
   handleAlternarGatilho, handleAnaliseDaBase, handleAprovarCampanha, handleCriarCampanha,
   handleLerPolitica, handleListarCampanhas, handleListarGatilhos, handlePreviaDeCampanha,
@@ -620,7 +621,23 @@ export default {
      * o que é só dele e dela. */
     const memoriaMatch = url.pathname.match(/^\/agentes\/([^/]+)\/memoria$/);
     if (memoriaMatch && request.method === "GET") {
-      return handleVerMemoria(env, memoriaMatch[1]!);
+      return handleVerMemoria(env, memoriaMatch[1]!, request);
+    }
+
+    /* A senha da gaveta particular. Separada da memória de propósito: é
+     * outra coisa, e misturar faria a senha viajar junto da listagem. */
+    if (url.pathname === "/memoria/senha" && request.method === "GET") {
+      return jsonResponse({ trancada: await temSenha(env) });
+    }
+    if (url.pathname === "/memoria/senha" && request.method === "POST") {
+      const c = (await request.json().catch(() => ({}))) as any;
+      const r = await conferirSenha(env, String(c.senha ?? ""));
+      return r.ok ? jsonResponse({ ok: true, ate: r.ate }) : jsonResponse({ error: r.motivo }, { status: 401 });
+    }
+    if (url.pathname === "/memoria/senha" && request.method === "PUT") {
+      const c = (await request.json().catch(() => ({}))) as any;
+      const r = await definirSenha(env, String(c.nova ?? ""), c.atual ? String(c.atual) : undefined);
+      return r.ok ? jsonResponse({ ok: true }) : jsonResponse({ error: r.motivo }, { status: 422 });
     }
 
     const gavetaMatch = url.pathname.match(/^\/agentes\/([^/]+)\/memoria\/([^/]+)$/);

@@ -117,7 +117,12 @@ export function AgentesView() {
     return (
       <Page>
         <PageBody>
-          <PaginaDoAgente a={agenteAberta} onVoltar={() => { setAberta(null); void lista.refetch(); }} />
+          <PaginaDoAgente
+            a={agenteAberta}
+            onVoltar={() => { setAberta(null); void lista.refetch(); }}
+            onLigar={() => alternar.mutate({ id: agenteAberta.id, ativo: !agenteAberta.ativo })}
+            ligando={alternar.isPending && alternar.variables?.id === agenteAberta.id}
+          />
         </PageBody>
       </Page>
     );

@@ -1,25 +1,21 @@
 import { Bot, Power } from "lucide-react";
-import { Badge, Button } from "../ds/primitives";
+import { Button } from "../ds/primitives";
 
 /**
  * O card de um agente, na lista.
  *
- * Refeito em 01/01/2027 com a referência que ele mandou do sistema da
- * Manitinha. O que mudou, e por quê:
+ * Refeito em 01/01/2027, segunda volta. O que ele apontou:
  *
- * - **A foto é o assunto.** Antes era um avatar de 46px ao lado do nome; o
- *   card existe para ele reconhecer a agente de relance, e quem faz isso é
- *   a foto, não o texto.
- * - **Os números em caixas.** Soltos, viravam duas linhas cinzas que ninguém
- *   lê. Em caixa, o olho acha o número sem procurar.
- * - **Um botão só, na largura toda.** Dois botõezinhos apertados dividem a
- *   atenção e não dizem qual é o principal. "Abrir" é o principal.
- * - **Clicar TROCA a tela**, em vez de abrir em cima empurrando a grade.
+ * - **A foto de corpo saiu da lista.** Ela é para dentro, na página dela.
+ *   Na lista virava enfeite competindo com o texto.
+ * - **A etiqueta "ligada" estava solta no meio do card.** Agora está colada
+ *   no nome, que é onde se lê junto com ele.
+ * - **O card inteiro é clicável**, não só um botão. Card que parece botão e
+ *   não é clicável é o tipo de coisa que faz a pessoa clicar duas vezes.
  */
 
 export type Agente = {
   id: string; nome: string; papel: string | null; foto: string | null;
-  /** De corpo inteiro, fundo transparente, para o card usar como figura. */
   fotoCorpo?: string | null;
   instrucoes: string | null; ativo: boolean; memorias?: number;
   conversas_agora: number; limite_conversas: number;
@@ -32,31 +28,28 @@ export function CardDoAgente({ a, onAbrir, onLigar, ligando }: {
   onLigar: () => void;
   ligando?: boolean;
 }) {
+  const papel = a.papel ?? (a.atende_cliente ? "Atende cliente no WhatsApp" : "Sua. Cuida do que é seu.");
+
   return (
-    <article className={`ag-card${a.ativo ? " ligado" : ""}${a.fotoCorpo ? " com-figura" : ""}`}>
-      {/* A figura de corpo inteiro, encostada na direita.
-        *
-        * Fica ATRÁS do conteúdo, com o texto protegido por um véu que vai do
-        * fundo do card até transparente: sem ele, nome e número caem em cima
-        * da foto e nenhum dos dois se lê. */}
-      {a.fotoCorpo ? (
-        <div className="ag-figura" aria-hidden>
-          <img alt="" src={a.fotoCorpo} />
-        </div>
-      ) : null}
-
-      <header className="ag-card-topo">
+    <article
+      className={a.ativo ? "ag-card ligado" : "ag-card"}
+      role="button"
+      tabIndex={0}
+      onClick={onAbrir}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onAbrir(); } }}
+    >
+      <div className="ag-card-cabeca">
         <span className="ag-foto">
-          {a.foto ? <img alt={a.nome} src={a.foto} /> : <Bot size={30} />}
+          {a.foto ? <img alt="" src={a.foto} /> : <Bot size={28} />}
         </span>
-        <Badge tone={a.ativo ? "ok" : "neutro"} dot={a.ativo}>
-          {a.ativo ? "ligada" : "desligada"}
-        </Badge>
-      </header>
-
-      <div className="ag-card-nome">
-        <h3>{a.nome}</h3>
-        <p>{a.papel ?? (a.atende_cliente ? "Atende cliente no WhatsApp" : "Sua. Cuida do que é seu.")}</p>
+        <div className="ag-card-nome">
+          <h3>
+            {a.nome}
+            {/* Colada no nome: lida junto com ele, e não solta no meio. */}
+            <span className={a.ativo ? "ag-ponto ligado" : "ag-ponto"} title={a.ativo ? "ligada" : "desligada"} />
+          </h3>
+          <p>{papel}</p>
+        </div>
       </div>
 
       <div className="ag-card-numeros">
@@ -71,16 +64,19 @@ export function CardDoAgente({ a, onAbrir, onLigar, ligando }: {
       </div>
 
       {!a.instrucoes ? (
-        <p className="ag-card-aviso">
-          Sem instruções. Ligar assim faz ela atender sem saber o que dizer.
-        </p>
+        <p className="ag-card-aviso">Sem instruções. Ligar assim faz ela atender sem saber o que dizer.</p>
       ) : null}
 
-      <div className="ag-card-acoes">
-        <Button variant="primary" onClick={onAbrir}>
-          Abrir <span aria-hidden>→</span>
-        </Button>
-        <Button icon={<Power size={14} />} loading={ligando} onClick={onLigar}>
+      <div className="ag-card-rodape">
+        <span className="ag-card-abrir">Abrir <span aria-hidden>→</span></span>
+        {/* `stopPropagation` porque o card inteiro abre: sem isso, ligar
+          * abriria a página junto. */}
+        <Button
+          size="sm"
+          icon={<Power size={13} />}
+          loading={ligando}
+          onClick={(e) => { e.stopPropagation(); onLigar(); }}
+        >
           {a.ativo ? "Desligar" : "Ligar"}
         </Button>
       </div>

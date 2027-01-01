@@ -1449,188 +1449,143 @@
 /* Nada do card transborda, aconteça o que acontecer. */
 .agente-card { overflow: hidden; }
 
-/* ───────────────────── A memória da agente ─────────────────────
+
+/* ═════════════════════ Agentes ═════════════════════
  *
- * Gavetas separadas de propósito: juntar tudo numa lista só faz o particular
- * aparecer ao lado do operacional, e aí uma hora alguém mostra a tela para
- * outra pessoa. O que é dos dois tem borda e cor próprias, para quem olha
- * de relance já saber o que está vendo.
- */
-.mem-tela {
-  background: var(--surface-card);
-  border: 1px solid var(--border-subtle);
-  border-radius: 14px;
-  display: grid;
-  gap: 14px;
-  margin-bottom: 16px;
-  padding: 18px;
-}
-.mem-topo {
-  align-items: center;
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-}
-.mem-topo > div { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; min-width: 0; }
-.mem-topo strong { align-items: center; display: flex; font-size: 15px; gap: 7px; }
-
-.mem-abas { display: flex; flex-wrap: wrap; gap: 6px; }
-.mem-aba {
-  background: var(--surface-input);
-  border: 1px solid var(--border-subtle);
-  border-radius: 999px;
-  color: var(--text-muted);
-  cursor: pointer;
-  font-size: 12px;
-  padding: 6px 13px;
-}
-.mem-aba span {
-  background: var(--surface-card);
-  border-radius: 999px;
-  font-size: 11px;
-  margin-left: 6px;
-  padding: 1px 7px;
-}
-.mem-aba.ativa { border-color: var(--accent); color: var(--accent); }
-
-.mem-lista { display: grid; gap: 10px; max-height: 58vh; overflow-y: auto; }
-
-.mem-item {
-  background: var(--surface-input);
-  border: 1px solid var(--border-subtle);
-  border-left: 3px solid var(--border-subtle);
-  border-radius: 9px;
-  display: grid;
-  gap: 8px;
-  padding: 11px 13px;
-}
-/* O que é só dos dois se reconhece de relance. */
-.mem-item.particular { border-left-color: #b45309; }
-.mem-item p { font-size: 13px; line-height: 1.55; margin: 0; white-space: pre-wrap; }
-.mem-item-marcas { align-items: center; display: flex; flex-wrap: wrap; gap: 7px; }
-.mem-item-marcas small { color: var(--text-muted); font-size: 11px; }
-.mem-item-acoes { display: flex; flex-wrap: wrap; gap: 7px; }
-
-.mem-novo {
-  align-items: end;
-  background: var(--surface-input);
-  border: 1px dashed var(--border-subtle);
-  border-radius: 9px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 12px 13px;
-}
-.mem-novo > *:first-child { flex: 1 1 220px; min-width: 0; }
-
-.mem-vazio { color: var(--text-muted); font-size: 13px; margin: 0; padding: 14px 2px; }
-.mem-erro { color: #d9534f; font-size: 12px; margin: 0; }
-
-/* ═══════════════ Agentes: card e página ═══════════════
- *
- * Refeito em 01/01/2027 com a referência do sistema da Manitinha. O que
- * estava errado não era cor, era estrutura: a foto pequena demais, os
- * números soltos em linha cinza, dois botõezinhos dividindo a atenção, e a
- * memória abrindo EM CIMA da grade em vez de trocar a tela.
+ * Segunda volta, com o que ele apontou: a foto de corpo saiu da lista e foi
+ * para o hero da página dela; a etiqueta "ligada" saiu do meio do card e
+ * virou um ponto colado no nome; o botão "Guardar" parou de ficar torto.
  */
 
 .ag-grade {
   display: grid;
-  gap: 18px;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
 }
 
+/* ── O card da lista: limpo, clicável inteiro ── */
 .ag-card {
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
-  border-radius: 18px;
+  border-radius: 16px;
+  cursor: pointer;
   display: grid;
   gap: 16px;
-  grid-template-rows: auto auto auto 1fr auto;
+  grid-template-rows: auto auto 1fr auto;
   min-width: 0;
-  padding: 22px;
-  transition: border-color .15s ease;
+  padding: 20px;
+  text-align: left;
+  transition: border-color .15s ease, transform .15s ease;
 }
-.ag-card:hover { border-color: var(--accent); }
-.ag-card.ligado { border-color: color-mix(in srgb, var(--accent) 40%, var(--border-subtle)); }
+.ag-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.ag-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.ag-card-topo { align-items: flex-start; display: flex; gap: 12px; justify-content: space-between; }
+.ag-card-cabeca { align-items: center; display: flex; gap: 13px; min-width: 0; }
 
-/* A foto é o assunto do card: é ela que faz reconhecer de relance. */
 .ag-foto {
   align-items: center;
   background: var(--surface-input);
-  border-radius: 20px;
+  border-radius: 16px;
   color: var(--text-muted);
   display: flex;
   flex: 0 0 auto;
-  height: 68px;
+  height: 54px;
   justify-content: center;
   overflow: hidden;
-  width: 68px;
+  width: 54px;
 }
-.ag-foto img { height: 100%; object-fit: cover; width: 100%; }
+.ag-foto img { height: 100%; object-fit: cover; object-position: center top; width: 100%; }
 
 .ag-card-nome { min-width: 0; }
-.ag-card-nome h3 { font-size: 19px; font-weight: 600; margin: 0; }
-.ag-card-nome p {
-  color: var(--text-muted);
-  font-size: 13px;
-  line-height: 1.5;
-  margin: 5px 0 0;
+.ag-card-nome h3 {
+  align-items: center;
+  display: flex;
+  font-size: 17px;
+  font-weight: 600;
+  gap: 9px;
+  margin: 0;
 }
+/* O estado, colado no nome. Solto no meio do card ninguém associava. */
+.ag-ponto {
+  background: var(--text-muted);
+  border-radius: 50%;
+  flex: 0 0 auto;
+  height: 8px;
+  opacity: .45;
+  width: 8px;
+}
+.ag-ponto.ligado { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); opacity: 1; }
+.ag-card-nome p { color: var(--text-muted); font-size: 12.5px; line-height: 1.5; margin: 4px 0 0; }
 
-/* Números em caixa. Soltos viravam linha cinza que ninguém lê. */
 .ag-card-numeros { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
 .ag-card-numeros > div {
   background: var(--surface-input);
-  border: 1px solid var(--border-subtle);
-  border-radius: 12px;
+  border-radius: 11px;
   min-width: 0;
-  padding: 12px 14px;
+  padding: 11px 13px;
 }
-.ag-card-numeros small {
-  color: var(--text-muted);
-  display: block;
-  font-size: 11px;
-  margin-bottom: 5px;
-}
-.ag-card-numeros strong {
-  display: block;
-  font-size: 19px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.ag-card-numeros small { color: var(--text-muted); display: block; font-size: 10.5px; margin-bottom: 4px; }
+.ag-card-numeros strong { display: block; font-size: 18px; font-weight: 600; }
 
-.ag-card-aviso {
-  align-self: start;
-  color: #d9a441;
-  font-size: 12px;
-  line-height: 1.5;
-  margin: 0;
-}
+.ag-card-aviso { align-self: start; color: #d9a441; font-size: 12px; line-height: 1.5; margin: 0; }
 
-/* Um botão principal, na largura toda. Dois apertados dividem a atenção. */
-.ag-card-acoes { align-self: end; display: grid; gap: 8px; grid-template-columns: 1fr auto; }
-.ag-card-acoes > :first-child { justify-content: center; width: 100%; }
-
-/* ── A página de uma agente ── */
-.ag-voltar {
+.ag-card-rodape {
   align-items: center;
-  background: none;
-  border: 0;
-  color: var(--accent);
-  cursor: pointer;
-  display: inline-flex;
-  font-size: 13px;
-  gap: 7px;
-  margin-bottom: 4px;
-  padding: 4px 0;
+  align-self: end;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  padding-top: 14px;
+}
+.ag-card-abrir { color: var(--accent); font-size: 13px; font-weight: 600; }
+
+/* ── A página dela ── */
+.ag-pagina { display: grid; gap: 16px; }
+
+.ag-voltar {
+  align-items: center; background: none; border: 0; color: var(--accent);
+  cursor: pointer; display: inline-flex; font-size: 13px; gap: 7px;
+  justify-self: start; padding: 4px 0;
 }
 
-.ag-pagina { display: grid; gap: 16px; }
+/* O hero. A figura à direita, o texto à esquerda, tudo na mesma faixa. */
+.ag-hero {
+  background:
+    radial-gradient(120% 140% at 85% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 60%),
+    var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 20px;
+  min-height: 210px;
+  overflow: hidden;
+  padding: 26px 28px;
+  position: relative;
+}
+.ag-hero-texto { max-width: 100%; position: relative; z-index: 1; }
+.ag-hero.com-figura .ag-hero-texto { max-width: 62%; }
+
+.ag-hero-avatar {
+  align-items: center; background: var(--surface-input); border-radius: 14px;
+  color: var(--text-muted); display: inline-flex; height: 48px;
+  justify-content: center; margin-bottom: 14px; overflow: hidden; width: 48px;
+}
+.ag-hero-avatar img { height: 100%; object-fit: cover; object-position: center top; width: 100%; }
+
+.ag-hero h2 { font-size: 26px; font-weight: 600; letter-spacing: -.01em; margin: 0; }
+.ag-hero-texto > p { color: var(--text-muted); font-size: 13.5px; line-height: 1.55; margin: 6px 0 0; max-width: 46ch; }
+
+.ag-hero-linha { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+
+.ag-hero-numeros { display: flex; flex-wrap: wrap; gap: 26px; margin: 18px 0 0; }
+.ag-hero-numeros dt { color: var(--text-muted); font-size: 11px; }
+.ag-hero-numeros dd { font-size: 22px; font-weight: 600; margin: 3px 0 0; }
+
+.ag-hero-figura { bottom: 0; pointer-events: none; position: absolute; right: 2%; top: 0; width: 36%; }
+.ag-hero-figura img {
+  height: 100%; object-fit: contain; object-position: bottom center; width: 100%;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 22%);
+  mask-image: linear-gradient(to right, transparent, #000 22%);
+}
 
 .ag-secao {
   background: var(--surface-card);
@@ -1640,95 +1595,133 @@
 }
 .ag-secao > header { margin-bottom: 14px; }
 .ag-secao h3 { font-size: 16px; font-weight: 600; margin: 0; }
-.ag-secao > header p { color: var(--text-muted); font-size: 13px; margin: 5px 0 0; }
+.ag-secao > header p { color: var(--text-muted); font-size: 13px; line-height: 1.55; margin: 5px 0 0; max-width: 62ch; }
+.ag-persona { font-size: 13px; line-height: 1.7; margin: 0; white-space: pre-wrap; }
 
-/* Linha de ajuste: título e descrição à esquerda, controle à direita. */
-.ag-linha {
+/* ── As abas ── */
+.ag-abas { display: flex; flex-wrap: wrap; gap: 7px; }
+.ag-aba {
   align-items: center;
-  border-top: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 12.5px;
+  gap: 7px;
+  padding: 8px 15px;
+  transition: border-color .15s ease, color .15s ease;
+}
+.ag-aba:hover { border-color: var(--accent); }
+.ag-aba.ativa { background: color-mix(in srgb, var(--accent) 12%, var(--surface-card)); border-color: var(--accent); color: var(--accent); }
+.ag-aba-conta {
+  background: var(--surface-input); border-radius: 999px;
+  font-size: 11px; padding: 1px 8px;
+}
+.ag-aba.esqueleto { opacity: .35; pointer-events: none; }
+
+/* ═════════════════════ A memória ═════════════════════ */
+
+.mem { display: grid; gap: 14px; }
+.mem-lista { display: grid; gap: 9px; }
+
+.mem-aviso {
+  align-items: center;
+  background: color-mix(in srgb, #d9a441 12%, var(--surface-card));
+  border: 1px solid color-mix(in srgb, #d9a441 35%, transparent);
+  border-radius: 11px;
+  color: #d9a441;
   display: flex;
-  gap: 16px;
-  justify-content: space-between;
-  padding: 14px 0;
-}
-.ag-linha:first-of-type { border-top: 0; padding-top: 0; }
-.ag-linha > div { min-width: 0; }
-.ag-linha strong { display: block; font-size: 13.5px; font-weight: 600; }
-.ag-linha p { color: var(--text-muted); font-size: 12.5px; line-height: 1.5; margin: 4px 0 0; }
-.ag-linha-controle { flex: 0 0 auto; }
-
-/* O cabeçalho da agente, dentro da página dela. */
-.ag-cabeca { align-items: center; display: flex; gap: 16px; }
-.ag-cabeca .ag-foto { border-radius: 22px; height: 76px; width: 76px; }
-.ag-cabeca h2 { font-size: 22px; font-weight: 600; margin: 0; }
-.ag-cabeca p { color: var(--text-muted); font-size: 13px; margin: 5px 0 0; }
-
-/* ── A figura de corpo inteiro, dentro do card ──
- *
- * Ela encosta na direita e sangra no rodapé. Fica ATRÁS do conteúdo, com um
- * véu que vai do fundo do card até transparente: sem o véu, nome e número
- * caem em cima da foto e nenhum dos dois se lê.
- *
- * O card precisa de `position: relative` e `overflow: hidden`, senão a
- * figura escapa pela borda -- que é o defeito que ele reclamou antes.
- */
-.ag-card { overflow: hidden; position: relative; }
-.ag-card > *:not(.ag-figura) { position: relative; z-index: 1; }
-
-.ag-figura {
-  bottom: 0;
-  pointer-events: none;
-  position: absolute;
-  right: -6%;
-  top: 0;
-  width: 58%;
-  z-index: 0;
-}
-.ag-figura img {
-  height: 100%;
-  object-fit: contain;
-  object-position: bottom right;
-  width: 100%;
-  /* Sem isto a foto briga com o texto: recuada, ela é presença, não ruído. */
-  opacity: .92;
-}
-/* O véu. Sem ele o texto some em cima da foto. */
-.ag-figura::after {
-  background: linear-gradient(
-    to right,
-    var(--surface-card) 0%,
-    color-mix(in srgb, var(--surface-card) 72%, transparent) 42%,
-    transparent 78%
-  );
-  bottom: 0;
-  content: "";
-  left: 0;
-  position: absolute;
-  right: 0;
-  top: 0;
+  font-size: 12.5px;
+  gap: 8px;
+  margin: 0;
+  padding: 11px 14px;
 }
 
-/* Com figura, o conteúdo encolhe para não encostar nela. */
-.ag-card.com-figura .ag-card-nome,
-.ag-card.com-figura .ag-card-numeros,
-.ag-card.com-figura .ag-card-aviso { max-width: 62%; }
-.ag-card.com-figura .ag-card-numeros { grid-template-columns: 1fr; gap: 8px; }
-.ag-card.com-figura .ag-card-acoes { max-width: 72%; }
+/* Um item: clicar abre. Antes o texto ficava cortado e os botões se
+ * sobrepunham -- dava para clicar em um só. */
+.mem-item {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--border-subtle);
+  border-radius: 11px;
+  overflow: hidden;
+}
+.mem-item.particular { border-left-color: #b45309; }
+.mem-item.aberto { border-color: var(--accent); }
 
-/* Na página dela, a figura é maior e fica no canto. */
-.ag-cabeca-fundo { overflow: hidden; position: relative; }
-.ag-cabeca-fundo > *:not(.ag-figura) { position: relative; z-index: 1; }
-.ag-figura.grande { right: 2%; width: 34%; }
-.ag-figura.grande img { opacity: .95; }
-.ag-cabeca-fundo .ag-cabeca { max-width: 66%; }
+.mem-item-cabeca {
+  background: none; border: 0; color: inherit; cursor: pointer;
+  display: flex; gap: 10px; padding: 13px 15px; text-align: left; width: 100%;
+}
+.mem-item-cabeca:hover { background: var(--surface-input); }
+.mem-item-seta { color: var(--text-muted); flex: 0 0 auto; padding-top: 2px; }
+.mem-item-corpo { display: grid; gap: 7px; min-width: 0; }
+.mem-item-marcas { align-items: center; display: flex; flex-wrap: wrap; gap: 7px; }
+.mem-item-marcas small { color: var(--text-muted); font-size: 11px; }
 
-/* Telas estreitas: a figura atrapalha mais do que ajuda. */
-@media (max-width: 560px) {
-  .ag-figura { display: none; }
-  .ag-card.com-figura .ag-card-nome,
-  .ag-card.com-figura .ag-card-numeros,
-  .ag-card.com-figura .ag-card-aviso,
-  .ag-card.com-figura .ag-card-acoes { max-width: 100%; }
-  .ag-card.com-figura .ag-card-numeros { grid-template-columns: 1fr 1fr; }
-  .ag-cabeca-fundo .ag-cabeca { max-width: 100%; }
+.mem-item-texto { font-size: 13px; line-height: 1.6; white-space: pre-wrap; }
+.mem-item-texto.curto {
+  -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  display: -webkit-box; overflow: hidden;
+}
+
+.mem-item-acoes {
+  border-top: 1px solid var(--border-subtle);
+  display: grid; gap: 10px; padding: 13px 15px;
+}
+/* Cada botão com a sua área: antes ficavam um por cima do outro. */
+.mem-botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* O formulário de acrescentar. O botão alinha pela BASE dos campos: antes
+ * ficava torto porque os campos têm rótulo e o botão não. */
+.mem-novo {
+  align-items: end;
+  background: var(--surface-input);
+  border: 1px dashed var(--border-subtle);
+  border-radius: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 15px;
+}
+.mem-novo > *:first-child { flex: 1 1 240px; min-width: 0; }
+.mem-novo .ds-field { margin: 0; }
+.mem-novo button { flex: 0 0 auto; height: 38px; }
+
+/* A gaveta trancada. */
+.mem-tranca {
+  align-items: center;
+  background: var(--surface-card);
+  border: 1px dashed color-mix(in srgb, #b45309 45%, var(--border-subtle));
+  border-radius: 14px;
+  color: var(--text-muted);
+  display: grid;
+  gap: 9px;
+  justify-items: center;
+  padding: 34px 22px;
+  text-align: center;
+}
+.mem-tranca svg { color: #b45309; }
+.mem-tranca strong { color: var(--text-strong, inherit); font-size: 15px; }
+.mem-tranca p { font-size: 12.5px; margin: 0; max-width: 42ch; }
+.mem-tranca-form { display: flex; gap: 9px; margin-top: 6px; }
+.mem-tranca-form input { width: 190px; }
+
+.mem-vazio { color: var(--text-muted); font-size: 13px; margin: 0; padding: 22px 2px; }
+.mem-erro { color: #d9534f; font-size: 12.5px; margin: 0; }
+
+/* O esqueleto: a estrutura na hora, o conteúdo depois. Tela branca
+ * esperando parece travada. */
+.mem-item.esqueleto {
+  animation: mem-pulsa 1.4s ease-in-out infinite;
+  border-left-color: var(--border-subtle);
+  height: 62px;
+}
+@keyframes mem-pulsa { 0%, 100% { opacity: .45; } 50% { opacity: .8; } }
+
+@media (max-width: 620px) {
+  .ag-hero-figura { display: none; }
+  .ag-hero.com-figura .ag-hero-texto { max-width: 100%; }
 }

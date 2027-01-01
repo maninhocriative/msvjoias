@@ -16,9 +16,23 @@ import { jsonResponse } from "../http/cors";
 import { FICHA_TIPOS, QUEM, naoGuardar } from "../agentes/ficha";
 import { TIPOS_SOBRE_ELE } from "../agentes/guardar";
 import { estadoDaTrava } from "../agentes/trava-do-dono";
+import { conferir, definir, temSenha } from "../agentes/senha-particular";
 
 /** GET /agentes/:id/memoria — tudo o que ela sabe, separado por gaveta. */
-export async function handleVerMemoria(env: Env, agenteId: string): Promise<Response> {
+/**
+ * A chave que abre a gaveta particular.
+ *
+ * Vem no cabeçalho, não na URL: endereço fica no histórico do navegador e
+ * em log de servidor, e senha em log é senha vazada.
+ */
+async function abriuOParticular(env: Env, request: Request): Promise<boolean> {
+  if (!(await temSenha(env))) return true; // sem senha definida, fica aberta
+  const dada = request.headers.get("x-senha-particular");
+  if (!dada) return false;
+  return (await conferir(env, dada)).ok;
+}
+
+export async function handleVerMemoria(env: Env, agenteId: string, request?: Request): Promise<Response> {
   const agente = await env.DB.prepare(
     "SELECT id, nome, atende_cliente FROM agents WHERE id = ?",
   ).bind(agenteId).first<{ id: string; nome: string; atende_cliente: number }>();
@@ -52,20 +66,31 @@ export async function handleVerMemoria(env: Env, agenteId: string): Promise<Resp
     ).bind(agenteId).all<any>(),
   ]);
 
+  /* Sem a senha, o que é particular NÃO SAI DO SERVIDOR.
+   *
+   * Não é a tela que esconde: é a resposta que não traz. Esconder na tela
+   * deixa o dado viajar, e aí basta abrir o inspetor do navegador. */
+  const aberta = request ? await abriuOParticular(env, request) : false;
+  const trancada = await temSenha(env);
+
   return jsonResponse({
     agente: { id: agente.id, nome: agente.nome, atendeCliente: Boolean(agente.atende_cliente) },
+    particular: { trancada, aberta },
     /* A tela mostra o estado da trava: com ela fechada, a agente não lê o
      * que é particular, e quem abrir a tela precisa saber disso. */
     trava,
-    memorias: (memorias.results ?? []).map((m: any) => ({
+    memorias: (memorias.results ?? []).filter((m: any) => aberta || !(m.interno || m.fundamental)).map((m: any) => ({
       ...m,
       particular: Boolean(m.interno || m.fundamental),
       valendo: !m.trocada_em,
       ficha_tipo_nome: m.ficha_tipo ? (FICHA_TIPOS as any)[m.ficha_tipo] ?? m.ficha_tipo : null,
       quem_disse_nome: m.quem_disse ? (QUEM as any)[m.quem_disse] ?? m.quem_disse : null,
     })),
-    diario: diario.results ?? [],
-    sobreEle: sobreEle.results ?? [],
+    /* O diário é particular por natureza: sem a gaveta aberta, nem a
+     * quantidade sai -- saber que existem 40 linhas já é informação. */
+    diario: aberta ? (diario.results ?? []) : [],
+    sobreEleTrancado: !aberta,
+    sobreEle: aberta ? (sobreEle.results ?? []) : [],
     resumos: resumos.results ?? [],
     pendencias: pendencias.results ?? [],
     evolucao: evolucao.results ?? [],
