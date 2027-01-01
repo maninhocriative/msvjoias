@@ -11,6 +11,7 @@ import { jsonResponse } from "../http/cors";
 import { apresentacao, textoDeIdentidade, comoTexto, lembrar, memoriasAtivas } from "../agentes/memoria";
 import { fichaComoTexto, fichaDe, pendenciasDe } from "../agentes/ficha-db";
 import { conferirLinha, recibo, type FichaTipo, type Quem } from "../agentes/ficha";
+import { comoTexto as perfilComoTexto, lerPerfil, oQueFalta } from "../agentes/perfil-do-negocio";
 
 type Agente = {
   id: string; nome: string; papel: string | null;
@@ -78,6 +79,15 @@ async function montarResposta(
    * Quem atende cliente lê a ficha do cliente da conversa. Quem não atende
    * (a Mel) lê as pendências da loja inteira, porque o trabalho dela é
    * justamente enxergar o todo. */
+  /* O perfil do negócio, para quem atende cliente.
+   *
+   * É o que faz a mesma agente servir a uma joalheria ou a uma clínica sem
+   * mexer em código. A Mel não precisa: ela fala com o dono, que conhece o
+   * negócio melhor do que qualquer ficha. */
+  const doNegocio = agente.atende_cliente
+    ? await lerPerfil(env).catch(() => ({ perfil: null, respostas: [] }))
+    : { perfil: null, respostas: [] };
+
   const [ficha, pendencias] = await Promise.all([
     agente.atende_cliente ? fichaDe(env, customerId) : Promise.resolve([]),
     pendenciasDe(env, agente.atende_cliente ? customerId : null),
@@ -95,6 +105,10 @@ async function montarResposta(
     "",
     comoTexto(memorias),
     "",
+    /* O negócio primeiro, a pessoa depois: o que vale para todo mundo
+     * vem antes do que vale para um. */
+    agente.atende_cliente ? perfilComoTexto(doNegocio.perfil, doNegocio.respostas) : "",
+    "",
     fichaComoTexto(ficha, pendencias),
   ];
 
@@ -102,6 +116,13 @@ async function montarResposta(
   if (!agente.ativo) {
     avisos.push(`${agente.nome} está DESLIGADA na tela de Agentes. Confirme antes de responder como ela.`);
   }
+  if (agente.atende_cliente) {
+    const falta = oQueFalta(doNegocio.perfil);
+    if (falta.length) {
+      avisos.push(`Falta preencher no perfil do negócio: ${falta.join(", ")}.`);
+    }
+  }
+
   if (agente.atende_cliente && memorias.filter((m) => m.tipo === "regra" && !m.fundamental).length === 0) {
     /* Sem regra escrita, a IA decide sozinha o que pode prometer. Em loja de
      * joias isso vira desconto e prazo que ninguém honra. */
