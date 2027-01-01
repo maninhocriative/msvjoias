@@ -54,3 +54,38 @@ describe("a senha não fica guardada", () => {
     expect(mem).not.toContain("sessionStorage");
   });
 });
+
+/**
+ * Criar a senha. Sem esta tela, a gaveta ficava aberta para sempre, porque
+ * a única forma de definir uma senha era pelo banco.
+ */
+describe("criar e trocar a senha", () => {
+  it("avisa quando não há senha, em vez de ficar aberto em silêncio", () => {
+    /* Trancar antes de ele escolher uma o deixaria de fora da própria
+     * memória, mas deixar aberto sem avisar é pior. */
+    expect(mem).toContain("!d.particular.trancada && !criandoSenha");
+    expect(mem).toContain("qualquer um com o");
+  });
+
+  it("trocar exige a senha de agora", () => {
+    expect(mem).toContain("d.particular.trancada ? { atual } : {}");
+  });
+
+  it("confere se as duas são iguais antes de mandar", () => {
+    expect(mem).toContain('if (nova !== repetida)');
+  });
+
+  it("avisa que senha esquecida não volta", () => {
+    /* Sem este aviso, ele tranca e descobre o problema no pior momento. */
+    expect(mem).toContain("não há como recuperar");
+  });
+
+  it("quem acabou de criar já fica com a gaveta aberta", () => {
+    /* Pedir para ele digitar de novo o que acabou de escrever é ruído. */
+    expect(mem).toContain("senhaDaSessao = n;");
+  });
+
+  it("diz o que a senha tranca e o que não tranca", () => {
+    expect(mem).toContain("O resto da memória continua");
+  });
+});

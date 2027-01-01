@@ -1725,3 +1725,51 @@
   .ag-hero-figura { display: none; }
   .ag-hero.com-figura .ag-hero-texto { max-width: 100%; }
 }
+
+/* ── A senha da gaveta particular ── */
+
+/* O aviso de gaveta aberta precisa ser visível sem ser alarme: é estado
+ * normal até ele escolher uma senha. */
+.mem-aviso-acao {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  margin-left: auto;
+  padding: 0;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+.mem-aviso.aberta {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-card));
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  color: var(--accent);
+}
+
+.mem-senha-nova {
+  background: var(--surface-card);
+  border: 1px solid color-mix(in srgb, #b45309 40%, var(--border-subtle));
+  border-radius: 14px;
+  display: grid;
+  gap: 14px;
+  max-width: 460px;
+  padding: 20px 22px;
+}
+.mem-senha-nova > header strong { display: block; font-size: 15px; }
+.mem-senha-nova > header p {
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+  margin: 6px 0 0;
+}
+.mem-senha-nova .ds-field { margin: 0; }
+.mem-senha-aviso {
+  border-top: 1px solid var(--border-subtle);
+  color: #d9a441;
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 0;
+  padding-top: 12px;
+}

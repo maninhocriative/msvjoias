@@ -94,6 +94,10 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
   const [novoTipo, setNovoTipo] = useState("gosto");
   const [senha, setSenha] = useState("");
   const [erroSenha, setErroSenha] = useState<string | null>(null);
+  const [criandoSenha, setCriandoSenha] = useState(false);
+  const [nova, setNova] = useState("");
+  const [repetida, setRepetida] = useState("");
+  const [atual, setAtual] = useState("");
 
   /**
    * Usa o `apiFetch` do sistema, e só acrescenta a senha.
@@ -133,6 +137,26 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
       setEditando(null); setRascunho(""); setNovo("");
       void qc.invalidateQueries({ queryKey: ["memoria", agenteId] });
       void qc.invalidateQueries({ queryKey: ["agentes"] });
+    },
+  });
+
+  const definirSenha = useMutation({
+    mutationFn: async (c: { nova: string; atual?: string }) => {
+      const r = await apiFetch(`${API_URL}/memoria/senha`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(c),
+      });
+      const corpo = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error((corpo as any)?.error ?? "Não consegui guardar a senha.");
+      return c.nova;
+    },
+    onSuccess: (n) => {
+      /* Quem acabou de criar a senha já fica com a gaveta aberta: pedir
+       * para ele digitar de novo o que acabou de escrever é ruído. */
+      senhaDaSessao = n;
+      setCriandoSenha(false); setNova(""); setRepetida(""); setAtual("");
+      void qc.invalidateQueries({ queryKey: ["memoria", agenteId] });
     },
   });
 
@@ -212,6 +236,73 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
         ))}
       </nav>
 
+      {/* SEM SENHA, a gaveta particular fica aberta -- e isso precisa estar
+        * à vista. Trancar antes de ele escolher uma o deixaria de fora da
+        * própria memória, mas deixar aberto em silêncio é pior. */}
+      {!d.particular.trancada && !criandoSenha ? (
+        <p className="mem-aviso">
+          <Unlock size={13} />
+          O diário e o “sobre você” estão <strong>abertos</strong>: qualquer um com o
+          sistema aberto consegue ler.
+          <button type="button" className="mem-aviso-acao" onClick={() => setCriandoSenha(true)}>
+            Pôr uma senha
+          </button>
+        </p>
+      ) : null}
+
+      {criandoSenha ? (
+        <form
+          className="mem-senha-nova"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (nova !== repetida) { setErroSenha("As duas não são iguais."); return; }
+            setErroSenha(null);
+            definirSenha.mutate({ nova, ...(d.particular.trancada ? { atual } : {}) });
+          }}
+        >
+          <header>
+            <strong>{d.particular.trancada ? "Trocar a senha" : "Pôr uma senha no que é de vocês"}</strong>
+            <p>
+              Ela tranca só o diário e o “sobre você”. O resto da memória continua
+              aberto. Guardada cifrada: nem eu consigo ler depois.
+            </p>
+          </header>
+
+          {d.particular.trancada ? (
+            <Field label="Senha de agora">
+              <Input type="password" autoComplete="off" value={atual} onChange={(e) => setAtual(e.target.value)} />
+            </Field>
+          ) : null}
+
+          <Field label="Senha nova" hint="Pelo menos 4 caracteres.">
+            <Input type="password" autoComplete="new-password" value={nova} onChange={(e) => setNova(e.target.value)} />
+          </Field>
+          <Field label="De novo">
+            <Input type="password" autoComplete="new-password" value={repetida} onChange={(e) => setRepetida(e.target.value)} />
+          </Field>
+
+          <div className="mem-botoes">
+            <Button onClick={() => { setCriandoSenha(false); setErroSenha(null); }}>Cancelar</Button>
+            <Button
+              variant="primary" icon={<Lock size={14} />}
+              loading={definirSenha.isPending}
+              disabled={nova.length < 4 || !repetida}
+            >
+              Guardar a senha
+            </Button>
+          </div>
+
+          {/* O aviso que não dá para desfazer: senha esquecida não volta. */}
+          <p className="mem-senha-aviso">
+            Se você esquecer, não há como recuperar — eu teria que apagar a senha
+            pelo banco para você entrar de novo.
+          </p>
+
+          {definirSenha.error ? <p className="mem-erro">{definirSenha.error.message}</p> : null}
+          {erroSenha ? <p className="mem-erro">{erroSenha}</p> : null}
+        </form>
+      ) : null}
+
       {d.trava.fechada ? (
         <p className="mem-aviso">
           <Lock size={13} /> A trava de segurança está fechada: ela não está lendo o que é de vocês.
@@ -243,6 +334,15 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
           </form>
           {erroSenha ? <p className="mem-erro">{erroSenha}</p> : null}
         </div>
+      ) : null}
+
+      {d.particular.trancada && d.particular.aberta && PARTICULARES.has(gaveta) && !criandoSenha ? (
+        <p className="mem-aviso aberta">
+          <Unlock size={13} /> Gaveta aberta.
+          <button type="button" className="mem-aviso-acao" onClick={() => setCriandoSenha(true)}>
+            Trocar a senha
+          </button>
+        </p>
       ) : null}
 
       {!(PARTICULARES.has(gaveta) && trancada) ? (
