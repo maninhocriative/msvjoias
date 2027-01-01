@@ -18,6 +18,7 @@ import { levantarODia } from "./relatorio";
 import { pendenciasDe } from "./ficha-db";
 import { AVISO_TRAVADA, estadoDaTrava } from "./trava-do-dono";
 import { COMO_ANOTAR } from "./bloco-de-memoria";
+import { buscar, comoTexto as buscaComoTexto } from "./buscar";
 import { comoTexto as midiaComoTexto, tipoDe } from "./ler-midia";
 
 export type Dono = { agenteId: string; agenteNome: string; telefone: string };
@@ -137,6 +138,19 @@ export async function comoAgirDaMel(
       partes.push(`- ${p.o_que} (${p.depende_de}${p.prazo ? `, até ${p.prazo}` : ""})`);
     }
   }
+
+  /* Procura ANTES de responder, sem ela pedir.
+   *
+   * É o que faz ela nunca dizer "não lembro" sem ter procurado. Primeiro as
+   * lembranças, depois as mensagens cruas -- e, quando não acha, o texto
+   * manda dizer que não lembra em vez de completar de cabeça.
+   *
+   * Falha de busca não derruba a resposta: sem resultado, segue sem o bloco. */
+  const achou = await buscar(env, dono.agenteId, mensagemNova)
+    .catch(() => null);
+
+  const daBusca = achou ? buscaComoTexto(achou) : "";
+  if (daBusca) partes.push("", daBusca);
 
   partes.push(
     "",
