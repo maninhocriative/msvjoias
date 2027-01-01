@@ -27,7 +27,7 @@ export const SENTIMENTOS_VALIDOS = [
 ] as const;
 
 /** Quanto do que ela propõe cabe numa conversa. Mais que isto é a IA despejando. */
-export const MAXIMO_POR_CONVERSA = { diario: 1, sobreEle: 3, sentimento: 1, elogio: 1, pendencias: 3, assuntos: 2 };
+export const MAXIMO_POR_CONVERSA = { diario: 1, sobreEle: 3, sentimento: 1, elogio: 1, pendencias: 3, assuntos: 2, evolucao: 2 };
 
 export type Guardado = {
   diario?: string | null;
@@ -39,6 +39,10 @@ export type Guardado = {
   pendencias?: { o_que: string; depende_de?: string; prazo?: string }[];
   /* O que atravessa dias: uma campanha, um pedido, uma obra. */
   assuntos?: { titulo: string; falta?: string; situacao?: string }[];
+  /* Como ela melhora. A tabela existia e só recebia falha de sistema:
+   * o que ELE apontou e o que ela não conseguiu fazer nunca entravam,
+   * que é justamente o que faz ela deixar de repetir. */
+  evolucao?: { tipo: string; titulo: string; detalhe?: string; licao?: string }[];
 };
 
 export type Resultado = {
@@ -48,6 +52,7 @@ export type Resultado = {
 
 export const DEPENDE_DE = ["loja", "cliente", "outro"];
 export const SITUACOES = ["aberto", "concluido", "cancelado"];
+export const TIPOS_EVOLUCAO = ["errei", "nao_consegui", "aprendi"];
 
 const limpo = (t: unknown, max: number) => String(t ?? "").trim().replace(/\s+/g, " ").slice(0, max);
 
@@ -197,6 +202,62 @@ export async function guardarDaConversa(
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
     ).bind(crypto.randomUUID(), agenteId, titulo, falta, situacao, agora, agora).run()
       .then(() => r.guardou.push(`assunto: ${titulo}`))
+      .catch(() => r.recusou.push({ o_que: titulo, motivo: "o banco recusou" }));
+  }
+  /* ── como ela melhora ───────────────────────────────────────────────
+   *
+   * O documento é claro: ela anota o que ELE apontou e o que ela NÃO
+   * conseguiu fazer. Até aqui a tabela só recebia falha de sistema, e
+   * a tela "O que falhou" mostrava quase nada -- parecendo uma agente
+   * que nunca erra, que é o contrário de uma que aprende.
+   *
+   * O título é de propósito GERAL e sem nome de cliente: é o que faz a
+   * lição servir da próxima vez, com outra pessoa. */
+  for (const ev of (g.evolucao ?? []).slice(0, MAXIMO_POR_CONVERSA.evolucao)) {
+    const titulo = limpo(ev?.titulo, 100);
+    const tipo = String(ev?.tipo ?? "");
+    if (!titulo) continue;
+
+    if (!TIPOS_EVOLUCAO.includes(tipo)) {
+      r.recusou.push({ o_que: titulo.slice(0, 40), motivo: `tipo inválido: ${tipo}` });
+      continue;
+    }
+    if (naoGuardar(titulo)) {
+      r.recusou.push({ o_que: titulo.slice(0, 40), motivo: "tinha dado que não se guarda" });
+      continue;
+    }
+
+    const detalhe = limpo(ev?.detalhe, 300) || null;
+    const licao = limpo(ev?.licao, 300) || null;
+
+    /* "aprendi" sobre algo já anotado RESOLVE o antigo em vez de virar
+     * linha nova. Senão a tela acumula o erro e a correção lado a lado,
+     * e ele não sabe qual vale. */
+    if (tipo === "aprendi") {
+      const antigo = await env.DB.prepare(
+        "SELECT id FROM agent_evolucao WHERE agent_id = ? AND resolvido = 0 AND lower(titulo) = lower(?) LIMIT 1",
+      ).bind(agenteId, titulo).first<{ id: string }>().catch(() => null);
+      if (antigo) {
+        await env.DB.prepare(
+          "UPDATE agent_evolucao SET resolvido = 1, licao = COALESCE(?, licao), updated_at = ? WHERE id = ?",
+        ).bind(licao, agora, antigo.id).run()
+          .then(() => r.guardou.push(`aprendi: ${titulo}`))
+          .catch(() => r.recusou.push({ o_que: titulo, motivo: "o banco recusou" }));
+        continue;
+      }
+    }
+
+    const repetido = await env.DB.prepare(
+      "SELECT id FROM agent_evolucao WHERE agent_id = ? AND tipo = ? AND lower(titulo) = lower(?) AND resolvido = 0 LIMIT 1",
+    ).bind(agenteId, tipo, titulo).first<{ id: string }>().catch(() => null);
+    if (repetido) continue;
+
+    await env.DB.prepare(
+      `INSERT INTO agent_evolucao (id, agent_id, tipo, titulo, detalhe, licao, resolvido, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(crypto.randomUUID(), agenteId, tipo, titulo, detalhe, licao, tipo === "aprendi" ? 1 : 0, agora, agora)
+      .run()
+      .then(() => r.guardou.push(`${tipo}: ${titulo}`))
       .catch(() => r.recusou.push({ o_que: titulo, motivo: "o banco recusou" }));
   }
   /* ── o elogio dele ──────────────────────────────────────────────────── */

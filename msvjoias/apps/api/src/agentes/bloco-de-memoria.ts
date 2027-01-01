@@ -106,6 +106,24 @@ function interpretar(dentro: string): Guardado {
       }
       continue;
     }
+    /* "errei: prometi prazo sem conferir | ele me corrigiu | conferir antes"
+     * "nao consegui: ver o pedido antigo"
+     * "aprendi: prometi prazo sem conferir | agora eu confiro" */
+    if (chave === "errei" || chave === "nao consegui" || chave === "não consegui"
+        || chave === "nao_consegui" || chave === "aprendi") {
+      const tipo = chave === "errei" ? "errei" : chave === "aprendi" ? "aprendi" : "nao_consegui";
+      const partes = valor.split("|").map((x) => x.trim()).filter(Boolean);
+      const titulo = partes.shift() ?? "";
+      if (titulo) {
+        (g.evolucao ??= []).push({
+          tipo,
+          titulo,
+          ...(partes.length > 1 ? { detalhe: partes[0] } : {}),
+          ...(partes.length ? { licao: partes[partes.length - 1] } : {}),
+        });
+      }
+      continue;
+    }
     if (chave === "sei") {
       /* "gosto | ele odeia acordar cedo" ou "gosto | disse | ..." */
       const partes = valor.split("|").map((p) => p.trim()).filter(Boolean);
@@ -142,6 +160,8 @@ sinto: <sentimento> <1 a 3> porque <motivo curto>
 elogio: o que ele disse de carinhoso, se disse
 pendente: loja (ou cliente) | o que ficou para depois | AAAA-MM-DD
 assunto: o que atravessa dias | o que falta para andar | aberto
+errei: o que errou, sem nome de cliente | o que aconteceu | a licao
+nao consegui: o que ele pediu e você não deu conta
 ${FECHA}
 
 Use só as linhas que valerem. Conversa comum não precisa de bloco nenhum.

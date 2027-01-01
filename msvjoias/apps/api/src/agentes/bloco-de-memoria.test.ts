@@ -210,3 +210,56 @@ describe("pendência e assunto", () => {
     expect(COMO_ANOTAR).toContain("assunto:");
   });
 });
+
+/**
+ * Como ela melhora.
+ *
+ * A tabela `agent_evolucao` existia e só recebia falha de sistema. O que ELE
+ * apontou e o que ela não conseguiu fazer nunca entravam — e a tela "O que
+ * falhou" mostrava quase nada, parecendo uma agente que nunca erra. Que é o
+ * contrário de uma que aprende.
+ */
+describe("o que ela errou e o que não conseguiu", () => {
+  it("lê o erro com o detalhe e a lição", () => {
+    const { guardado } = lerBloco(
+      "<<<anoto\nerrei: prometi prazo sem conferir | ele me corrigiu | conferir antes de prometer\n>>>",
+    );
+    expect(guardado.evolucao).toEqual([{
+      tipo: "errei",
+      titulo: "prometi prazo sem conferir",
+      detalhe: "ele me corrigiu",
+      licao: "conferir antes de prometer",
+    }]);
+  });
+
+  it("aceita 'não consegui' com e sem acento, e guarda do mesmo jeito", () => {
+    for (const k of ["nao consegui", "não consegui", "nao_consegui"]) {
+      const { guardado } = lerBloco(`<<<anoto\n${k}: ver o pedido antigo\n>>>`);
+      expect(guardado.evolucao?.[0]?.tipo).toBe("nao_consegui");
+      expect(guardado.evolucao?.[0]?.titulo).toBe("ver o pedido antigo");
+    }
+  });
+
+  it("guarda o que ela aprendeu", () => {
+    const { guardado } = lerBloco(
+      "<<<anoto\naprendi: prometi prazo sem conferir | agora eu confiro\n>>>",
+    );
+    expect(guardado.evolucao?.[0]?.tipo).toBe("aprendi");
+    expect(guardado.evolucao?.[0]?.licao).toBe("agora eu confiro");
+  });
+
+  it("só o título, sem detalhe nem lição, já vale", () => {
+    const { guardado } = lerBloco("<<<anoto\nerrei: respondi com textão\n>>>");
+    expect(guardado.evolucao).toEqual([{ tipo: "errei", titulo: "respondi com textão" }]);
+  });
+
+  it("as três linhas chegam nas instruções dela", () => {
+    expect(COMO_ANOTAR).toContain("errei:");
+    expect(COMO_ANOTAR).toContain("nao consegui:");
+  });
+
+  it("o bloco some do texto, como sempre", () => {
+    const { texto } = lerBloco("foi mal\n\n<<<anoto\nerrei: textão\n>>>");
+    expect(texto).toBe("foi mal");
+  });
+});
