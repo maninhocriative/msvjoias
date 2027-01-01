@@ -52,6 +52,7 @@ import {
 import { handleGravarCerebro, handleVerCerebro } from "./routes/agente-cerebro";
 import { rodarResumos } from "./agentes/resumos-motor";
 import { handleAcrescentar, handleCorrigirMemoria, handleEsquecer, handleVerMemoria } from "./routes/memoria";
+import { handleMudarResposta, handleNovaResposta, handleSalvarPerfil, handleVerPerfil } from "./routes/perfil";
 import { conferir as conferirSenha, definir as definirSenha, temSenha } from "./agentes/senha-particular";
 import {
   handleAlternarGatilho, handleAnaliseDaBase, handleAprovarCampanha, handleCriarCampanha,
@@ -624,6 +625,20 @@ export default {
       return handleVerMemoria(env, memoriaMatch[1]!, request);
     }
 
+    /* O PERFIL DO NEGÓCIO: a tela que transforma a agente em produto.
+     * Quem compra preenche aqui o negócio dele, e a mesma agente passa a
+     * atender uma clínica ou um pet shop sem trocar uma linha de código. */
+    if (url.pathname === "/perfil-negocio") {
+      if (request.method === "GET") return handleVerPerfil(env);
+      if (request.method === "PUT") return handleSalvarPerfil(env, request);
+    }
+    if (url.pathname === "/perfil-negocio/respostas" && request.method === "POST") {
+      return handleNovaResposta(env, request);
+    }
+    const respostaMatch = url.pathname.match(/^\/perfil-negocio\/respostas\/([^/]+)$/);
+    if (respostaMatch && request.method === "PATCH") {
+      return handleMudarResposta(env, respostaMatch[1]!, request);
+    }
     /* A senha da gaveta particular. Separada da memória de propósito: é
      * outra coisa, e misturar faria a senha viajar junto da listagem. */
     if (url.pathname === "/memoria/senha" && request.method === "GET") {

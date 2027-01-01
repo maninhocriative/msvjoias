@@ -3,6 +3,7 @@ import { ArrowLeft, Bot, Power } from "lucide-react";
 import { Badge, Button } from "../ds/primitives";
 import { CerebroDoAgente } from "./CerebroDoAgente";
 import { MemoriaDaAgente } from "./MemoriaDaAgente";
+import { PerfilDoNegocio } from "./PerfilDoNegocio";
 import type { Agente } from "./CardDoAgente";
 
 /**
@@ -16,11 +17,12 @@ import type { Agente } from "./CardDoAgente";
  *   números na mesma faixa. Antes era uma caixa com um avatar e duas linhas.
  */
 
-type Aba = "memoria" | "persona" | "cerebro";
+type Aba = "memoria" | "persona" | "cerebro" | "negocio";
 
-const ABAS: { id: Aba; nome: string }[] = [
+const ABAS: { id: Aba; nome: string; soAtendimento?: boolean }[] = [
   { id: "memoria", nome: "Memória" },
   { id: "persona", nome: "Como ela fala" },
+  { id: "negocio", nome: "O negócio", soAtendimento: true },
   { id: "cerebro", nome: "Cérebro" },
 ];
 
@@ -29,6 +31,7 @@ export function PaginaDoAgente({ a, onVoltar, onLigar, ligando }: {
   onLigar?: () => void; ligando?: boolean;
 }) {
   const [aba, setAba] = useState<Aba>("memoria");
+  const abasDela = ABAS.filter((x) => !x.soAtendimento || a.atende_cliente);
   const papel = a.papel ?? (a.atende_cliente ? "Atende cliente no WhatsApp" : "Sua. Cuida do que é seu.");
 
   return (
@@ -69,7 +72,7 @@ export function PaginaDoAgente({ a, onVoltar, onLigar, ligando }: {
       </header>
 
       <nav className="ag-abas">
-        {ABAS.map((x) => (
+        {abasDela.map((x) => (
           <button
             key={x.id}
             type="button"
@@ -102,6 +105,18 @@ export function PaginaDoAgente({ a, onVoltar, onLigar, ligando }: {
         </section>
       ) : null}
 
+      {aba === "negocio" && a.atende_cliente ? (
+        <section className="ag-secao">
+          <header>
+            <h3>O negócio que ela atende</h3>
+            <p>
+              O que ela sabe da loja, preenchido por você. É isto, e não o
+              código, que faz a mesma agente servir a outro negócio.
+            </p>
+          </header>
+          <PerfilDoNegocio />
+        </section>
+      ) : null}
       {aba === "cerebro" ? (
         <section className="ag-secao">
           <header>
