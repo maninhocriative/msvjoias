@@ -822,7 +822,17 @@ export async function handleConversasAtivas(env: Env, request: Request): Promise
  * Chamado a cada subida e a cada queda. É o que permite olhar depois e ver
  * se o número caiu uma vez ou se vem caindo a cada poucos minutos.
  */
+/**
+ * POST /whatsapp/conexao — o gateway anota uma mudança de estado.
+ *
+ * ESTAVA ABERTA AO MUNDO: na lista de rotas públicas e sem conferir o
+ * token. Qualquer um podia escrever neste diário — que é justamente o
+ * registro que eu leio para descobrir por que o número caiu. Sujar ele
+ * é sujar a única prova que temos quando algo dá errado.
+ */
 export async function handleDiarioDeConexao(env: Env, request: Request): Promise<Response> {
+  if (!(await doGateway(env, request))) return recusar();
+
   let corpo: {
     estado?: string;
     codigo?: number | null;

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { D1DeTeste } from "../rotinas/d1-de-teste";
 import { vigiarONumero } from "./vigia";
 import type { Env } from "../types";
+import { OUTBOX_DE_TESTE } from "../envio/outbox-de-teste";
 
 /**
  * O vigia inteiro, contra SQLite de verdade.
@@ -23,12 +24,7 @@ const desconectar = async () => { desligou += 1; };
 function montar() {
   const d = new D1DeTeste();
   d.exec(`
-    CREATE TABLE outbox_messages (
-      id TEXT PRIMARY KEY, conversation_id TEXT, channel TEXT,
-      to_channel_customer_id TEXT, message_type TEXT, body TEXT,
-      status TEXT, last_error TEXT, attempts INTEGER,
-      scheduled_for TEXT, created_at TEXT, updated_at TEXT
-    );
+    ${OUTBOX_DE_TESTE}
     CREATE TABLE messages (
       id TEXT PRIMARY KEY, conversation_id TEXT, channel TEXT, direction TEXT,
       sender_type TEXT, body TEXT, created_at TEXT

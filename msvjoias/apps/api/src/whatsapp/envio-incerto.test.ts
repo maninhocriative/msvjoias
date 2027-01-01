@@ -62,7 +62,7 @@ describe("a rota de envio obedece o desfecho", () => {
 
   it("incerto e recusado saem ANTES do insert na fila", () => {
     const corte = rota.indexOf('if (desfecho === "incerto" || desfecho === "recusado")');
-    const fila = rota.indexOf("INSERT INTO outbox_messages");
+    const fila = rota.indexOf("comandoDeEnfileirar(env");
     expect(corte).toBeGreaterThan(-1);
     expect(fila).toBeGreaterThan(-1);
     // se o corte vier depois do insert, a mensagem ja foi para a fila

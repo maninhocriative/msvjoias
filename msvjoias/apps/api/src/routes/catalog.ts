@@ -13,6 +13,7 @@ import {
 } from "@msvjoias/shared";
 import { jsonResponse } from "../http/cors";
 import type { Env } from "../types";
+import { comandoDeEnfileirar, conferir } from "../envio/porta";
 
 const LIMITE_PADRAO = 8;
 const LIMITE_MAXIMO = 20;
@@ -162,19 +163,41 @@ export async function handleCatalogCards(env: Env, request: Request): Promise<Re
     ).bind(batchId, conversationId, plano.totalCards, intervalMs, JSON.stringify(filtros), agora, agora, agora),
   ];
 
+  /* Os cards passam pela PORTA, um a um.
+   *
+   * Um lote de catálogo é uma dúzia de imagens seguidas para a mesma
+   * pessoa: exatamente o formato que a trava de rajada existe para pegar.
+   * Antes ele escrevia direto na fila e não era contado por ninguém.
+   *
+   * Todos carregam o MESMO bloco: o lote é uma resposta, não doze. Foi
+   * contar pedaço como mensagem que desconectou o número em 31/12.
+   *
+   * Recusado, nenhum card entra e o lote não nasce: meio lote na fila é
+   * pior que lote nenhum -- o cliente recebe metade da vitrine. */
   for (const card of plano.cards) {
-    statements.push(
-      env.DB.prepare(
-        `INSERT INTO outbox_messages
-           (id, conversation_id, channel, to_channel_customer_id, message_type, body, payload_json,
-            status, attempts, scheduled_for, created_at, updated_at, card_batch_id, card_position, product_sku)
-         VALUES (?, ?, ?, ?, 'image', ?, ?, 'pending', 0, ?, ?, ?, ?, ?, ?)`,
-      ).bind(
-        crypto.randomUUID(), conversationId, conversa.channel, conversa.channel_customer_id,
-        card.caption, JSON.stringify({ imageKey: card.imageKey, productId: card.productId, sku: card.sku }),
-        card.scheduledFor, agora, agora, batchId, card.position, card.sku,
-      ),
-    );
+    const pedido = {
+      conversaId: conversationId,
+      telefone: conversa.channel_customer_id,
+      canal: conversa.channel,
+      texto: card.caption,
+      tipo: "image",
+      origem: "agente" as const,
+      bloco: batchId,
+      payloadJson: JSON.stringify({
+        imageKey: card.imageKey, productId: card.productId, sku: card.sku,
+      }),
+      quando: new Date(card.scheduledFor),
+      sku: card.sku,
+      lote: batchId,
+      posicaoNoLote: card.position,
+    };
+
+    const recusa = await conferir(env, pedido);
+    if (recusa) {
+      return jsonResponse({ error: `Não enviei a vitrine: ${recusa}.` }, { status: 429 });
+    }
+
+    statements.push(comandoDeEnfileirar(env, pedido).comando);
   }
 
   await env.DB.batch(statements);

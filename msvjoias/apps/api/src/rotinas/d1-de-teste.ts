@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
+import { OUTBOX_DE_TESTE } from "../envio/outbox-de-teste";
 
 /**
  * Um D1 de mentira, com SQLite de verdade.
@@ -120,12 +121,7 @@ export function montarBanco(): D1DeTeste {
       id TEXT PRIMARY KEY, product_id TEXT, r2_key TEXT, content_type TEXT,
       is_primary INTEGER DEFAULT 0
     );
-    CREATE TABLE outbox_messages (
-      id TEXT PRIMARY KEY, conversation_id TEXT, channel TEXT,
-      to_channel_customer_id TEXT, message_type TEXT, body TEXT, payload_json TEXT,
-      status TEXT, attempts INTEGER, scheduled_for TEXT, created_at TEXT,
-      updated_at TEXT, product_sku TEXT, last_error TEXT
-    );
+    ${OUTBOX_DE_TESTE}
   `);
 
   /* As tabelas das rotinas saem da própria migração, não de uma cópia

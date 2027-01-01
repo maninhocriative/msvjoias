@@ -48,7 +48,7 @@ describe("a resposta passa pelo ritmo que protege o numero", () => {
     /* Agente que responde no mesmo segundo, sempre, é o padrão que o
      * WhatsApp reconhece como robô. A fila põe "digitando" e intervalo. */
     const fn = motor.slice(motor.indexOf("export async function responderSePuder"));
-    expect(fn).toContain("INSERT INTO outbox_messages");
+    expect(fn).toContain("enfileirar(env, {");
     expect(fn).not.toContain("/enviar");
   });
 

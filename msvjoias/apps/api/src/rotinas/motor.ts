@@ -1,4 +1,5 @@
 import type { Env } from "../types";
+import { enfileirar } from "../envio/porta";
 import { cardDoProduto, legendaDoCard, MOTIVO_DA_FALTA, type CardProduto } from "../catalogo/card";
 
 /**
@@ -490,22 +491,35 @@ export async function enviarCardDaRotina(
   ).bind(run.conversation_id).first<any>();
 
   const quando = new Date().toISOString();
-  await env.DB.prepare(
-    `INSERT INTO outbox_messages
-       (id, conversation_id, channel, to_channel_customer_id, message_type, body, payload_json,
-        status, attempts, scheduled_for, created_at, updated_at, product_sku, last_error)
-     VALUES (?, ?, ?, ?, 'image', ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
-  ).bind(
-    chaveDeEnvio, run.conversation_id, conversa?.channel ?? "whatsapp", conversa?.channel_customer_id,
-    preparo.legenda,
+
+  /* Pela PORTA, onde moram o horário, o teto do dia e a rajada.
+   *
+   * O ensaio passa igual: `simulado` não é entregue (o gateway só recolhe
+   * 'pending'), mas continua sendo conferido e contado — senão o ensaio
+   * esconderia que a automação estouraria o teto no dia de valer. */
+  const naFila = await enfileirar(env, {
+    conversaId: run.conversation_id ?? "",
+    telefone: conversa?.channel_customer_id ?? "",
+    canal: conversa?.channel ?? "whatsapp",
+    texto: preparo.legenda,
+    tipo: "image",
+    origem: "rotina",
+    outboxId: chaveDeEnvio,
     // imageKey, como o painel grava: a URL nasce na entrega ao gateway
-    JSON.stringify({ imageKey: preparo.card.imageKey, productId: preparo.card.id, sku: preparo.card.sku }),
-    /* 'simulado' não é um status que a fila entrega: o gateway só pega
-     * 'pending'. É assim que o envio real fica desligado sem precisar de um
-     * if no caminho de entrega. */
-    ENVIO_REAL_DESLIGADO ? "simulado" : "pending",
-    quando, quando, quando, preparo.card.sku, `chave:${chaveDeEnvio}`,
-  ).run();
+    payloadJson: JSON.stringify({
+      imageKey: preparo.card.imageKey, productId: preparo.card.id, sku: preparo.card.sku,
+    }),
+    sku: preparo.card.sku,
+    status: ENVIO_REAL_DESLIGADO ? "simulado" : "pending",
+    ultimoErro: `chave:${chaveDeEnvio}`,
+  });
+
+  /* Recusada, a rodada NÃO vira "enviada": marcá-la assim faria a rotina
+   * achar que entregou e nunca mais tentar. */
+  if (!naFila.enfileirou) {
+    await anotar(env, run.id, "adiada", `não enfileirei: ${naFila.motivo}`);
+    return { ok: false, run, motivo: naFila.motivo };
+  }
 
   await env.DB.prepare(
     "UPDATE routine_runs SET status = 'enviada', sent_at = ?, sent_message_id = ?, simulated = ?, updated_at = ? WHERE id = ?",

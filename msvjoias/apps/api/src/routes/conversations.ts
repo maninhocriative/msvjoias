@@ -7,6 +7,7 @@ import { espelharNoCliente } from "./lead-labels";
 import { supabaseGet } from "../services/supabase-rest";
 import type { Env } from "../types";
 import { podeSairParaFora } from "../agentes/blindagem-db";
+import { comandoDeEnfileirar, enfileirar } from "../envio/porta";
 
 export async function handleConversations(env: Env): Promise<Response> {
   const d1Rows = await env.DB.prepare(
@@ -352,17 +353,20 @@ export async function handleSendConversationMessage(env: Env, conversationId: st
       );
     }
 
+    /* Pela PORTA, origem "pessoa": sem trava, mas registrada como gente. */
+    const { comando: naPorta } = comandoDeEnfileirar(env, {
+      conversaId: conversationId,
+      telefone: destino,
+      contaDoCanal: conversa?.channel_account_id ?? null,
+      texto: message || "",
+      tipo,
+      origem: "pessoa",
+      outboxId: naFila,
+      payloadJson: payload.media_url ? JSON.stringify({ mediaUrl: payload.media_url }) : null,
+    });
+
     await env.DB.batch([
-      env.DB.prepare(
-        `INSERT INTO outbox_messages (id, conversation_id, channel, to_channel_customer_id, channel_account_id,
-                                      body, message_type, payload_json, status, scheduled_for, created_at, updated_at)
-         VALUES (?, ?, 'whatsapp', ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
-      ).bind(
-        naFila, conversationId, destino,
-        conversa?.channel_account_id ?? null, message || null, tipo,
-        payload.media_url ? JSON.stringify({ mediaUrl: payload.media_url }) : null,
-        agora, agora, agora,
-      ),
+      naPorta,
       env.DB.prepare(
         `INSERT INTO messages (id, conversation_id, channel, direction, sender_type, agent_name, body,
                                normalized_body, message_type, media_url, external_message_id, status,
@@ -394,21 +398,21 @@ export async function handleSendConversationMessage(env: Env, conversationId: st
   // Em vez de chamar algo que nao existe e dar 404 em silencio, a mensagem
   // vai para a outbox com hora marcada. Quando o gateway subir, ele drena a fila.
   const agoraIso = new Date().toISOString();
-  await env.DB.prepare(
-    `INSERT INTO outbox_messages
-       (id, conversation_id, channel, to_channel_customer_id, message_type, body, payload_json,
-        status, attempts, scheduled_for, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?)`,
-  ).bind(
-    crypto.randomUUID(),
-    conversationId,
-    payload.platform || "whatsapp",
-    payload.phone,
-    payload.message_type || "text",
-    message,
-    JSON.stringify({ mediaUrl: payload.media_url ?? null }),
-    agoraIso, agoraIso, agoraIso,
-  ).run();
+  /* Pela PORTA, origem "pessoa": ela passa sem trava nenhuma.
+   *
+   * Atendente respondendo cliente NÃO é automação, e atrasar isso seria
+   * estragar o atendimento para resolver um problema que ele não tem.
+   * Passa por aqui mesmo assim para ficar REGISTRADA com a origem — é o
+   * que deixa a rajada distinguir gente de robô. */
+  await enfileirar(env, {
+    conversaId: conversationId,
+    telefone: payload.phone,
+    canal: payload.platform || "whatsapp",
+    texto: message,
+    tipo: payload.message_type || "text",
+    origem: "pessoa",
+    payloadJson: JSON.stringify({ mediaUrl: payload.media_url ?? null }),
+  });
 
   return jsonResponse({
     ok: false,

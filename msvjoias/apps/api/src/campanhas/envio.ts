@@ -9,6 +9,7 @@
  * número novo é a receita conhecida de bloqueio. O número da loja é um só.
  */
 import type { Env } from "../types";
+import { comandoDeEnfileirar, conferir } from "../envio/porta";
 import { dentroDaJanela, type Politica } from "./publico";
 import { chaveTelefone } from "../whatsapp/telefone.js";
 
@@ -132,15 +133,31 @@ export async function rodarCampanhas(env: Env, agora = new Date()): Promise<Resu
   const outboxId = crypto.randomUUID();
   const agoraIso = agora.toISOString();
 
-  /* Entra na fila comum, não sai direto: é lá que estão o "digitando", o
-   * intervalo entre mensagens e o teto por hora que protegem o número. */
+  /* Pela PORTA, onde moram o horário, o teto do dia e a rajada.
+   *
+   * Campanha é o caminho que mais se parece com o que faz a Meta
+   * restringir um número: muita mensagem, para quem não pediu, de uma vez.
+   * Era justamente este que escrevia direto na fila.
+   *
+   * Recusada, o alvo volta a PREVISTO: se marcasse "enviado", a campanha
+   * pularia essa pessoa para sempre por causa de uma trava temporária. */
+  const recusa = await conferir(env, {
+    conversaId, telefone: alvo.phone, texto: campanha.mensagem, origem: "campanha", outboxId,
+  }, agora);
+
+  if (recusa) {
+    await env.DB.prepare(
+      "UPDATE campaign_targets SET motivo = ?, updated_at = ? WHERE id = ?",
+    ).bind(`adiado: ${recusa}`, agoraIso, alvo.id).run().catch(() => {});
+    return { enviou: false, motivo: recusa };
+  }
+
+  const { comando } = comandoDeEnfileirar(env, {
+    conversaId, telefone: alvo.phone, texto: campanha.mensagem, origem: "campanha", outboxId,
+  }, agora);
+
   await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO outbox_messages
-         (id, conversation_id, channel, to_channel_customer_id, message_type, body,
-          status, attempts, scheduled_for, created_at, updated_at)
-       VALUES (?, ?, 'whatsapp', ?, 'text', ?, 'pending', 0, ?, ?, ?)`,
-    ).bind(outboxId, conversaId, alvo.phone, campanha.mensagem, agoraIso, agoraIso, agoraIso),
+    comando,
 
     env.DB.prepare(
       `UPDATE campaign_targets

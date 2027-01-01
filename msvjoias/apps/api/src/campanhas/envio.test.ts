@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { D1DeTeste } from "../rotinas/d1-de-teste";
 import { rodarCampanhas } from "./envio";
 import type { Env } from "../types";
+import { OUTBOX_DE_TESTE } from "../envio/outbox-de-teste";
 
 /**
  * O disparo de campanha, contra SQLite de verdade.
@@ -55,12 +56,7 @@ function montar() {
         ELSE NEW.channel_customer_id END
       WHERE id = NEW.id;
     END;
-    CREATE TABLE outbox_messages (
-      id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, channel TEXT,
-      to_channel_customer_id TEXT, message_type TEXT, body TEXT,
-      status TEXT, attempts INTEGER, scheduled_for TEXT,
-      created_at TEXT, updated_at TEXT
-    );
+    ${OUTBOX_DE_TESTE}
     CREATE TABLE marketing_contacts (
       id TEXT PRIMARY KEY, phone TEXT, campaign_id TEXT, sent_at TEXT
     );

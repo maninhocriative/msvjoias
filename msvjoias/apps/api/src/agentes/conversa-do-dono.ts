@@ -60,8 +60,22 @@ export async function responderAoDonoSePreciso(env: Env, mensagens: Entrada[]): 
    * Quem diz isso quer que pare AGORA. Por isso não há confirmação: pedir
    * "é isso mesmo?" para quem mandou parar é o contrário de parar. */
   if (mandouPararTudo(ultima.texto!)) {
-    await pararTudo(env, true).catch(() => {});
-    resposta = { texto: "Parei. Nada sai sozinho até você liberar." };
+    /* O erro NAO e engolido.
+     *
+     * Antes: `.catch(() => {})` e, logo abaixo, "Parei." sempre. Se a
+     * gravacao falhasse, ele ouvia que tinha parado e NADA tinha parado --
+     * e iria dormir tranquilo com a automacao solta. Num sistema que ja
+     * derrubou o numero dele uma vez, o freio de emergencia e a ultima
+     * coisa que pode mentir. */
+    const parou = await pararTudo(env, true).then(() => true).catch(() => false);
+
+    resposta = parou
+      ? { texto: "Parei. Nada sai sozinho até você liberar." }
+      : {
+          texto:
+            "NÃO CONSEGUI PARAR. O banco recusou e eu não vou dizer que parei sem ter parado. " +
+            "Desconecte o número no painel agora, que isso corta tudo na hora.",
+        };
   }
 
   /* O "sim" dele, conferido ANTES de ela pensar.

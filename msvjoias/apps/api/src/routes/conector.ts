@@ -1,6 +1,7 @@
 import type { Env } from "../types";
 import { jsonResponse } from "../http/cors";
 import { fetchLegacyMessages } from "./conversations";
+import { comandoDeEnfileirar, conferir } from "../envio/porta";
 
 /**
  * Rotas do conector: o que o ChatGPT pergunta ao CRM.
@@ -384,13 +385,35 @@ export async function handleEnviarPeloConector(
   const agora = new Date().toISOString();
   const mensagemId = crypto.randomUUID();
 
+  /* Pela PORTA, com origem "comando".
+   *
+   * É ELE mandando, pelo ChatGPT: não leva as travas de horário e teto,
+   * porque recusar a mensagem que ele acabou de pedir às 22h seria
+   * estragar o atendimento para resolver um problema que ele não tem.
+   *
+   * Mas CONTA na rajada: a consulta só dispensa "pessoa". Então, se ele
+   * mandar muita coisa de uma vez, quem recua são as automações — que é
+   * a ordem certa de ceder.
+   *
+   * Recusada, nada é gravado: mensagem registrada e não enviada é a
+   * pior das duas: ele acha que falou e a pessoa nunca recebeu. */
+  const pedido = {
+    conversaId: id,
+    telefone: conversa.channel_customer_id,
+    canal: conversa.channel,
+    contaDoCanal: conversa.channel_account_id ?? null,
+    texto,
+    origem: "comando" as const,
+    outboxId: mensagemId,
+  };
+
+  const recusa = await conferir(env, pedido);
+  if (recusa) {
+    return jsonResponse({ error: `Não enfileirei: ${recusa}.` }, { status: 429 });
+  }
+
   await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO outbox_messages (id, conversation_id, channel, to_channel_customer_id, channel_account_id,
-                                    body, message_type, status, scheduled_for, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'text', 'pending', ?, ?, ?)`,
-    ).bind(mensagemId, id, conversa.channel, conversa.channel_customer_id,
-           conversa.channel_account_id ?? null, texto, agora, agora, agora),
+    comandoDeEnfileirar(env, pedido).comando,
     env.DB.prepare(
       `INSERT INTO messages (id, conversation_id, channel, direction, sender_type, sender_id,
                              body, message_type, status, created_at, updated_at)

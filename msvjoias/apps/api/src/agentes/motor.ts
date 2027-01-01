@@ -1,6 +1,7 @@
 import type { Env } from "../types";
 import { decifrar } from "../services/secret-crypto";
 import { cardsPorBusca } from "../catalogo/card";
+import { enfileirar } from "../envio/porta";
 
 /**
  * O motor do agente: o que ele lê, o que ele sabe, e o que o impede.
@@ -279,17 +280,28 @@ export async function responderSePuder(
     const agoraIso = new Date().toISOString();
     const outboxId = crypto.randomUUID();
 
-    /* Entra na fila, não sai direto: assim a resposta do agente passa pelo
-     * mesmo ritmo que protege o número — "digitando", intervalo entre
-     * mensagens e teto por hora. Agente que responde no mesmo segundo,
-     * sempre, é o padrão que o WhatsApp reconhece como robô. */
-    await env.DB.prepare(
-      `INSERT INTO outbox_messages
-         (id, conversation_id, channel, to_channel_customer_id, message_type, body,
-          status, attempts, scheduled_for, created_at, updated_at)
-       VALUES (?, ?, 'whatsapp', ?, 'text', ?, 'pending', 0, ?, ?, ?)`,
-    ).bind(outboxId, conversationId, contexto.telefone, resposta.texto, agoraIso, agoraIso, agoraIso).run();
+    /* Entra pela PORTA, não direto na fila.
+     *
+     * Este era o caminho mais perigoso de todos os que escreviam por fora:
+     * é a agente respondendo CLIENTE, que é exatamente o tipo de mensagem
+     * que a Meta conta para restringir um número. O ritmo ("digitando",
+     * intervalo) o gateway já dava; o teto, o horário e a rajada, não.
+     *
+     * Agente que responde no mesmo segundo, sempre, é o padrão que o
+     * WhatsApp reconhece como robô. */
+    const naFila = await enfileirar(env, {
+      conversaId: conversationId,
+      telefone: contexto.telefone,
+      texto: resposta.texto,
+      origem: "agente",
+      outboxId,
+    });
 
+    /* Recusada, ela NÃO diz que respondeu: o motivo vai para quem chamou,
+     * senão "não saiu" fica indistinguível de defeito. */
+    if (!naFila.enfileirou) {
+      return { respondeu: false, motivo: `Não enviei: ${naFila.motivo}.` };
+    }
     await env.DB.prepare(
       "UPDATE conversations SET current_agent = ?, updated_at = ? WHERE id = ?",
     ).bind(agente.nome, agoraIso, conversationId).run();

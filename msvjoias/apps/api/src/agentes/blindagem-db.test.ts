@@ -20,7 +20,7 @@ describe("a blindagem está no caminho de saída", () => {
 
   it("confere ANTES de qualquer coisa entrar na fila", () => {
     const ondeConfere = rota.indexOf("podeSairParaFora");
-    const ondeEnfileira = rota.indexOf("INSERT INTO outbox_messages");
+    const ondeEnfileira = rota.indexOf("comandoDeEnfileirar(env");
     expect(ondeConfere).toBeGreaterThan(-1);
     expect(ondeEnfileira).toBeGreaterThan(-1);
     expect(ondeConfere).toBeLessThan(ondeEnfileira);
