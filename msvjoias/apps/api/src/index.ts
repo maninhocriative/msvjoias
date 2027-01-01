@@ -50,6 +50,7 @@ import {
   handleVerPrompt
 } from "./routes/agentes";
 import { handleGravarCerebro, handleVerCerebro } from "./routes/agente-cerebro";
+import { rodarResumos } from "./agentes/resumos-motor";
 import {
   handleAlternarGatilho, handleAnaliseDaBase, handleAprovarCampanha, handleCriarCampanha,
   handleLerPolitica, handleListarCampanhas, handleListarGatilhos, handlePreviaDeCampanha,
@@ -67,6 +68,17 @@ export default {
    */
   async scheduled(_evento: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(vigiarGateway(env));
+
+    /* Os resumos do dia, da semana, do mês e do ano.
+     *
+     * Chamado toda vez, mas só faz algo na hora certa em Manaus -- o dia
+     * fecha às 23h, os outros de madrugada. Sem fato no período, não escreve
+     * nada: resumo de dia vazio vira ruído que se multiplica no mês. */
+    ctx.waitUntil(
+      rodarResumos(env)
+        .then((f) => { for (const x of f) console.log("[resumo]", JSON.stringify(x)); })
+        .catch((e) => console.error("[resumo] falhei:", e)),
+    );
     /* O Render não recebe aviso de push: o repositório foi ligado por URL
      * pública, sem a app do GitHub. Quem percebe que o gateway mudou somos
      * nós. Só publica quando o código DELE muda — é um monorepo, e publicar

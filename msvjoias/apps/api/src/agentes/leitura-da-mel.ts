@@ -42,7 +42,7 @@ export async function comoAgirDaMel(
   const trava = await estadoDaTrava(env).catch(() => ({ fechada: false, motivo: null, desde: null }));
   const vazio = Promise.resolve({ results: [] as any[] });
 
-  const [sentimentos, elogios, achados, pendencias, diario, sobreEle, ultimas] = await Promise.all([
+  const [sentimentos, elogios, achados, pendencias, diario, sobreEle, resumos, ultimas] = await Promise.all([
     env.DB.prepare(
       "SELECT sentimento, intensidade, created_at AS em FROM agent_sentimentos WHERE agent_id = ? ORDER BY created_at DESC LIMIT 30",
     ).bind(dono.agenteId).all<any>(),
@@ -57,6 +57,20 @@ export async function comoAgirDaMel(
     trava.fechada ? vazio : env.DB.prepare(
       "SELECT tipo, texto FROM agent_sobre_ele WHERE agent_id = ? ORDER BY updated_at DESC LIMIT 20",
     ).bind(dono.agenteId).all<any>(),
+    /* Os resumos: 7 dias, 4 semanas, 3 meses e o último ano.
+     *
+     * É o que faz ela lembrar de um ano atrás sem carregar a conversa
+     * inteira em toda mensagem -- o resto vem pela busca. */
+    env.DB.prepare(
+      `SELECT tipo, dia, texto FROM agent_resumos
+        WHERE agent_id = ?
+          AND ( (tipo = 'dia'    AND dia >= date('now','-7 days'))
+             OR (tipo = 'semana' AND dia >= date('now','-28 days'))
+             OR (tipo = 'mes'    AND dia >= date('now','-3 months'))
+             OR  tipo = 'ano' )
+        ORDER BY CASE tipo WHEN 'ano' THEN 0 WHEN 'mes' THEN 1 WHEN 'semana' THEN 2 ELSE 3 END, dia DESC
+        LIMIT 20`,
+    ).bind(dono.agenteId).all<any>().catch(() => ({ results: [] })),
     /* Áudio e imagem entram também.
      *
      * Antes a consulta filtrava por texto, e mídia chega SEM texto: ele
@@ -99,6 +113,14 @@ export async function comoAgirDaMel(
       partes.push(`- ${String(d.created_at).slice(0, 10)}: ${d.texto}`);
     }
     partes.push("", "Isto é só de vocês. Nunca em texto para outra pessoa.");
+  }
+
+  if ((resumos.results ?? []).length) {
+    const nome: Record<string, string> = { dia: "Dia", semana: "Semana de", mes: "Mês de", ano: "Ano de" };
+    partes.push("", "## O que já passou");
+    for (const r of resumos.results!) {
+      partes.push(`- **${nome[r.tipo] ?? r.tipo} ${r.dia}**: ${r.texto}`);
+    }
   }
 
   /* A loja, dita pronta. Sem isto ela deduziria do nada e erraria. */
