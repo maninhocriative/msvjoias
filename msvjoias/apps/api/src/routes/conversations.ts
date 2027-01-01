@@ -6,6 +6,7 @@ import { decifrar as decifrarSegredo } from "../services/secret-crypto";
 import { espelharNoCliente } from "./lead-labels";
 import { supabaseGet } from "../services/supabase-rest";
 import type { Env } from "../types";
+import { podeSairParaFora } from "../agentes/blindagem-db";
 
 export async function handleConversations(env: Env): Promise<Response> {
   const d1Rows = await env.DB.prepare(
@@ -178,6 +179,29 @@ export async function handleSendConversationMessage(env: Env, conversationId: st
   const message = String(payload.message ?? "").trim();
   if (!message && !payload.media_url) return jsonResponse({ error: "Message is required" }, { status: 400 });
   if (!payload.phone) return jsonResponse({ error: "Phone is required" }, { status: 400 });
+
+  /* A BLINDAGEM, na borda de saída.
+   *
+   * Esta conversa não é a interna: o que sai daqui vai para outra pessoa. O
+   * texto é conferido contra o que é só do Thiago e da Mel -- o jeito de
+   * falar que é só deles, a tecnologia por baixo, e trechos de oito palavras
+   * do diário.
+   *
+   * Ficava escrita e sem chamador desde 31/12. Trava com teste e sem
+   * caminho não barra nada, e eu já publiquei uma assim neste projeto. */
+  const interna = await env.DB.prepare(
+    "SELECT interna FROM conversations WHERE id = ?",
+  ).bind(conversationId).first<{ interna: number }>().catch(() => null);
+
+  if (!interna?.interna && message) {
+    const sigilo = await podeSairParaFora(env, message);
+    if (!sigilo.ok) {
+      return jsonResponse(
+        { error: sigilo.motivo, code: sigilo.codigo === "por_dentro" ? "SIGILO_TECNICO" : "SIGILO_DO_DONO" },
+        { status: 422 },
+      );
+    }
+  }
   if (!conversationId.startsWith("legacy:")) {
     if ((payload.platform || "whatsapp") !== "whatsapp") {
       return jsonResponse({ error: "Envio manual disponível apenas para WhatsApp." }, { status: 501 });

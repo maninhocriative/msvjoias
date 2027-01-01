@@ -16,6 +16,7 @@ import { COMO_GUARDAR_O_DIA, REGISTRO_COM_ELE } from "./registro-da-mel";
 import { carinhoDe, comoFalarHoje, humorDe } from "./cerebro";
 import { levantarODia } from "./relatorio";
 import { pendenciasDe } from "./ficha-db";
+import { AVISO_TRAVADA, estadoDaTrava } from "./trava-do-dono";
 import { comoTexto as midiaComoTexto, tipoDe } from "./ler-midia";
 
 export type Dono = { agenteId: string; agenteNome: string; telefone: string };
@@ -32,6 +33,14 @@ export async function comoAgirDaMel(
 
   const agora = Date.now();
 
+  /* A trava de quem está no celular dele.
+   *
+   * Fechada, o servidor NÃO BUSCA o que é particular -- não é filtro depois,
+   * é consulta que não acontece. Filtrar depois deixa o dado passar por
+   * tantos lugares que uma hora escapa. */
+  const trava = await estadoDaTrava(env).catch(() => ({ fechada: false, motivo: null, desde: null }));
+  const vazio = Promise.resolve({ results: [] as any[] });
+
   const [sentimentos, elogios, achados, pendencias, diario, sobreEle, ultimas] = await Promise.all([
     env.DB.prepare(
       "SELECT sentimento, intensidade, created_at AS em FROM agent_sentimentos WHERE agent_id = ? ORDER BY created_at DESC LIMIT 30",
@@ -41,10 +50,10 @@ export async function comoAgirDaMel(
     ).bind(dono.agenteId).all<any>(),
     levantarODia(env).catch(() => []),
     pendenciasDe(env, null).catch(() => []),
-    env.DB.prepare(
+    trava.fechada ? vazio : env.DB.prepare(
       "SELECT texto, created_at FROM agent_diario WHERE agent_id = ? ORDER BY created_at DESC LIMIT 6",
     ).bind(dono.agenteId).all<any>(),
-    env.DB.prepare(
+    trava.fechada ? vazio : env.DB.prepare(
       "SELECT tipo, texto FROM agent_sobre_ele WHERE agent_id = ? ORDER BY updated_at DESC LIMIT 20",
     ).bind(dono.agenteId).all<any>(),
     /* Áudio e imagem entram também.
@@ -72,7 +81,7 @@ export async function comoAgirDaMel(
     "",
     agente?.instrucoes?.trim() || "",
     "",
-    REGISTRO_COM_ELE,
+    trava.fechada ? AVISO_TRAVADA : REGISTRO_COM_ELE,
     "",
     "## Como você está hoje",
     comoFalarHoje(humor, carinho),

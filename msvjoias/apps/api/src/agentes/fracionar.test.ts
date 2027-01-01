@@ -103,8 +103,14 @@ describe("está ligado no envio dela", () => {
   });
 
   it("cada pedaço entra com o seu próprio horário", () => {
+    /* O horário sobrevive à porta única: sem ele os quatro pedaços sairiam
+     * no mesmo instante, que é o oposto de parecer gente. */
     expect(c).toContain("esperaDe(pedaco, i)");
-    expect(c).toContain("scheduled_for");
+    expect(c).toContain("quando: new Date(Date.now() + atraso)");
+  });
+
+  it("e todos no mesmo bloco, para contarem como uma mensagem", () => {
+    expect(c).toContain("const bloco = crypto.randomUUID()");
   });
 
   it("o registro novo chega até ela", () => {

@@ -10,6 +10,7 @@ import type { Env } from "../types";
 import { comoMensagem, levantarODia } from "./relatorio";
 import { chaveTelefone, mesmoContato } from "../whatsapp/telefone";
 import { silencioAtivo } from "./silencio-db";
+import { enfileirar } from "../envio/porta";
 
 /**
  * As travas deste aviso, escritas depois de ele derrubar um número.
@@ -204,12 +205,19 @@ export async function avisarODonoSePreciso(env: Env, agora = new Date()): Promis
   }
 
   const agoraIso = agora.toISOString();
-  await env.DB.prepare(
-    `INSERT INTO outbox_messages
-       (id, conversation_id, channel, to_channel_customer_id, message_type, body,
-        status, attempts, scheduled_for, created_at, updated_at)
-     VALUES (?, ?, 'whatsapp', ?, 'text', ?, 'pending', 0, ?, ?, ?)`,
-  ).bind(crypto.randomUUID(), conversaId, dono.telefone, texto, agoraIso, agoraIso, agoraIso).run();
+  /* Pela porta única: é lá que moram o horário, o teto e a rajada, num
+   * lugar só. Antes cada caminho tinha as travas que o autor lembrou de
+   * pôr, e foi por um desses buracos que saíram dez avisos de madrugada. */
+  const posta = await enfileirar(env, {
+    conversaId,
+    telefone: dono.telefone,
+    texto,
+    origem: "aviso",
+  });
+
+  if (!posta.enfileirou) {
+    return { avisou: false, motivo: posta.motivo };
+  }
 
   return { avisou: true, texto };
 }
