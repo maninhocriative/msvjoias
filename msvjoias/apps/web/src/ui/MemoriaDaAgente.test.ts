@@ -27,8 +27,8 @@ describe("a autorização não pode ser perdida", () => {
     expect(mem).toContain("retry: 1");
   });
 
-  it("a senha vai no cabeçalho, junto do Bearer", () => {
-    expect(mem).toContain('headers.set("x-senha-particular", senhaDaSessao)');
+  it("o passe vai no cabeçalho, junto do Bearer", () => {
+    expect(mem).toContain('headers.set("x-passe-particular", passeDaSessao)');
   });
 });
 
@@ -47,45 +47,40 @@ describe("a lista não remonta a cada tecla", () => {
   });
 });
 
-describe("a senha não fica guardada", () => {
-  it("vive só na aba aberta, nunca em localStorage", () => {
-    expect(mem).toContain("let senhaDaSessao");
+describe("a senha dele nunca fica guardada", () => {
+  /**
+   * Pedido em 01/01: *"a senha vai ser a mesma do sistema que eu uso como
+   * admin para mim entrar"*. O servidor não lê essa senha; pergunta ao
+   * Supabase se é dele e devolve um PASSE curto.
+   *
+   * O que a tela guarda é o passe, nunca a senha.
+   */
+  it("guarda o PASSE, não a senha, e só na aba aberta", () => {
+    expect(mem).toContain("let passeDaSessao");
+    expect(mem).not.toContain("senhaDaSessao");
     expect(mem).not.toContain("localStorage");
     expect(mem).not.toContain("sessionStorage");
   });
-});
 
-/**
- * Criar a senha. Sem esta tela, a gaveta ficava aberta para sempre, porque
- * a única forma de definir uma senha era pelo banco.
- */
-describe("criar e trocar a senha", () => {
-  it("avisa quando não há senha, em vez de ficar aberto em silêncio", () => {
-    /* Trancar antes de ele escolher uma o deixaria de fora da própria
-     * memória, mas deixar aberto sem avisar é pior. */
-    expect(mem).toContain("!d.particular.trancada && !criandoSenha");
-    expect(mem).toContain("qualquer um com o");
+  it("a senha digitada é limpa assim que vira passe", () => {
+    expect(mem).toContain("passeDaSessao = passe;");
+    expect(mem).toContain('setSenha("");');
   });
 
-  it("trocar exige a senha de agora", () => {
-    expect(mem).toContain("d.particular.trancada ? { atual } : {}");
+  /* Antes, sem senha criada, a gaveta ficava ABERTA -- e ele nunca criou
+   * uma, então o diário esteve aberto esse tempo todo. */
+  it("não existe mais o caso de gaveta aberta por falta de senha", () => {
+    expect(mem).not.toContain("criandoSenha");
+    expect(mem).not.toContain("definirSenha");
+    expect(mem).not.toContain("não há como recuperar");
   });
 
-  it("confere se as duas são iguais antes de mandar", () => {
-    expect(mem).toContain('if (nova !== repetida)');
+  it("a tela diz QUAL senha é, senão ele tenta adivinhar", () => {
+    expect(mem).toContain("sua senha do sistema");
   });
 
-  it("avisa que senha esquecida não volta", () => {
-    /* Sem este aviso, ele tranca e descobre o problema no pior momento. */
-    expect(mem).toContain("não há como recuperar");
-  });
-
-  it("quem acabou de criar já fica com a gaveta aberta", () => {
-    /* Pedir para ele digitar de novo o que acabou de escrever é ruído. */
-    expect(mem).toContain("senhaDaSessao = n;");
-  });
-
-  it("diz o que a senha tranca e o que não tranca", () => {
-    expect(mem).toContain("O resto da memória continua");
+  it("dá para fechar a gaveta na hora, sem esperar vencer", () => {
+    expect(mem).toContain("Fechar agora");
+    expect(mem).toContain('method: "DELETE"');
   });
 });

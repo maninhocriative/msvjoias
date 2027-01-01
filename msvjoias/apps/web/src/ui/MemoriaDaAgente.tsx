@@ -84,8 +84,14 @@ function Item({ aberto, onAbrir, marcas, texto, acoes, particular }: {
   );
 }
 
-/** A senha fica só nesta aba do navegador, nunca gravada. */
-let senhaDaSessao = "";
+/**
+ * O PASSE fica só nesta aba do navegador, nunca gravado.
+ *
+ * Não é a senha dele: é um bilhete curto que o servidor devolveu depois
+ * de confirmar a senha com o Supabase. A senha de admin passa por aqui
+ * uma vez e não volta mais.
+ */
+let passeDaSessao = "";
 
 export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: string }) {
   const qc = useQueryClient();
@@ -97,10 +103,7 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
   const [novoTipo, setNovoTipo] = useState("gosto");
   const [senha, setSenha] = useState("");
   const [erroSenha, setErroSenha] = useState<string | null>(null);
-  const [criandoSenha, setCriandoSenha] = useState(false);
-  const [nova, setNova] = useState("");
-  const [repetida, setRepetida] = useState("");
-  const [atual, setAtual] = useState("");
+
 
   /**
    * Usa o `apiFetch` do sistema, e só acrescenta a senha.
@@ -113,7 +116,7 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
   const chamar = async (caminho: string, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
     if (init?.body && !headers.has("content-type")) headers.set("content-type", "application/json");
-    if (senhaDaSessao) headers.set("x-senha-particular", senhaDaSessao);
+    if (passeDaSessao) headers.set("x-passe-particular", passeDaSessao);
 
     const r = await apiFetch(`${API_URL}${caminho}`, { ...init, headers });
     const corpo = await r.json().catch(() => ({}));
@@ -143,26 +146,13 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
     },
   });
 
-  const definirSenha = useMutation({
-    mutationFn: async (c: { nova: string; atual?: string }) => {
-      const r = await apiFetch(`${API_URL}/memoria/senha`, {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(c),
-      });
-      const corpo = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error((corpo as any)?.error ?? "Não consegui guardar a senha.");
-      return c.nova;
-    },
-    onSuccess: (n) => {
-      /* Quem acabou de criar a senha já fica com a gaveta aberta: pedir
-       * para ele digitar de novo o que acabou de escrever é ruído. */
-      senhaDaSessao = n;
-      setCriandoSenha(false); setNova(""); setRepetida(""); setAtual("");
-      void qc.invalidateQueries({ queryKey: ["memoria", agenteId] });
-    },
-  });
-
+  /**
+   * Ele digita a SENHA DO SISTEMA, a mesma com que entra.
+   *
+   * O servidor não a guarda: pergunta ao Supabase se é dele e devolve um
+   * passe curto. Daqui para frente vai o passe, não a senha -- que é o
+   * que impede ela de passear por log e cabeçalho a cada pedido.
+   */
   const destrancar = useMutation({
     mutationFn: async (s: string) => {
       const r = await apiFetch(`${API_URL}/memoria/senha`, {
@@ -172,14 +162,25 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
       });
       const c = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error((c as any)?.error ?? "Senha errada.");
-      return s;
+      return String((c as any)?.passe ?? "");
     },
-    onSuccess: (s) => {
-      senhaDaSessao = s;
+    onSuccess: (passe) => {
+      passeDaSessao = passe;
       setSenha(""); setErroSenha(null);
       void qc.invalidateQueries({ queryKey: ["memoria", agenteId] });
     },
     onError: (e) => setErroSenha(e instanceof Error ? e.message : "Senha errada."),
+  });
+
+  /** Fecha agora, sem esperar vencer: ele larga o computador e tranca. */
+  const fechar = useMutation({
+    mutationFn: async () => {
+      await apiFetch(`${API_URL}/memoria/senha`, { method: "DELETE" });
+    },
+    onSuccess: () => {
+      passeDaSessao = "";
+      void qc.invalidateQueries({ queryKey: ["memoria", agenteId] });
+    },
   });
 
   /* O ESQUELETO. A estrutura aparece na hora; o conteúdo entra depois.
@@ -240,72 +241,12 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
         ))}
       </nav>
 
-      {/* SEM SENHA, a gaveta particular fica aberta -- e isso precisa estar
-        * à vista. Trancar antes de ele escolher uma o deixaria de fora da
-        * própria memória, mas deixar aberto em silêncio é pior. */}
-      {!d.particular.trancada && !criandoSenha ? (
-        <p className="mem-aviso">
-          <Unlock size={13} />
-          O diário e o “sobre você” estão <strong>abertos</strong>: qualquer um com o
-          sistema aberto consegue ler.
-          <button type="button" className="mem-aviso-acao" onClick={() => setCriandoSenha(true)}>
-            Pôr uma senha
-          </button>
-        </p>
-      ) : null}
-
-      {criandoSenha ? (
-        <form
-          className="mem-senha-nova"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (nova !== repetida) { setErroSenha("As duas não são iguais."); return; }
-            setErroSenha(null);
-            definirSenha.mutate({ nova, ...(d.particular.trancada ? { atual } : {}) });
-          }}
-        >
-          <header>
-            <strong>{d.particular.trancada ? "Trocar a senha" : "Pôr uma senha no que é de vocês"}</strong>
-            <p>
-              Ela tranca só o diário e o “sobre você”. O resto da memória continua
-              aberto. Guardada cifrada: nem eu consigo ler depois.
-            </p>
-          </header>
-
-          {d.particular.trancada ? (
-            <Field label="Senha de agora">
-              <Input type="password" autoComplete="off" value={atual} onChange={(e) => setAtual(e.target.value)} />
-            </Field>
-          ) : null}
-
-          <Field label="Senha nova" hint="Pelo menos 4 caracteres.">
-            <Input type="password" autoComplete="new-password" value={nova} onChange={(e) => setNova(e.target.value)} />
-          </Field>
-          <Field label="De novo">
-            <Input type="password" autoComplete="new-password" value={repetida} onChange={(e) => setRepetida(e.target.value)} />
-          </Field>
-
-          <div className="mem-botoes">
-            <Button onClick={() => { setCriandoSenha(false); setErroSenha(null); }}>Cancelar</Button>
-            <Button
-              variant="primary" icon={<Lock size={14} />}
-              loading={definirSenha.isPending}
-              disabled={nova.length < 4 || !repetida}
-            >
-              Guardar a senha
-            </Button>
-          </div>
-
-          {/* O aviso que não dá para desfazer: senha esquecida não volta. */}
-          <p className="mem-senha-aviso">
-            Se você esquecer, não há como recuperar — eu teria que apagar a senha
-            pelo banco para você entrar de novo.
-          </p>
-
-          {definirSenha.error ? <p className="mem-erro">{definirSenha.error.message}</p> : null}
-          {erroSenha ? <p className="mem-erro">{erroSenha}</p> : null}
-        </form>
-      ) : null}
+      {/* NÃO HÁ MAIS SENHA PRÓPRIA.
+        *
+        * Antes, sem senha criada a gaveta ficava ABERTA — e ele nunca criou
+        * uma, então o diário esteve aberto esse tempo todo. Pedido dele em
+        * 01/01: a chave é a mesma com que ele entra no sistema. Uma senha a
+        * menos para lembrar, e uma a menos para esquecer. */}
 
       {d.trava.fechada ? (
         <p className="mem-aviso">
@@ -319,13 +260,17 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
         <div className="mem-tranca">
           <Lock size={22} />
           <strong>Isto é só de vocês dois</strong>
-          <p>Digite a senha para abrir. Ela vale por 20 minutos e não fica guardada.</p>
+          <p>
+            Digite a <strong>sua senha do sistema</strong>, a mesma com que você
+            entra. Ela não fica guardada em lugar nenhum: o servidor só pergunta
+            se é sua, e a gaveta abre por 30 minutos.
+          </p>
           <form
             onSubmit={(e) => { e.preventDefault(); destrancar.mutate(senha); }}
             className="mem-tranca-form"
           >
             <Input
-              type="password" autoComplete="off" placeholder="Senha"
+              type="password" autoComplete="off" placeholder="Sua senha do sistema"
               value={senha} onChange={(e) => setSenha(e.target.value)}
             />
             <Button
@@ -340,11 +285,11 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
         </div>
       ) : null}
 
-      {d.particular.trancada && d.particular.aberta && PARTICULARES.has(gaveta) && !criandoSenha ? (
+      {d.particular.aberta && PARTICULARES.has(gaveta) ? (
         <p className="mem-aviso aberta">
-          <Unlock size={13} /> Gaveta aberta.
-          <button type="button" className="mem-aviso-acao" onClick={() => setCriandoSenha(true)}>
-            Trocar a senha
+          <Unlock size={13} /> Gaveta aberta por 30 minutos.
+          <button type="button" className="mem-aviso-acao" onClick={() => fechar.mutate()}>
+            Fechar agora
           </button>
         </p>
       ) : null}

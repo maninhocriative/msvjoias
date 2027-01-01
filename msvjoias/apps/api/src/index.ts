@@ -53,7 +53,8 @@ import { handleGravarCerebro, handleVerCerebro } from "./routes/agente-cerebro";
 import { rodarResumos } from "./agentes/resumos-motor";
 import { handleAcrescentar, handleCorrigirMemoria, handleEsquecer, handleVerMemoria } from "./routes/memoria";
 import { handleMudarResposta, handleNovaResposta, handleSalvarPerfil, handleVerPerfil } from "./routes/perfil";
-import { conferir as conferirSenha, definir as definirSenha, temSenha } from "./agentes/senha-particular";
+import { abrirComSenhaDeAdmin, fecharAgora } from "./agentes/senha-do-admin";
+import { handleDecidirAprovacao, handleVerAprovacoes } from "./routes/aprovacoes";
 import {
   handleAlternarGatilho, handleAnaliseDaBase, handleAprovarCampanha, handleCriarCampanha,
   handleLerPolitica, handleListarCampanhas, handleListarGatilhos, handlePreviaDeCampanha,
@@ -622,7 +623,7 @@ export default {
      * o que é só dele e dela. */
     const memoriaMatch = url.pathname.match(/^\/agentes\/([^/]+)\/memoria$/);
     if (memoriaMatch && request.method === "GET") {
-      return handleVerMemoria(env, memoriaMatch[1]!, request);
+      return handleVerMemoria(env, memoriaMatch[1]!, request, principal);
     }
 
     /* O PERFIL DO NEGÓCIO: a tela que transforma a agente em produto.
@@ -641,20 +642,41 @@ export default {
     }
     /* A senha da gaveta particular. Separada da memória de propósito: é
      * outra coisa, e misturar faria a senha viajar junto da listagem. */
+    /* A FILA DE APROVAÇÕES: o que ela preparou e espera o sim dele.
+     *
+     * A prévia e o "sim" já funcionavam pelo WhatsApp. Faltava a tela:
+     * quem está no CRM não via o que esperava, e prévia que ninguém vê
+     * vence calada depois de uma hora. */
+    if (url.pathname === "/aprovacoes" && request.method === "GET") {
+      return handleVerAprovacoes(env);
+    }
+    const aprovacaoMatch = url.pathname.match(/^\/aprovacoes\/([^/]+)$/);
+    if (aprovacaoMatch && request.method === "POST") {
+      return handleDecidirAprovacao(env, aprovacaoMatch[1]!, request);
+    }
+    /* A CHAVE DA GAVETA É A SENHA DE ADMIN DELE.
+     *
+     * Pedido em 01/01: "a senha vai ser a mesma do sistema que eu uso como
+     * admin para mim entrar". O servidor não lê essa senha -- ela mora
+     * embaralhada no Supabase -- mas pode PERGUNTAR se é a dele.
+     *
+     * Ele digita uma vez e recebe um passe curto; a tela manda o passe nos
+     * pedidos seguintes, para a senha não passear por log e cabeçalho. */
     if (url.pathname === "/memoria/senha" && request.method === "GET") {
-      return jsonResponse({ trancada: await temSenha(env) });
+      return jsonResponse({ trancada: true, usaSenhaDoSistema: true });
     }
     if (url.pathname === "/memoria/senha" && request.method === "POST") {
       const c = (await request.json().catch(() => ({}))) as any;
-      const r = await conferirSenha(env, String(c.senha ?? ""));
-      return r.ok ? jsonResponse({ ok: true, ate: r.ate }) : jsonResponse({ error: r.motivo }, { status: 401 });
+      const r = await abrirComSenhaDeAdmin(env, principal, String(c.senha ?? ""));
+      return r.ok
+        ? jsonResponse({ ok: true, passe: r.passe, ate: r.expiraEm })
+        : jsonResponse({ error: r.motivo, esperar: r.esperar }, { status: 401 });
     }
-    if (url.pathname === "/memoria/senha" && request.method === "PUT") {
-      const c = (await request.json().catch(() => ({}))) as any;
-      const r = await definirSenha(env, String(c.nova ?? ""), c.atual ? String(c.atual) : undefined);
-      return r.ok ? jsonResponse({ ok: true }) : jsonResponse({ error: r.motivo }, { status: 422 });
+    /* Fechar agora, sem esperar vencer: ele larga o computador e tranca. */
+    if (url.pathname === "/memoria/senha" && request.method === "DELETE") {
+      await fecharAgora(env, principal);
+      return jsonResponse({ ok: true, trancada: true });
     }
-
     const gavetaMatch = url.pathname.match(/^\/agentes\/([^/]+)\/memoria\/([^/]+)$/);
     if (gavetaMatch && request.method === "POST") {
       return handleAcrescentar(env, gavetaMatch[1]!, gavetaMatch[2]!, request);

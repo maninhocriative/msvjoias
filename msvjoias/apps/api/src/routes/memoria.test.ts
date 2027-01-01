@@ -32,7 +32,7 @@ describe("a tela abre todas as gavetas", () => {
   it("as rotas estão ligadas", () => {
     /* Agora passa a requisição junto: é de lá que vem a senha da gaveta
      * particular, no cabeçalho. */
-    expect(index).toContain("handleVerMemoria(env, memoriaMatch[1]!, request)");
+    expect(index).toContain("handleVerMemoria(env, memoriaMatch[1]!, request, principal)");
     expect(index).toContain("handleAcrescentar(env");
     expect(index).toContain("handleCorrigirMemoria(env");
     expect(index).toContain("handleEsquecer(env");
@@ -97,7 +97,6 @@ describe("o que ele escreve na tela", () => {
  */
 describe("o particular tem senha", () => {
   const rota2 = soCodigo(fs.readFileSync(path.join(aqui, "memoria.ts"), "utf8"));
-  const senha = soCodigo(fs.readFileSync(path.join(aqui, "..", "agentes", "senha-particular.ts"), "utf8"));
   const idx = soCodigo(fs.readFileSync(path.join(aqui, "..", "index.ts"), "utf8"));
 
   it("sem a senha, o conteúdo NÃO SAI DO SERVIDOR", () => {
@@ -111,40 +110,26 @@ describe("o particular tem senha", () => {
     expect(rota2).toContain("aberta || !(m.interno || m.fundamental)");
   });
 
-  it("a senha vem no CABEÇALHO, não na URL", () => {
-    /* Endereço fica no histórico e em log de servidor, e senha em log é
-     * senha vazada. */
-    expect(rota2).toContain('request.headers.get("x-senha-particular")');
+  it("o PASSE vem no CABEÇALHO, não na URL", () => {
+    /* Endereço fica no histórico e em log de servidor. E o que viaja nem
+     * é a senha dele: é um passe curto que o servidor devolveu depois de
+     * confirmar a senha com o Supabase. */
+    expect(rota2).toContain('request.headers.get("x-passe-particular")');
   });
 
-  it("é guardada como hash com salt, nunca em texto", () => {
-    expect(senha).toContain("PBKDF2");
-    expect(senha).toContain("deriveBits");
-    expect(senha).not.toMatch(/values*=s*senha/);
-  });
 
-  it("trocar a senha exige a senha de agora", () => {
-    /* Senão qualquer um troca e a porta deixa de ser porta. */
-    expect(senha).toContain("A senha de agora não confere");
-  });
 
-  it("erro demais faz esperar", () => {
-    expect(senha).toContain("ERROS_ATE_ESPERAR");
-    expect(senha).toContain("Muitas tentativas");
-  });
-
-  it("cada erro fica registrado, para ele saber se alguém tentou", () => {
-    expect(senha).toContain("Alguém errou a senha da gaveta particular");
-  });
-
-  it("sem senha definida, a gaveta fica aberta", () => {
-    /* Trancar antes de ele escolher uma o deixaria de fora da própria
-     * memória. */
-    expect(senha).toContain("if (!g.hash) return { ok: true");
-  });
-
-  it("as rotas da senha existem", () => {
+  /* As travas que eram de senha-particular.ts agora moram em
+   * senha-do-admin.ts, com teste próprio. O módulo velho foi apagado: ele
+   * guardava uma SEGUNDA senha, e ele nunca criou nenhuma -- por isso a
+   * gaveta esteve aberta esse tempo todo. */
+  it("as rotas do passe existem", () => {
     expect(idx).toContain('url.pathname === "/memoria/senha"');
+    expect(idx).toContain("abrirComSenhaDeAdmin(env, principal");
+  });
+
+  it("não há mais uma segunda senha guardada", () => {
+    expect(fs.existsSync(path.join(aqui, "..", "agentes", "senha-particular.ts"))).toBe(false);
   });
 });
 

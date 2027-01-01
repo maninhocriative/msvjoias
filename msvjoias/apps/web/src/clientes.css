@@ -1896,3 +1896,72 @@
   .pn-respostas li { flex-direction: column; }
   .pn-resposta-lado { align-self: flex-start; }
 }
+
+/* == ESPERANDO VOCE (fila de aprovacoes) ================================
+   O que ela preparou e nao sai sem o sim dele. A previa aparece INTEIRA:
+   resumir o que vai ser feito e o jeito mais facil de ele aprovar outra
+   coisa. */
+.apr-bloco { display: flex; flex-direction: column; gap: 12px; margin-bottom: 26px; }
+.apr-bloco > header { display: flex; flex-direction: column; gap: 4px; }
+.apr-bloco h3 {
+  margin: 0; font-size: 14px; font-weight: 650;
+  display: flex; align-items: center; gap: 7px;
+}
+.apr-bloco > header p { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--texto-fraco); }
+
+.apr-card {
+  border: 1px solid var(--borda); border-radius: 12px;
+  padding: 14px 16px; background: var(--superficie);
+  display: flex; flex-direction: column; gap: 10px; min-width: 0;
+}
+.apr-card > header {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 12px; min-width: 0;
+}
+.apr-card > header > div:first-child { min-width: 0; }
+.apr-card strong { display: block; font-size: 13.5px; font-weight: 620; overflow-wrap: anywhere; }
+.apr-card small { font-size: 11.5px; color: var(--texto-fraco); }
+
+/* a previa fica monoespacada: e texto que vai sair como esta escrito */
+.apr-previa {
+  margin: 0; padding: 10px 12px; border-radius: 9px;
+  background: var(--fundo); border: 1px solid var(--borda);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12px; line-height: 1.6; color: var(--texto);
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow-y: auto;
+}
+
+.apr-card.vencida { opacity: 0.78; border-style: dashed; }
+.apr-aviso,
+.apr-resultado {
+  margin: 0; font-size: 12px; line-height: 1.55; color: var(--texto-fraco);
+  display: flex; gap: 6px; align-items: flex-start;
+}
+.apr-aviso svg { flex: none; margin-top: 2px; }
+.apr-botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.apr-erro { margin: 8px 0 0; font-size: 13px; color: var(--erro, #b91c1c); }
+
+.apr-limpo {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  text-align: center; padding: 42px 22px;
+  border: 1px dashed var(--borda); border-radius: 12px;
+}
+.apr-limpo svg { color: var(--ok, #15803d); }
+.apr-limpo p { margin: 0; max-width: 420px; font-size: 13px; line-height: 1.6; color: var(--texto-fraco); }
+
+.apr-vazio { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; font-size: 13px; }
+.apr-vazio p { margin: 0; color: var(--texto-fraco); }
+
+.apr-esqueleto { display: flex; flex-direction: column; gap: 12px; }
+.apr-falso {
+  height: 120px; border-radius: 12px;
+  background: linear-gradient(90deg, var(--borda) 25%, var(--superficie) 50%, var(--borda) 75%);
+  background-size: 200% 100%; animation: apr-brilho 1.3s ease-in-out infinite;
+}
+@keyframes apr-brilho { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .apr-falso { animation: none; } }
+
+@media (max-width: 560px) {
+  .apr-card > header { flex-direction: column; }
+  .apr-botoes > * { flex: 1 1 auto; }
+}

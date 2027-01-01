@@ -11,7 +11,8 @@ import {
   UserCog,
   Moon,
   Sun,
-  WalletCards
+  WalletCards,
+  ShieldCheck,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { OAuthConsentView } from "./OAuthConsentView";
@@ -25,6 +26,7 @@ import { ResourceView } from "./ResourceView";
 import { CampanhasView } from "./CampanhasView";
 import { AutomacoesView } from "./AutomacoesView";
 import { AgentesView } from "./AgentesView";
+import { AprovacoesView } from "./AprovacoesView";
 import { LoginView, PendingAccessView } from "./LoginView";
 import { UserManagementView } from "./UserManagementView";
 import { SalesView } from "./SalesView";
@@ -44,6 +46,7 @@ const menu = [
   { id: "sales", label: "Vendas", icon: ShoppingBag, secao: "Comercial" },
   { id: "automations", label: "Automações", icon: WalletCards, secao: "Automação" },
   { id: "agents", label: "Agentes IA", icon: Bot, secao: "Automação" },
+  { id: "aprovacoes", label: "Esperando você", icon: ShieldCheck, secao: "Automação" },
   { id: "campaigns", label: "Campanhas", icon: Megaphone, secao: "Automação" },
   { id: "settings", label: "Configurações", icon: Settings, secao: "Sistema" },
   { id: "users", label: "Usuários", icon: UserCog, secao: "Sistema" }
@@ -74,8 +77,15 @@ export function App() {
   if (loading) return <div className="app-loading"><span /><strong>Preparando seu ambiente...</strong></div>;
   if (!user) return <LoginView />;
   if (!access?.approved || !access.active) return <PendingAccessView />;
-  const allowedMenu = menu.filter((item) => access.permissions[item.id]);
-  const safeView = access.permissions[activeView] ? activeView : allowedMenu[0]?.id || "inbox";
+  /* "Esperando você" anda junto de "Agentes IA": quem pode ver a agente
+   * pode ver o que ela pediu. Uma permissão separada só para isso daria
+   * a chance de alguém ver a agente e não ver o que ela quer fazer --
+   * que é o contrário do que a fila existe para garantir. */
+  const podeVer = (id: string) =>
+    access.permissions[(id === "aprovacoes" ? "agents" : id) as keyof typeof access.permissions];
+
+  const allowedMenu = menu.filter((item) => podeVer(item.id));
+  const safeView = podeVer(activeView) ? activeView : allowedMenu[0]?.id || "inbox";
 
   return (
     <main className="app-shell">
@@ -142,6 +152,8 @@ export function App() {
           <CampanhasView />
         ) : safeView === "automations" ? (
           <AutomacoesView />
+        ) : safeView === "aprovacoes" ? (
+          <AprovacoesView />
         ) : safeView === "agents" ? (
           <AgentesView />
         ) : (

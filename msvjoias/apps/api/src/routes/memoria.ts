@@ -16,7 +16,7 @@ import { jsonResponse } from "../http/cors";
 import { FICHA_TIPOS, QUEM, naoGuardar } from "../agentes/ficha";
 import { SITUACOES, TIPOS_SOBRE_ELE } from "../agentes/guardar";
 import { estadoDaTrava } from "../agentes/trava-do-dono";
-import { conferir, definir, temSenha } from "../agentes/senha-particular";
+import { type Dono, passeVale } from "../agentes/senha-do-admin";
 
 /** GET /agentes/:id/memoria — tudo o que ela sabe, separado por gaveta. */
 /**
@@ -25,14 +25,16 @@ import { conferir, definir, temSenha } from "../agentes/senha-particular";
  * Vem no cabeçalho, não na URL: endereço fica no histórico do navegador e
  * em log de servidor, e senha em log é senha vazada.
  */
-async function abriuOParticular(env: Env, request: Request): Promise<boolean> {
-  if (!(await temSenha(env))) return true; // sem senha definida, fica aberta
-  const dada = request.headers.get("x-senha-particular");
-  if (!dada) return false;
-  return (await conferir(env, dada)).ok;
+async function abriuOParticular(env: Env, request: Request, dono: Dono | null): Promise<boolean> {
+  /* O passe vem no CABEÇALHO, não na URL: endereço fica no histórico do
+   * navegador e em log de servidor. */
+  const passe = request.headers.get("x-passe-particular");
+  if (!passe) return false;
+  return passeVale(env, dono, passe);
 }
-
-export async function handleVerMemoria(env: Env, agenteId: string, request?: Request): Promise<Response> {
+export async function handleVerMemoria(
+  env: Env, agenteId: string, request?: Request, dono?: Dono | null,
+): Promise<Response> {
   const agente = await env.DB.prepare(
     "SELECT id, nome, atende_cliente FROM agents WHERE id = ?",
   ).bind(agenteId).first<{ id: string; nome: string; atende_cliente: number }>();
@@ -75,8 +77,11 @@ export async function handleVerMemoria(env: Env, agenteId: string, request?: Req
    *
    * Não é a tela que esconde: é a resposta que não traz. Esconder na tela
    * deixa o dado viajar, e aí basta abrir o inspetor do navegador. */
-  const aberta = request ? await abriuOParticular(env, request) : false;
-  const trancada = await temSenha(env);
+  const aberta = request ? await abriuOParticular(env, request, dono ?? null) : false;
+  /* Sempre trancada. Antes, sem senha criada, ela ficava aberta -- e ele
+   * nunca criou uma, então o diário esteve aberto o tempo todo. Agora a
+   * chave já existe: é a mesma com que ele entra no sistema. */
+  const trancada = true;
 
   return jsonResponse({
     agente: { id: agente.id, nome: agente.nome, atendeCliente: Boolean(agente.atende_cliente) },
