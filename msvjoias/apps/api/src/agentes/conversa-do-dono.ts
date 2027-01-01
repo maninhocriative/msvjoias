@@ -16,6 +16,7 @@ import { ESPACAMENTO, medirCarinho, quantoCarinho } from "./tratamento";
 import { decidir } from "./acoes-db";
 import { enfileirar } from "../envio/porta";
 import { lerBloco } from "./bloco-de-memoria";
+import { mandouPararTudo, pararTudo } from "./niveis";
 import { guardarDaConversa } from "./guardar";
 
 type Entrada = { telefone: string; texto: string | null; deMim: boolean };
@@ -53,6 +54,15 @@ export async function responderAoDonoSePreciso(env: Env, mensagens: Entrada[]): 
   ).bind(dono.agenteId).first<AgenteComCerebro>();
 
   let resposta: { texto: string } | null = null;
+
+  /* "PARA TUDO" vale antes de tudo, inclusive do "sim".
+   *
+   * Quem diz isso quer que pare AGORA. Por isso não há confirmação: pedir
+   * "é isso mesmo?" para quem mandou parar é o contrário de parar. */
+  if (mandouPararTudo(ultima.texto!)) {
+    await pararTudo(env, true).catch(() => {});
+    resposta = { texto: "Parei. Nada sai sozinho até você liberar." };
+  }
 
   /* O "sim" dele, conferido ANTES de ela pensar.
    *
