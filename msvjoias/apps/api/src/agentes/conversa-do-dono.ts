@@ -15,6 +15,8 @@ import { esperaDe, fracionar } from "./fracionar";
 import { ESPACAMENTO, medirCarinho, quantoCarinho } from "./tratamento";
 import { decidir } from "./acoes-db";
 import { enfileirar } from "../envio/porta";
+import { lerBloco } from "./bloco-de-memoria";
+import { guardarDaConversa } from "./guardar";
 
 type Entrada = { telefone: string; texto: string | null; deMim: boolean };
 
@@ -124,7 +126,20 @@ export async function responderAoDonoSePreciso(env: Env, mensagens: Entrada[]): 
     return ESPACAMENTO; // nenhuma das últimas teve: pode
   })();
 
-  const medido = medirCarinho(resposta.texto, desdeOCarinho);
+  /* O bilhete dela, lido e ARRANCADO antes de qualquer outra coisa.
+   *
+   * Antes do carinho e do fracionamento de propósito: o bloco não pode ser
+   * contado como texto, nem sair picado em pedaços, nem -- pior -- chegar
+   * nele. */
+  const { texto: limpo, guardado } = lerBloco(resposta.texto);
+  if (!limpo) return; // só veio bilhete: nada para mandar
+
+  const anotou = await guardarDaConversa(env, dono.agenteId, guardado)
+    .catch(() => ({ guardou: [], recusou: [] }));
+  if (anotou.guardou.length) console.log(`[mel] guardei: ${anotou.guardou.join(", ")}`);
+  for (const x of anotou.recusou) console.log(`[mel] não guardei ${x.o_que}: ${x.motivo}`);
+
+  const medido = medirCarinho(limpo, desdeOCarinho);
   if (medido.tirou) console.log("[mel] tirei o excesso de carinho");
 
   const pedacos = fracionar(medido.texto);

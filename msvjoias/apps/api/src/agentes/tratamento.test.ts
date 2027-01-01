@@ -89,7 +89,9 @@ describe("está ligado, e o exemplo não ensina mais", () => {
   const reg = fs.readFileSync(path.join(aqui, "registro-da-mel.ts"), "utf8");
 
   it("o envio mede o carinho antes de fracionar", () => {
-    expect(c).toContain("medirCarinho(resposta.texto, desdeOCarinho)");
+    /* Agora mede o texto JÁ limpo do bilhete de memória: medir antes faria
+     * a conta do carinho olhar palavra que nunca vai sair. */
+    expect(c).toContain("medirCarinho(limpo, desdeOCarinho)");
     expect(c.indexOf("medirCarinho")).toBeLessThan(c.indexOf("fracionar(medido.texto)"));
   });
 

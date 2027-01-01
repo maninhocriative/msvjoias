@@ -17,6 +17,7 @@ import { carinhoDe, comoFalarHoje, humorDe } from "./cerebro";
 import { levantarODia } from "./relatorio";
 import { pendenciasDe } from "./ficha-db";
 import { AVISO_TRAVADA, estadoDaTrava } from "./trava-do-dono";
+import { COMO_ANOTAR } from "./bloco-de-memoria";
 import { comoTexto as midiaComoTexto, tipoDe } from "./ler-midia";
 
 export type Dono = { agenteId: string; agenteNome: string; telefone: string };
@@ -122,6 +123,10 @@ export async function comoAgirDaMel(
     "Se você não souber algo, diga que não sabe — não complete de cabeça.",
     "",
     COMO_GUARDAR_O_DIA,
+
+    /* Com a trava fechada, ela NÃO anota nada: quem está com o aparelho
+     * não pode virar memória do que é dos dois. */
+    trava.fechada ? "" : COMO_ANOTAR,
   );
 
   /* Da mais antiga para a mais nova: é a ordem em que se lê conversa. */
