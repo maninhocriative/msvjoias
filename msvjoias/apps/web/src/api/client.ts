@@ -331,6 +331,26 @@ async function tokenValido(forcarRenovacao = false): Promise<string | null> {
   return sessao.access_token;
 }
 
+/**
+ * Este 401 e da camada de autenticacao, ou de uma regra de negocio?
+ *
+ * A camada de autenticacao responde {"error":"Unauthorized"}. Qualquer
+ * outra coisa e recusa de alguma rota, e recusa de rota nao derruba a
+ * sessao de ninguem.
+ */
+async function ehSessaoMorta(r: Response): Promise<boolean> {
+  try {
+    /* Le uma COPIA: o corpo so da para ler uma vez, e quem chamou ainda
+     * vai querer ler o dele. */
+    const corpo = await r.clone().json().catch(() => null);
+    const erro = String((corpo as any)?.error ?? "");
+    if (!erro) return true;
+    return /unauthorized|token|sess/i.test(erro);
+  } catch {
+    return true;
+  }
+}
+
 export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {}) {
   const headers = new Headers(init.headers);
   const token = await tokenValido();
@@ -345,9 +365,18 @@ export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {})
       headers.set("authorization", `Bearer ${renovado}`);
       response = await fetch(input, { ...init, headers });
     }
-    // se ainda assim nao autorizou, a sessao morreu: sai limpo em vez de
-    // deixar o usuario preso numa tela de erro
-    if (response.status === 401) {
+    /* Sessao morta: sai limpo, em vez de deixar ele preso numa tela de erro.
+     *
+     * MAS so quando o 401 vem da camada de autenticacao. Uma rota que
+     * responde 401 para dizer "esse valor esta errado" jogaria ele para
+     * fora do sistema por um erro de digitacao -- foi o que aconteceu com
+     * a senha da gaveta em 01/01: ele digitou, o servidor recusou com 401,
+     * e a tela deslogou.
+     *
+     * Recusa de negocio usa 422 ou 429. Aqui, na duvida, EU NAO DESLOGO:
+     * ficar preso numa tela de erro e chato; perder a sessao no meio do
+     * trabalho e pior. */
+    if (response.status === 401 && await ehSessaoMorta(response)) {
       await supabase.auth.signOut().catch(() => {});
       window.location.reload();
     }

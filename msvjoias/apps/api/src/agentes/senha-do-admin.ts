@@ -33,6 +33,20 @@ export const PASSE_MINUTOS = 30;
 export const ERROS_ATE_ESPERAR = 5;
 export const ESPERA_MIN = 10;
 
+/**
+ * Quem pode abrir.
+ *
+ * Eu tinha escrito "owner" e "admin" de cabeça. NÃO EXISTE "owner"
+ * neste sistema: os papéis são master_admin, admin, gerente, gestor e
+ * vendedor (`normalizeRole`, em middleware/auth.ts). O dono é
+ * master_admin -- então eu o barrava antes de sequer perguntar a senha,
+ * e ele não tinha como abrir digitando o que fosse.
+ *
+ * Há um teste que compara esta lista com a de lá, para eu não inventar
+ * outro nome amanhã.
+ */
+export const PAPEIS_QUE_ABREM = ["master_admin", "admin"];
+
 export type Dono = { id: string; email: string | null; role?: string };
 
 export type Resultado =
@@ -87,7 +101,7 @@ export async function abrirComSenhaDeAdmin(
   if (!dono?.email) {
     return { ok: false, motivo: "Entre no sistema antes de abrir esta gaveta." };
   }
-  if (dono.role && dono.role !== "owner" && dono.role !== "admin") {
+  if (dono.role && !PAPEIS_QUE_ABREM.includes(dono.role)) {
     /* A recusa não diz "você não é o dono": quem tentou já sabe quem é, e a
      * frase só ensinaria que existe algo ali para procurar. */
     return { ok: false, motivo: "Senha errada." };

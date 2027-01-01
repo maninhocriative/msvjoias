@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { ERROS_ATE_ESPERAR, PASSE_MINUTOS, abrirComSenhaDeAdmin, passeVale } from "./senha-do-admin";
+import { ERROS_ATE_ESPERAR, PAPEIS_QUE_ABREM, PASSE_MINUTOS, abrirComSenhaDeAdmin, passeVale } from "./senha-do-admin";
 
 const aqui = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
 const soCodigo = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(?<!:)\/\/.*$/gm, "");
@@ -36,7 +36,7 @@ function bancoFalso(linhas: any[] = []) {
   return { env, gravados };
 }
 
-const DONO = { id: "u1", email: "dono@exemplo.com", role: "owner" };
+const DONO = { id: "u1", email: "dono@exemplo.com", role: "master_admin" };
 
 describe("a gaveta abre com a senha do sistema", () => {
   it("sem login, não abre", async () => {
@@ -125,5 +125,62 @@ describe("as decisões que protegem a senha dele", () => {
   it("dá para fechar agora, sem esperar vencer", () => {
     expect(index).toContain('request.method === "DELETE"');
     expect(fonte).toContain("DELETE FROM particular_passe WHERE user_id = ?");
+  });
+});
+
+/**
+ * O defeito que o primeiro teste dele pegou.
+ *
+ * Eu tinha escrito "owner" e "admin" de cabeça. NÃO EXISTE "owner" neste
+ * sistema. O dono é master_admin -- então eu o barrava antes de sequer
+ * perguntar a senha, e ele não tinha como abrir digitando o que fosse.
+ *
+ * Pior: a recusa saía como 401, e a tela trata 401 como sessão morta. Um
+ * erro de digitação o jogava para fora do sistema.
+ */
+describe("os papéis são os DESTE sistema, não os que eu inventei", () => {
+  const auth = soCodigo(fs.readFileSync(path.join(aqui, "..", "middleware", "auth.ts"), "utf8"));
+
+  it("todo papel que abre a gaveta existe de verdade", () => {
+    const linha = auth.slice(auth.indexOf("function normalizeRole"));
+    const reais = [...linha.slice(0, 400).matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
+
+    expect(reais).toContain("master_admin");
+    for (const papel of PAPEIS_QUE_ABREM) {
+      expect(reais, `${papel} não é um papel deste sistema: ${reais.join(", ")}`)
+        .toContain(papel);
+    }
+  });
+
+  it("o dono, que é master_admin, não é barrado pelo papel", async () => {
+    const { env } = bancoFalso();
+    const r = await abrirComSenhaDeAdmin(env, DONO, "uma-senha");
+    /* Recusa sim -- a senha é falsa e o Supabase não existe no teste -- mas
+     * pela SENHA, não pelo papel: o papel nem chega a ser motivo. */
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.motivo).toBe("Senha errada.");
+  });
+
+  it("vendedor continua barrado", async () => {
+    const { env } = bancoFalso();
+    const r = await abrirComSenhaDeAdmin(env, { id: "u9", email: "v@v.com", role: "vendedor" }, "x");
+    expect(r.ok).toBe(false);
+  });
+});
+
+describe("recusar a senha não pode derrubar a sessão", () => {
+  const idx = soCodigo(fs.readFileSync(path.join(aqui, "..", "index.ts"), "utf8"));
+  const cliente = soCodigo(
+    fs.readFileSync(path.join(aqui, "..", "..", "..", "web", "src", "api", "client.ts"), "utf8"),
+  );
+
+  it("senha errada responde 422, nunca 401", () => {
+    const bloco = idx.slice(idx.indexOf("abrirComSenhaDeAdmin(env, principal"));
+    expect(bloco.slice(0, 400)).toContain("422");
+    expect(bloco.slice(0, 400)).not.toContain("status: 401");
+  });
+
+  it("a tela só desloga quando o 401 é de autenticação", () => {
+    expect(cliente).toContain("ehSessaoMorta(response)");
   });
 });

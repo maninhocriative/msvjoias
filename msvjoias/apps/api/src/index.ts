@@ -668,9 +668,19 @@ export default {
     if (url.pathname === "/memoria/senha" && request.method === "POST") {
       const c = (await request.json().catch(() => ({}))) as any;
       const r = await abrirComSenhaDeAdmin(env, principal, String(c.senha ?? ""));
+      /* 422, NUNCA 401.
+       *
+       * A tela trata 401 como "a sessão morreu" e desloga -- é o certo
+       * para a camada de autenticação. Mas senha da gaveta errada não é
+       * sessão morta: é uma recusa de negócio num pedido já autenticado.
+       * Com 401, um erro de digitação jogava ele para fora do sistema,
+       * que foi exatamente o que aconteceu no primeiro teste dele. */
       return r.ok
         ? jsonResponse({ ok: true, passe: r.passe, ate: r.expiraEm })
-        : jsonResponse({ error: r.motivo, esperar: r.esperar }, { status: 401 });
+        : jsonResponse(
+            { error: r.motivo, esperar: r.esperar },
+            { status: r.esperar ? 429 : 422 },
+          );
     }
     /* Fechar agora, sem esperar vencer: ele larga o computador e tranca. */
     if (url.pathname === "/memoria/senha" && request.method === "DELETE") {
