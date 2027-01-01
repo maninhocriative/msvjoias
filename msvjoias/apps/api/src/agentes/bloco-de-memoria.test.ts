@@ -140,3 +140,73 @@ describe("está ligado na conversa", () => {
     expect(c).toContain("if (!limpo) return;");
   });
 });
+
+/**
+ * O que ficou para depois, e o que atravessa dias.
+ *
+ * Estes dois nasceram de um buraco real: `agent_pendencias` era LIDA em três
+ * lugares -- a ficha, o resumo do dia e a tela -- e ninguém escrevia nela.
+ * Ela via "nada pendente" para sempre, e isso não daria para descobrir pelo
+ * comportamento: parecia só um dia calmo.
+ */
+describe("pendência e assunto", () => {
+  it("lê de quem depende, o que é e até quando", () => {
+    const { guardado } = lerBloco(
+      "tá bom\n\n<<<anoto\npendente: loja | mandar a foto do anel | 2027-01-05\n>>>",
+    );
+    expect(guardado.pendencias).toEqual([
+      { o_que: "mandar a foto do anel", depende_de: "loja", prazo: "2027-01-05" },
+    ]);
+  });
+
+  /* Perder o que ficou para depois é pior do que guardá-lo sem etiqueta. */
+  it("sem dizer de quem depende, assume a loja", () => {
+    const { guardado } = lerBloco("<<<anoto\npendente: ligar para a Rafaela\n>>>");
+    expect(guardado.pendencias).toEqual([
+      { o_que: "ligar para a Rafaela", depende_de: "loja" },
+    ]);
+  });
+
+  it("não toma texto solto por prazo", () => {
+    const { guardado } = lerBloco("<<<anoto\npendente: loja | ver isso | semana que vem\n>>>");
+    expect(guardado.pendencias?.[0]?.prazo).toBeUndefined();
+    expect(guardado.pendencias?.[0]?.o_que).toBe("ver isso | semana que vem");
+  });
+
+  it("aceita cliente e outro", () => {
+    const { guardado } = lerBloco(
+      "<<<anoto\npendente: cliente | ela vai mandar o tamanho\npendente: outro | o fornecedor confirma\n>>>",
+    );
+    expect(guardado.pendencias?.map((p) => p.depende_de)).toEqual(["cliente", "outro"]);
+  });
+
+  it("guarda o assunto com o que falta e a situação", () => {
+    const { guardado } = lerBloco(
+      "<<<anoto\nassunto: campanha de janeiro | falta a arte | aberto\n>>>",
+    );
+    expect(guardado.assuntos).toEqual([
+      { titulo: "campanha de janeiro", falta: "falta a arte", situacao: "aberto" },
+    ]);
+  });
+
+  it("assunto sem situação fica sem, e o gravador assume aberto", () => {
+    const { guardado } = lerBloco("<<<anoto\nassunto: a vitrine nova\n>>>");
+    expect(guardado.assuntos).toEqual([{ titulo: "a vitrine nova" }]);
+  });
+
+  it("entende concluído com acento, e guarda sem", () => {
+    const { guardado } = lerBloco("<<<anoto\nassunto: a vitrine | concluído\n>>>");
+    expect(guardado.assuntos?.[0]?.situacao).toBe("concluido");
+  });
+
+  it("o bloco some do texto, como todos os outros", () => {
+    const { texto } = lerBloco("boa noite\n\n<<<anoto\npendente: loja | x\n>>>");
+    expect(texto).toBe("boa noite");
+    expect(texto).not.toContain("pendente");
+  });
+
+  it("as duas linhas estão no pedido que vai para ela", () => {
+    expect(COMO_ANOTAR).toContain("pendente:");
+    expect(COMO_ANOTAR).toContain("assunto:");
+  });
+});

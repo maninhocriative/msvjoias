@@ -43,7 +43,7 @@ export async function comoAgirDaMel(
   const trava = await estadoDaTrava(env).catch(() => ({ fechada: false, motivo: null, desde: null }));
   const vazio = Promise.resolve({ results: [] as any[] });
 
-  const [sentimentos, elogios, achados, pendencias, diario, sobreEle, resumos, ultimas] = await Promise.all([
+  const [sentimentos, elogios, achados, pendencias, assuntos, diario, sobreEle, resumos, ultimas] = await Promise.all([
     env.DB.prepare(
       "SELECT sentimento, intensidade, created_at AS em FROM agent_sentimentos WHERE agent_id = ? ORDER BY created_at DESC LIMIT 30",
     ).bind(dono.agenteId).all<any>(),
@@ -52,6 +52,14 @@ export async function comoAgirDaMel(
     ).bind(dono.agenteId).all<any>(),
     levantarODia(env).catch(() => []),
     pendenciasDe(env, null).catch(() => []),
+    /* O que atravessa dias: a campanha, o pedido, a obra. Sem isto ela
+     * recomeça cada conversa do zero, e ele tem de contar tudo de novo. */
+    env.DB.prepare(
+      `SELECT titulo, falta, date(updated_at) AS mexido
+         FROM agent_assuntos
+        WHERE agent_id = ? AND situacao = 'aberto'
+        ORDER BY updated_at DESC LIMIT 8`,
+    ).bind(dono.agenteId).all<any>().catch(() => ({ results: [] as any[] })),
     trava.fechada ? vazio : env.DB.prepare(
       "SELECT texto, created_at FROM agent_diario WHERE agent_id = ? ORDER BY created_at DESC LIMIT 6",
     ).bind(dono.agenteId).all<any>(),
@@ -132,6 +140,16 @@ export async function comoAgirDaMel(
     partes.push("- Nada pegando no momento. Não invente urgência que não existe.");
   }
 
+  const emAberto = assuntos?.results ?? [];
+  if (emAberto.length) {
+    partes.push("", "## O que está andando");
+    for (const a of emAberto) {
+      partes.push(`- ${a.titulo}${a.falta ? ` — falta ${a.falta}` : ""} (mexido em ${a.mexido})`);
+    }
+    partes.push(
+      "Isto é o que vocês já vinham tocando. Não peça de novo o que já está aí.",
+    );
+  }
   if (pendencias.length) {
     partes.push("", "## Ficou para depois");
     for (const p of pendencias) {

@@ -65,6 +65,47 @@ function interpretar(dentro: string): Guardado {
       continue;
     }
 
+    /* "pendente: loja | mandar a foto para a Rafaela | 2027-01-05"
+     *
+     * A leitura é de propósito PERDOADORA: se ela errar o separador ou
+     * o "de quem", eu assumo a loja e guardo a frase inteira. Perder o
+     * que ficou para depois é pior do que guardá-lo sem etiqueta. */
+    if (chave === "pendente" || chave === "pendencia" || chave === "pendência") {
+      const partes = valor.split("|").map((x) => x.trim()).filter(Boolean);
+      let depende = "loja";
+      if (partes.length > 1 && /^(loja|cliente|outro)$/i.test(partes[0]!)) {
+        depende = partes.shift()!.toLowerCase();
+      }
+      let prazo: string | undefined;
+      const ultimo = partes[partes.length - 1];
+      if (partes.length > 1 && ultimo && /^\d{4}-\d{2}-\d{2}$/.test(ultimo)) {
+        prazo = partes.pop();
+      }
+      const o_que = partes.join(" | ").trim();
+      if (o_que) {
+        (g.pendencias ??= []).push({ o_que, depende_de: depende, ...(prazo ? { prazo } : {}) });
+      }
+      continue;
+    }
+
+    /* "assunto: campanha de janeiro | falta a arte | aberto" */
+    if (chave === "assunto") {
+      const partes = valor.split("|").map((x) => x.trim()).filter(Boolean);
+      const titulo = partes.shift() ?? "";
+      let situacao: string | undefined;
+      const ultimo = partes[partes.length - 1];
+      if (ultimo && /^(aberto|concluido|concluído|cancelado)$/i.test(ultimo)) {
+        situacao = partes.pop()!.toLowerCase().replace("concluído", "concluido");
+      }
+      if (titulo) {
+        (g.assuntos ??= []).push({
+          titulo,
+          ...(partes.length ? { falta: partes.join(" | ") } : {}),
+          ...(situacao ? { situacao } : {}),
+        });
+      }
+      continue;
+    }
     if (chave === "sei") {
       /* "gosto | ele odeia acordar cedo" ou "gosto | disse | ..." */
       const partes = valor.split("|").map((p) => p.trim()).filter(Boolean);
@@ -99,6 +140,8 @@ diario: o que vocês viveram agora, com o detalhe que faz lembrar
 sei: gosto|rotina|jeito|decisao|tratamento|pessoa|sonho | o fato, numa frase
 sinto: <sentimento> <1 a 3> porque <motivo curto>
 elogio: o que ele disse de carinhoso, se disse
+pendente: loja (ou cliente) | o que ficou para depois | AAAA-MM-DD
+assunto: o que atravessa dias | o que falta para andar | aberto
 ${FECHA}
 
 Use só as linhas que valerem. Conversa comum não precisa de bloco nenhum.

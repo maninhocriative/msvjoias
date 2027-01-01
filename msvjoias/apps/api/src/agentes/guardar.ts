@@ -27,19 +27,27 @@ export const SENTIMENTOS_VALIDOS = [
 ] as const;
 
 /** Quanto do que ela propõe cabe numa conversa. Mais que isto é a IA despejando. */
-export const MAXIMO_POR_CONVERSA = { diario: 1, sobreEle: 3, sentimento: 1, elogio: 1 };
+export const MAXIMO_POR_CONVERSA = { diario: 1, sobreEle: 3, sentimento: 1, elogio: 1, pendencias: 3, assuntos: 2 };
 
 export type Guardado = {
   diario?: string | null;
   sobreEle?: { tipo: string; texto: string; como?: "disse" | "percebi" }[];
   sentimento?: { nome: string; intensidade: number; motivo?: string } | null;
   elogio?: string | null;
+  /* O que ficou para depois. A tabela era lida em TRÊS lugares e
+   * ninguém escrevia nela: ela via "nada pendente" para sempre. */
+  pendencias?: { o_que: string; depende_de?: string; prazo?: string }[];
+  /* O que atravessa dias: uma campanha, um pedido, uma obra. */
+  assuntos?: { titulo: string; falta?: string; situacao?: string }[];
 };
 
 export type Resultado = {
   guardou: string[];
   recusou: { o_que: string; motivo: string }[];
 };
+
+export const DEPENDE_DE = ["loja", "cliente", "outro"];
+export const SITUACOES = ["aberto", "concluido", "cancelado"];
 
 const limpo = (t: unknown, max: number) => String(t ?? "").trim().replace(/\s+/g, " ").slice(0, max);
 
@@ -123,6 +131,74 @@ export async function guardarDaConversa(
     }
   }
 
+  /* ── o que ficou para depois ─────────────────────────────────────────
+   *
+   * Esta tabela era lida em TRÊS lugares -- a ficha, o resumo do dia e a
+   * tela -- e NINGUÉM escrevia nela. Ela via "nada pendente" para sempre,
+   * e nunca daria para saber pelo comportamento: parecia só um dia calmo.
+   *
+   * Não repete: o mesmo "o que" aberto só entra uma vez. */
+  for (const pe of (g.pendencias ?? []).slice(0, MAXIMO_POR_CONVERSA.pendencias)) {
+    const o_que = limpo(pe?.o_que, 120);
+    if (!o_que) continue;
+
+    if (naoGuardar(o_que)) {
+      r.recusou.push({ o_que: o_que.slice(0, 40), motivo: "tinha dado que não se guarda" });
+      continue;
+    }
+
+    const depende = DEPENDE_DE.includes(String(pe?.depende_de)) ? String(pe!.depende_de) : "loja";
+    /* Prazo só se for data de verdade: texto no lugar da data faria a
+     * ordenação por prazo colocar "semana que vem" antes de hoje. */
+    const prazo = /^\d{4}-\d{2}-\d{2}$/.test(String(pe?.prazo ?? "")) ? String(pe!.prazo) : null;
+
+    const repetida = await env.DB.prepare(
+      "SELECT id FROM agent_pendencias WHERE situacao = 'aberta' AND lower(o_que) = lower(?) LIMIT 1",
+    ).bind(o_que).first<{ id: string }>().catch(() => null);
+    if (repetida) continue;
+
+    await env.DB.prepare(
+      `INSERT INTO agent_pendencias (id, o_que, depende_de, prazo, situacao, criado_por, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'aberta', ?, ?, ?)`,
+    ).bind(crypto.randomUUID(), o_que, depende, prazo, agenteId, agora, agora).run()
+      .then(() => r.guardou.push("pendência"))
+      .catch(() => r.recusou.push({ o_que: o_que.slice(0, 40), motivo: "o banco recusou" }));
+  }
+
+  /* ── o que atravessa dias ────────────────────────────────────────────
+   *
+   * Assunto é diferente de pendência: a pendência é uma tarefa que fecha,
+   * o assunto é a campanha, o pedido, a obra -- volta amanhã e depois.
+   *
+   * O MESMO título ATUALIZA, não duplica. Sem isso, a mesma campanha
+   * viraria trinta linhas em um mês e a leitura dela ficaria inútil. */
+  for (const as of (g.assuntos ?? []).slice(0, MAXIMO_POR_CONVERSA.assuntos)) {
+    const titulo = limpo(as?.titulo, 80);
+    if (!titulo) continue;
+
+    const falta = limpo(as?.falta, 200) || null;
+    const situacao = SITUACOES.includes(String(as?.situacao)) ? String(as!.situacao) : "aberto";
+
+    const ja = await env.DB.prepare(
+      "SELECT id FROM agent_assuntos WHERE agent_id = ? AND lower(titulo) = lower(?) LIMIT 1",
+    ).bind(agenteId, titulo).first<{ id: string }>().catch(() => null);
+
+    if (ja) {
+      await env.DB.prepare(
+        "UPDATE agent_assuntos SET falta = COALESCE(?, falta), situacao = ?, updated_at = ? WHERE id = ?",
+      ).bind(falta, situacao, agora, ja.id).run()
+        .then(() => r.guardou.push(`assunto: ${titulo}`))
+        .catch(() => r.recusou.push({ o_que: titulo, motivo: "o banco recusou" }));
+      continue;
+    }
+
+    await env.DB.prepare(
+      `INSERT INTO agent_assuntos (id, agent_id, titulo, falta, situacao, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(crypto.randomUUID(), agenteId, titulo, falta, situacao, agora, agora).run()
+      .then(() => r.guardou.push(`assunto: ${titulo}`))
+      .catch(() => r.recusou.push({ o_que: titulo, motivo: "o banco recusou" }));
+  }
   /* ── o elogio dele ──────────────────────────────────────────────────── */
   const elogio = limpo(g.elogio, 200);
   if (elogio) {
