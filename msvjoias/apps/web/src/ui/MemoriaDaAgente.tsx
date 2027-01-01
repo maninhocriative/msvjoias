@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, ChevronRight, Lock, Pencil, Plus, Trash2, Unlock } from "lucide-react";
-import { API_URL } from "../api/client";
+import { API_URL, apiFetch } from "../api/client";
 import { Badge, Button, Field, Input } from "../ds/primitives";
 
 /**
@@ -53,6 +53,34 @@ const NOME: Record<Gaveta, string> = {
 /** As gavetas que só abrem com a senha. */
 const PARTICULARES = new Set<Gaveta>(["diario", "sobreEle"]);
 
+/**
+ * Um item da lista: clicar abre, e os botões ficam embaixo quando aberto.
+ *
+ * Fica FORA do componente de propósito. Declarado dentro, ele ganha
+ * identidade nova a cada render -- e o React desmonta e remonta a lista
+ * inteira a cada tecla digitada no campo de cima. Era o segundo motivo da
+ * lentidão.
+ */
+function Item({ aberto, onAbrir, marcas, texto, acoes, particular }: {
+  aberto: boolean; onAbrir: () => void;
+  marcas: ReactNode; texto: string; acoes?: ReactNode; particular?: boolean;
+}) {
+  return (
+    <article className={`mem-item${particular ? " particular" : ""}${aberto ? " aberto" : ""}`}>
+      <button type="button" className="mem-item-cabeca" onClick={onAbrir}>
+        <span className="mem-item-seta">
+          {aberto ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+        </span>
+        <span className="mem-item-corpo">
+          <span className="mem-item-marcas">{marcas}</span>
+          <span className={aberto ? "mem-item-texto" : "mem-item-texto curto"}>{texto}</span>
+        </span>
+      </button>
+      {aberto && acoes ? <div className="mem-item-acoes">{acoes}</div> : null}
+    </article>
+  );
+}
+
 /** A senha fica só nesta aba do navegador, nunca gravada. */
 let senhaDaSessao = "";
 
@@ -67,15 +95,20 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
   const [senha, setSenha] = useState("");
   const [erroSenha, setErroSenha] = useState<string | null>(null);
 
+  /**
+   * Usa o `apiFetch` do sistema, e só acrescenta a senha.
+   *
+   * Eu tinha trocado por um `fetch` cru para poder pôr o cabeçalho da
+   * senha, e perdi junto a autenticação: este sistema manda `Bearer` do
+   * Supabase, não cookie. A tela passou a receber 401, o React tentava de
+   * novo três vezes, e ficava rodando -- foi o travamento que ele sentiu.
+   */
   const chamar = async (caminho: string, init?: RequestInit) => {
-    const r = await fetch(`${API_URL}${caminho}`, {
-      ...init,
-      credentials: "include",
-      headers: {
-        ...(init?.headers ?? {}),
-        ...(senhaDaSessao ? { "x-senha-particular": senhaDaSessao } : {}),
-      },
-    });
+    const headers = new Headers(init?.headers);
+    if (init?.body && !headers.has("content-type")) headers.set("content-type", "application/json");
+    if (senhaDaSessao) headers.set("x-senha-particular", senhaDaSessao);
+
+    const r = await apiFetch(`${API_URL}${caminho}`, { ...init, headers });
     const corpo = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error((corpo as any)?.error ?? `Falhou (${r.status})`);
     return corpo as Tudo;
@@ -85,6 +118,9 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
     queryKey: ["memoria", agenteId],
     queryFn: () => chamar(`/agentes/${agenteId}/memoria`),
     staleTime: 10_000,
+    /* Uma tentativa. Três com espera deixam a tela rodando por segundos
+     * quando a falha é de autorização, que não melhora tentando de novo. */
+    retry: 1,
   });
 
   const mexer = useMutation({
@@ -102,8 +138,8 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
 
   const destrancar = useMutation({
     mutationFn: async (s: string) => {
-      const r = await fetch(`${API_URL}/memoria/senha`, {
-        method: "POST", credentials: "include",
+      const r = await apiFetch(`${API_URL}/memoria/senha`, {
+        method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ senha: s }),
       });
@@ -157,32 +193,6 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
       "Isso é só de vocês dois e não volta depois de apagado. Confirma?",
     );
     if (seguir) mexer.mutate({ metodo: "DELETE", caminho: `/${gav}/${id}?confirmo=sim` });
-  };
-
-  /** Um item da lista: clicar abre, e os botões ficam embaixo quando aberto. */
-  const Item = ({ id, marcas, texto, acoes, particular }: {
-    id: string; marcas: React.ReactNode; texto: string;
-    acoes?: React.ReactNode; particular?: boolean;
-  }) => {
-    const estaAberto = aberto === id;
-    return (
-      <article className={`mem-item${particular ? " particular" : ""}${estaAberto ? " aberto" : ""}`}>
-        <button
-          type="button"
-          className="mem-item-cabeca"
-          onClick={() => setAberto(estaAberto ? null : id)}
-        >
-          <span className="mem-item-seta">
-            {estaAberto ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-          </span>
-          <span className="mem-item-corpo">
-            <span className="mem-item-marcas">{marcas}</span>
-            <span className={estaAberto ? "mem-item-texto" : "mem-item-texto curto"}>{texto}</span>
-          </span>
-        </button>
-        {estaAberto && acoes ? <div className="mem-item-acoes">{acoes}</div> : null}
-      </article>
-    );
   };
 
   return (
@@ -255,9 +265,7 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
               </form>
 
               {d.memorias.map((m) => (
-                <Item
-                  key={m.id}
-                  id={m.id}
+                <Item key={m.id} aberto={aberto === m.id} onAbrir={() => setAberto(aberto === m.id ? null : m.id)}
                   particular={m.particular}
                   texto={m.conteudo}
                   marcas={
@@ -307,8 +315,7 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
 
           {gaveta === "diario" ? (
             d.diario.length ? d.diario.map((l) => (
-              <Item
-                key={l.id} id={l.id} particular texto={l.texto}
+              <Item key={l.id} aberto={aberto === l.id} onAbrir={() => setAberto(aberto === l.id ? null : l.id)} particular texto={l.texto}
                 marcas={<>
                   <Badge tone="aviso"><Lock size={10} /> só de vocês</Badge>
                   <small>{String(l.created_at ?? "").slice(0, 10)}</small>
@@ -366,8 +373,7 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
               </form>
 
               {d.sobreEle.map((l) => (
-                <Item
-                  key={l.id} id={l.id} texto={l.texto}
+                <Item key={l.id} aberto={aberto === l.id} onAbrir={() => setAberto(aberto === l.id ? null : l.id)} texto={l.texto}
                   marcas={<>
                     <Badge tone="neutro">{l.tipo}</Badge>
                     <small>{l.como === "disse" ? "você disse" : "ela percebeu"}</small>
@@ -387,14 +393,14 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
 
           {gaveta === "resumos" ? (
             d.resumos.length ? d.resumos.map((r) => (
-              <Item key={r.id} id={r.id} texto={r.texto}
+              <Item key={r.id} aberto={aberto === r.id} onAbrir={() => setAberto(aberto === r.id ? null : r.id)} texto={r.texto}
                 marcas={<><Badge tone="neutro">{r.tipo}</Badge><small>{r.dia}</small></>} />
             )) : <p className="mem-vazio">Os resumos começam quando vocês voltarem a conversar.</p>
           ) : null}
 
           {gaveta === "evolucao" ? (
             d.evolucao.length ? d.evolucao.map((e) => (
-              <Item key={e.id} id={e.id} texto={`${e.titulo}${e.detalhe ? `\n${e.detalhe}` : ""}`}
+              <Item key={e.id} aberto={aberto === e.id} onAbrir={() => setAberto(aberto === e.id ? null : e.id)} texto={`${e.titulo}${e.detalhe ? `\n${e.detalhe}` : ""}`}
                 marcas={<Badge tone={e.tipo === "aprendi" ? "ok" : "aviso"}>{e.tipo.replace("_", " ")}</Badge>} />
             )) : <p className="mem-vazio">Nada falhou ainda — ou ela ainda não reparou.</p>
           ) : null}
