@@ -32,7 +32,10 @@ export function PaginaDoAgente({ a, onVoltar }: { a: Agente; onVoltar: () => voi
         <ArrowLeft size={15} /> Todos os agentes
       </button>
 
-      <section className="ag-secao">
+      <section className={a.fotoCorpo ? "ag-secao ag-cabeca-fundo" : "ag-secao"}>
+        {a.fotoCorpo ? (
+          <div className="ag-figura grande" aria-hidden><img alt="" src={a.fotoCorpo} /></div>
+        ) : null}
         <div className="ag-cabeca">
           <span className="ag-foto">
             {a.foto ? <img alt={a.nome} src={a.foto} /> : <Bot size={34} />}

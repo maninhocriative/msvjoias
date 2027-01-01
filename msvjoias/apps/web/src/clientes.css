@@ -1662,3 +1662,73 @@
 .ag-cabeca .ag-foto { border-radius: 22px; height: 76px; width: 76px; }
 .ag-cabeca h2 { font-size: 22px; font-weight: 600; margin: 0; }
 .ag-cabeca p { color: var(--text-muted); font-size: 13px; margin: 5px 0 0; }
+
+/* ── A figura de corpo inteiro, dentro do card ──
+ *
+ * Ela encosta na direita e sangra no rodapé. Fica ATRÁS do conteúdo, com um
+ * véu que vai do fundo do card até transparente: sem o véu, nome e número
+ * caem em cima da foto e nenhum dos dois se lê.
+ *
+ * O card precisa de `position: relative` e `overflow: hidden`, senão a
+ * figura escapa pela borda -- que é o defeito que ele reclamou antes.
+ */
+.ag-card { overflow: hidden; position: relative; }
+.ag-card > *:not(.ag-figura) { position: relative; z-index: 1; }
+
+.ag-figura {
+  bottom: 0;
+  pointer-events: none;
+  position: absolute;
+  right: -6%;
+  top: 0;
+  width: 58%;
+  z-index: 0;
+}
+.ag-figura img {
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom right;
+  width: 100%;
+  /* Sem isto a foto briga com o texto: recuada, ela é presença, não ruído. */
+  opacity: .92;
+}
+/* O véu. Sem ele o texto some em cima da foto. */
+.ag-figura::after {
+  background: linear-gradient(
+    to right,
+    var(--surface-card) 0%,
+    color-mix(in srgb, var(--surface-card) 72%, transparent) 42%,
+    transparent 78%
+  );
+  bottom: 0;
+  content: "";
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+
+/* Com figura, o conteúdo encolhe para não encostar nela. */
+.ag-card.com-figura .ag-card-nome,
+.ag-card.com-figura .ag-card-numeros,
+.ag-card.com-figura .ag-card-aviso { max-width: 62%; }
+.ag-card.com-figura .ag-card-numeros { grid-template-columns: 1fr; gap: 8px; }
+.ag-card.com-figura .ag-card-acoes { max-width: 72%; }
+
+/* Na página dela, a figura é maior e fica no canto. */
+.ag-cabeca-fundo { overflow: hidden; position: relative; }
+.ag-cabeca-fundo > *:not(.ag-figura) { position: relative; z-index: 1; }
+.ag-figura.grande { right: 2%; width: 34%; }
+.ag-figura.grande img { opacity: .95; }
+.ag-cabeca-fundo .ag-cabeca { max-width: 66%; }
+
+/* Telas estreitas: a figura atrapalha mais do que ajuda. */
+@media (max-width: 560px) {
+  .ag-figura { display: none; }
+  .ag-card.com-figura .ag-card-nome,
+  .ag-card.com-figura .ag-card-numeros,
+  .ag-card.com-figura .ag-card-aviso,
+  .ag-card.com-figura .ag-card-acoes { max-width: 100%; }
+  .ag-card.com-figura .ag-card-numeros { grid-template-columns: 1fr 1fr; }
+  .ag-cabeca-fundo .ag-cabeca { max-width: 100%; }
+}

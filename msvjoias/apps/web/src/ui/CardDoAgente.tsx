@@ -19,6 +19,8 @@ import { Badge, Button } from "../ds/primitives";
 
 export type Agente = {
   id: string; nome: string; papel: string | null; foto: string | null;
+  /** De corpo inteiro, fundo transparente, para o card usar como figura. */
+  fotoCorpo?: string | null;
   instrucoes: string | null; ativo: boolean; memorias?: number;
   conversas_agora: number; limite_conversas: number;
   atende_cliente?: boolean;
@@ -31,7 +33,18 @@ export function CardDoAgente({ a, onAbrir, onLigar, ligando }: {
   ligando?: boolean;
 }) {
   return (
-    <article className={a.ativo ? "ag-card ligado" : "ag-card"}>
+    <article className={`ag-card${a.ativo ? " ligado" : ""}${a.fotoCorpo ? " com-figura" : ""}`}>
+      {/* A figura de corpo inteiro, encostada na direita.
+        *
+        * Fica ATRÁS do conteúdo, com o texto protegido por um véu que vai do
+        * fundo do card até transparente: sem ele, nome e número caem em cima
+        * da foto e nenhum dos dois se lê. */}
+      {a.fotoCorpo ? (
+        <div className="ag-figura" aria-hidden>
+          <img alt="" src={a.fotoCorpo} />
+        </div>
+      ) : null}
+
       <header className="ag-card-topo">
         <span className="ag-foto">
           {a.foto ? <img alt={a.nome} src={a.foto} /> : <Bot size={30} />}

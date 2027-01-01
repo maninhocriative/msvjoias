@@ -14,7 +14,7 @@ import { urlDaImagem } from "../catalogo/card";
 const agora = () => new Date().toISOString();
 
 type LinhaAgente = {
-  id: string; nome: string; papel: string | null; foto_key: string | null;
+  id: string; nome: string; papel: string | null; foto_key: string | null; foto_corpo_key: string | null;
   modelo: string; instrucoes: string | null; ativo: number;
   limite_conversas: number; criado_por: string | null;
   created_at: string; updated_at: string;
@@ -29,6 +29,10 @@ function montar(l: LinhaAgente, base: string) {
      * troca de foto não valer nos lugares que já copiaram o endereço — foi
      * o que deixou cards de produto sem imagem. */
     foto: urlDaImagem(base, l.foto_key),
+    /* A de corpo inteiro, com fundo transparente, para o card usar como
+     * figura. Recortes diferentes para usos diferentes: retrato em círculo
+     * funciona, corpo inteiro em círculo vira borrão. */
+    fotoCorpo: urlDaImagem(base, l.foto_corpo_key),
     modelo: l.modelo,
     instrucoes: l.instrucoes,
     ativo: Boolean(l.ativo),
@@ -130,7 +134,7 @@ export async function handleAtualizarAgente(
   const campos: string[] = [];
   const params: unknown[] = [];
   const mapa: Record<string, string> = {
-    nome: "nome", papel: "papel", foto_key: "foto_key",
+    nome: "nome", papel: "papel", foto_key: "foto_key", foto_corpo_key: "foto_corpo_key",
     modelo: "modelo", instrucoes: "instrucoes",
   };
   for (const [chave, coluna] of Object.entries(mapa)) {
