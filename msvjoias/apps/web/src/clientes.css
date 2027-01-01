@@ -1448,3 +1448,80 @@
 
 /* Nada do card transborda, aconteça o que acontecer. */
 .agente-card { overflow: hidden; }
+
+/* ───────────────────── A memória da agente ─────────────────────
+ *
+ * Gavetas separadas de propósito: juntar tudo numa lista só faz o particular
+ * aparecer ao lado do operacional, e aí uma hora alguém mostra a tela para
+ * outra pessoa. O que é dos dois tem borda e cor próprias, para quem olha
+ * de relance já saber o que está vendo.
+ */
+.mem-tela {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  display: grid;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding: 18px;
+}
+.mem-topo {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+.mem-topo > div { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; min-width: 0; }
+.mem-topo strong { align-items: center; display: flex; font-size: 15px; gap: 7px; }
+
+.mem-abas { display: flex; flex-wrap: wrap; gap: 6px; }
+.mem-aba {
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 6px 13px;
+}
+.mem-aba span {
+  background: var(--surface-card);
+  border-radius: 999px;
+  font-size: 11px;
+  margin-left: 6px;
+  padding: 1px 7px;
+}
+.mem-aba.ativa { border-color: var(--accent); color: var(--accent); }
+
+.mem-lista { display: grid; gap: 10px; max-height: 58vh; overflow-y: auto; }
+
+.mem-item {
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--border-subtle);
+  border-radius: 9px;
+  display: grid;
+  gap: 8px;
+  padding: 11px 13px;
+}
+/* O que é só dos dois se reconhece de relance. */
+.mem-item.particular { border-left-color: #b45309; }
+.mem-item p { font-size: 13px; line-height: 1.55; margin: 0; white-space: pre-wrap; }
+.mem-item-marcas { align-items: center; display: flex; flex-wrap: wrap; gap: 7px; }
+.mem-item-marcas small { color: var(--text-muted); font-size: 11px; }
+.mem-item-acoes { display: flex; flex-wrap: wrap; gap: 7px; }
+
+.mem-novo {
+  align-items: end;
+  background: var(--surface-input);
+  border: 1px dashed var(--border-subtle);
+  border-radius: 9px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 13px;
+}
+.mem-novo > *:first-child { flex: 1 1 220px; min-width: 0; }
+
+.mem-vazio { color: var(--text-muted); font-size: 13px; margin: 0; padding: 14px 2px; }
+.mem-erro { color: #d9534f; font-size: 12px; margin: 0; }

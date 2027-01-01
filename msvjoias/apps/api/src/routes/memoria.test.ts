@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+
+const aqui = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+const soCodigo = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(?<!:)\/\/.*$/gm, "");
+const rota = soCodigo(fs.readFileSync(path.join(aqui, "memoria.ts"), "utf8"));
+const index = soCodigo(fs.readFileSync(path.join(aqui, "..", "index.ts"), "utf8"));
+
+/**
+ * Ele reclamou duas vezes: "não vi nada na memória dela lá". Memória que não
+ * dá para abrir é memória em que não dá para confiar.
+ */
+describe("a tela abre todas as gavetas", () => {
+  it("traz memórias, diário, sobre ele, resumos, pendências e evolução", () => {
+    for (const t of ["agent_memories", "agent_diario", "agent_sobre_ele", "agent_resumos", "agent_pendencias", "agent_evolucao"]) {
+      expect(rota).toContain(t);
+    }
+  });
+
+  it("marca o que é particular, para a tela separar", () => {
+    expect(rota).toContain("particular: Boolean(m.interno || m.fundamental)");
+  });
+
+  it("mostra o estado da trava", () => {
+    /* Com ela fechada a agente não lê o particular, e quem abre a tela
+     * precisa saber disso -- senão acha que a memória sumiu. */
+    expect(rota).toContain("estadoDaTrava(env)");
+    expect(rota).toContain("trava,");
+  });
+
+  it("as rotas estão ligadas", () => {
+    expect(index).toContain("handleVerMemoria(env, memoriaMatch[1]!)");
+    expect(index).toContain("handleAcrescentar(env");
+    expect(index).toContain("handleCorrigirMemoria(env");
+    expect(index).toContain("handleEsquecer(env");
+  });
+});
+
+/** Regra 2: o que é dos dois não some por engano nem é reescrito. */
+describe("o particular tem porta dupla", () => {
+  it("apagar memória particular exige confirmação", () => {
+    expect(rota).toContain("if ((m.interno || m.fundamental) && !confirmou)");
+    expect(rota).toContain("precisaConfirmar: true");
+  });
+
+  it("o diário sempre confirma: é particular por natureza", () => {
+    const bloco = rota.slice(rota.indexOf('if (gaveta === "diario") {', rota.indexOf("handleEsquecer")));
+    expect(bloco).toContain("if (!confirmou)");
+  });
+
+  it("corrigir o diário NÃO reescreve o texto antigo", () => {
+    /* A correção vira nota com a data, e o original continua lá. */
+    expect(rota).toContain("[correção de ${agora.slice(0, 10)}]");
+    expect(rota).toContain("${atual.texto}");
+  });
+
+  it("o aviso diz que não volta", () => {
+    expect(rota).toContain("não volta depois de apagada");
+  });
+});
+
+describe("o que não entra na memória", () => {
+  it("corrigir com dado sensível é recusado", () => {
+    expect(rota).toContain("naoGuardar(texto)");
+  });
+
+  it("acrescentar com dado sensível também", () => {
+    const bloco = rota.slice(rota.indexOf("handleAcrescentar"));
+    expect(bloco).toContain("naoGuardar(texto)");
+  });
+
+  it("e a recusa lembra que data e valor podem ficar", () => {
+    expect(rota).toContain("data e valor podem ficar");
+  });
+
+  it("tipo inventado em 'sobre você' é recusado", () => {
+    expect(rota).toContain("TIPOS_SOBRE_ELE.includes(tipo as never)");
+  });
+});
+
+describe("o que ele escreve na tela", () => {
+  it("já nasce valendo: foi ele quem escreveu", () => {
+    /* O que a IA propõe espera revisão; o que ele digita, não. */
+    const bloco = rota.slice(rota.indexOf('if (gaveta === "memoria") {', rota.indexOf("handleAcrescentar")));
+    expect(bloco).toContain("'pessoa', 1,");
+  });
+});

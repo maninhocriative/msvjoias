@@ -1,5 +1,6 @@
 import { MemoriasDoAgente } from "./MemoriasDoAgente";
 import { CerebroDoAgente } from "./CerebroDoAgente";
+import { MemoriaDaAgente } from "./MemoriaDaAgente";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, Camera, MessageSquare, Plus, Power, RefreshCw, Trash2 , BookOpen } from "lucide-react";
@@ -35,6 +36,9 @@ export function AgentesView() {
   const queryClient = useQueryClient();
   const [abriuForm, setAbriuForm] = useState(false);
   const [vendoMemorias, setVendoMemorias] = useState<{ id: string; nome: string } | null>(null);
+  /* A memória aberta por inteiro, com as gavetas. O `vendoMemorias` antigo
+   * abria só a lista crua; este abre a tela de verdade. */
+  const [abrindoMemoria, setAbrindoMemoria] = useState<{ id: string; nome: string } | null>(null);
   const [form, setForm] = useState({ nome: "", papel: "", modelo: "gpt-4.1-mini", instrucoes: "" });
   const [fotoKey, setFotoKey] = useState<string | null>(null);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
@@ -241,6 +245,14 @@ export function AgentesView() {
           </Card>
         ) : null}
 
+        {abrindoMemoria ? (
+          <MemoriaDaAgente
+            agenteId={abrindoMemoria.id}
+            nome={abrindoMemoria.nome}
+            onFechar={() => setAbrindoMemoria(null)}
+          />
+        ) : null}
+
         <div className="agentes-grade">
           {agentes.map((a) => (
             <article className={a.ativo ? "agente-card ligado" : "agente-card"} key={a.id}>
@@ -288,7 +300,7 @@ export function AgentesView() {
                 <Button
                   size="sm"
                   icon={<BookOpen size={14} />}
-                  onClick={() => setVendoMemorias({ id: a.id, nome: a.nome })}
+                  onClick={() => setAbrindoMemoria({ id: a.id, nome: a.nome })}
                 >
                   O que ela sabe
                 </Button>

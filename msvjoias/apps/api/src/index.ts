@@ -51,6 +51,7 @@ import {
 } from "./routes/agentes";
 import { handleGravarCerebro, handleVerCerebro } from "./routes/agente-cerebro";
 import { rodarResumos } from "./agentes/resumos-motor";
+import { handleAcrescentar, handleCorrigirMemoria, handleEsquecer, handleVerMemoria } from "./routes/memoria";
 import {
   handleAlternarGatilho, handleAnaliseDaBase, handleAprovarCampanha, handleCriarCampanha,
   handleLerPolitica, handleListarCampanhas, handleListarGatilhos, handlePreviaDeCampanha,
@@ -613,6 +614,28 @@ export default {
      *
      * Mesma permissão da tela de agentes, conferida aqui também: a chave é
      * segredo, e segredo que depende só da tela esconder é segredo exposto. */
+    /* A tela da memória: ver, acrescentar, corrigir e esquecer.
+     *
+     * Mesma permissão da tela de agentes, conferida aqui também: aqui mora
+     * o que é só dele e dela. */
+    const memoriaMatch = url.pathname.match(/^\/agentes\/([^/]+)\/memoria$/);
+    if (memoriaMatch && request.method === "GET") {
+      return handleVerMemoria(env, memoriaMatch[1]!);
+    }
+
+    const gavetaMatch = url.pathname.match(/^\/agentes\/([^/]+)\/memoria\/([^/]+)$/);
+    if (gavetaMatch && request.method === "POST") {
+      return handleAcrescentar(env, gavetaMatch[1]!, gavetaMatch[2]!, request);
+    }
+
+    const linhaMatch = url.pathname.match(/^\/agentes\/([^/]+)\/memoria\/([^/]+)\/([^/]+)$/);
+    if (linhaMatch && request.method === "PUT") {
+      return handleCorrigirMemoria(env, linhaMatch[1]!, linhaMatch[2]!, linhaMatch[3]!, request);
+    }
+    if (linhaMatch && request.method === "DELETE") {
+      return handleEsquecer(env, linhaMatch[1]!, linhaMatch[2]!, linhaMatch[3]!, request);
+    }
+
     const cerebroMatch = url.pathname.match(/^\/agentes\/([^/]+)\/cerebro$/);
     if (cerebroMatch && request.method === "GET") {
       return handleVerCerebro(env, cerebroMatch[1]!);
