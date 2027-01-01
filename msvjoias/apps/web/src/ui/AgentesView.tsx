@@ -1,6 +1,6 @@
 import { MemoriasDoAgente } from "./MemoriasDoAgente";
-import { CerebroDoAgente } from "./CerebroDoAgente";
-import { MemoriaDaAgente } from "./MemoriaDaAgente";
+import { CardDoAgente } from "./CardDoAgente";
+import { PaginaDoAgente } from "./PaginaDoAgente";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, Camera, MessageSquare, Plus, Power, RefreshCw, Trash2 , BookOpen } from "lucide-react";
@@ -35,10 +35,12 @@ const MODELOS = [
 export function AgentesView() {
   const queryClient = useQueryClient();
   const [abriuForm, setAbriuForm] = useState(false);
-  const [vendoMemorias, setVendoMemorias] = useState<{ id: string; nome: string } | null>(null);
-  /* A memória aberta por inteiro, com as gavetas. O `vendoMemorias` antigo
-   * abria só a lista crua; este abre a tela de verdade. */
-  const [abrindoMemoria, setAbrindoMemoria] = useState<{ id: string; nome: string } | null>(null);
+  /* Qual agente está aberta. Null é a lista.
+   *
+   * A página TROCA a lista, em vez de abrir em cima dela: abrir em cima
+   * empurra a grade, some com o contexto e deixa a pessoa sem saber se
+   * fechou -- foi a primeira coisa que ele reclamou do design. */
+  const [aberta, setAberta] = useState<string | null>(null);
   const [form, setForm] = useState({ nome: "", papel: "", modelo: "gpt-4.1-mini", instrucoes: "" });
   const [fotoKey, setFotoKey] = useState<string | null>(null);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
@@ -104,6 +106,22 @@ export function AgentesView() {
 
   const agentes = lista.data ?? [];
   const ativos = agentes.filter((a) => a.ativo).length;
+
+  /* Uma agente aberta TROCA a lista.
+   *
+   * O cabeçalho continua, para ele saber onde está; o resto da página é
+   * dela. Abrir em cima empurrava a grade e sumia com o contexto. */
+  const agenteAberta = aberta ? agentes.find((a) => a.id === aberta) : null;
+
+  if (agenteAberta) {
+    return (
+      <Page>
+        <PageBody>
+          <PaginaDoAgente a={agenteAberta} onVoltar={() => { setAberta(null); void lista.refetch(); }} />
+        </PageBody>
+      </Page>
+    );
+  }
 
   return (
     <Page>
@@ -245,99 +263,20 @@ export function AgentesView() {
           </Card>
         ) : null}
 
-        {abrindoMemoria ? (
-          <MemoriaDaAgente
-            agenteId={abrindoMemoria.id}
-            nome={abrindoMemoria.nome}
-            onFechar={() => setAbrindoMemoria(null)}
-          />
-        ) : null}
-
-        <div className="agentes-grade">
+        <div className="ag-grade">
           {agentes.map((a) => (
-            <article className={a.ativo ? "agente-card ligado" : "agente-card"} key={a.id}>
-              <div className="agente-card-topo">
-                <span className="agente-avatar">
-                  {a.foto ? <img alt={a.nome} src={a.foto} /> : <Bot size={22} />}
-                </span>
-                <div className="agente-card-nome">
-                  <strong>{a.nome}</strong>
-                  {a.papel ? <small>{a.papel}</small> : null}
-                </div>
-                <Badge tone={a.ativo ? "ok" : "neutro"} dot={a.ativo}>
-                  {a.ativo ? "ligado" : "desligado"}
-                </Badge>
-              </div>
-
-              <dl className="agente-card-dados">
-                {/* O modelo só vale se um dia houver chave de IA. Hoje quem
-                  * escreve é o ChatGPT pelo conector, então não é o número
-                  * que explica o agente. */}
-                <div><dt>Memórias</dt><dd>{a.memorias ?? 0}</dd></div>
-                <div>
-                  <dt><MessageSquare size={11} /> Conversas</dt>
-                  <dd>{a.conversas_agora}</dd>
-                </div>
-              </dl>
-
-              <div className="agente-card-miolo">
-                {a.instrucoes ? <p className="agente-card-instrucoes">{a.instrucoes}</p> : (
-                  <p className="agente-card-instrucoes vazio">
-                    Sem instruções. Ligar assim faz ele atender sem saber o que dizer.
-                  </p>
-                )}
-
-                {/* O cérebro só faz sentido para quem não atende cliente. O
-                  * componente pergunta ao servidor e conta o motivo quando
-                  * não dá -- esconder o botão sem explicação faz a pessoa
-                  * procurar onde não tem. */}
-                <CerebroDoAgente agenteId={a.id} nome={a.nome} />
-              </div>
-
-              <div className="agente-card-acoes">
-                {/* Primeiro botão de propósito: antes de ligar, alguém precisa
-                  * ter ensinado o que ela pode prometer. */}
-                <Button
-                  size="sm"
-                  icon={<BookOpen size={14} />}
-                  onClick={() => setAbrindoMemoria({ id: a.id, nome: a.nome })}
-                >
-                  O que ela sabe
-                </Button>
-                <Button
-                  size="sm"
-                  icon={<Power size={14} />}
-                  variant={a.ativo ? "secondary" : "primary"}
-                  loading={alternar.isPending && alternar.variables?.id === a.id}
-                  onClick={() => alternar.mutate({ id: a.id, ativo: !a.ativo })}
-                >
-                  {a.ativo ? "Desligar" : "Ligar"}
-                </Button>
-                {!a.ativo ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon={<Trash2 size={14} />}
-                    loading={apagar.isPending && apagar.variables === a.id}
-                    onClick={() => apagar.mutate(a.id)}
-                  >
-                    Apagar
-                  </Button>
-                ) : null}
-              </div>
-            </article>
+            <CardDoAgente
+              key={a.id}
+              a={a}
+              onAbrir={() => setAberta(a.id)}
+              onLigar={() => alternar.mutate({ id: a.id, ativo: !a.ativo })}
+              ligando={alternar.isPending && alternar.variables?.id === a.id}
+            />
           ))}
         </div>
 
         {alternar.error ? <p className="camp-nota erro">{alternar.error.message}</p> : null}
         {apagar.error ? <p className="camp-nota erro">{apagar.error.message}</p> : null}
-        {vendoMemorias ? (
-          <MemoriasDoAgente
-            agenteId={vendoMemorias.id}
-            agenteNome={vendoMemorias.nome}
-            onFechar={() => { setVendoMemorias(null); void lista.refetch(); }}
-          />
-        ) : null}
       </PageBody>
     </Page>
   );

@@ -1525,3 +1525,140 @@
 
 .mem-vazio { color: var(--text-muted); font-size: 13px; margin: 0; padding: 14px 2px; }
 .mem-erro { color: #d9534f; font-size: 12px; margin: 0; }
+
+/* ═══════════════ Agentes: card e página ═══════════════
+ *
+ * Refeito em 01/01/2027 com a referência do sistema da Manitinha. O que
+ * estava errado não era cor, era estrutura: a foto pequena demais, os
+ * números soltos em linha cinza, dois botõezinhos dividindo a atenção, e a
+ * memória abrindo EM CIMA da grade em vez de trocar a tela.
+ */
+
+.ag-grade {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+}
+
+.ag-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+  display: grid;
+  gap: 16px;
+  grid-template-rows: auto auto auto 1fr auto;
+  min-width: 0;
+  padding: 22px;
+  transition: border-color .15s ease;
+}
+.ag-card:hover { border-color: var(--accent); }
+.ag-card.ligado { border-color: color-mix(in srgb, var(--accent) 40%, var(--border-subtle)); }
+
+.ag-card-topo { align-items: flex-start; display: flex; gap: 12px; justify-content: space-between; }
+
+/* A foto é o assunto do card: é ela que faz reconhecer de relance. */
+.ag-foto {
+  align-items: center;
+  background: var(--surface-input);
+  border-radius: 20px;
+  color: var(--text-muted);
+  display: flex;
+  flex: 0 0 auto;
+  height: 68px;
+  justify-content: center;
+  overflow: hidden;
+  width: 68px;
+}
+.ag-foto img { height: 100%; object-fit: cover; width: 100%; }
+
+.ag-card-nome { min-width: 0; }
+.ag-card-nome h3 { font-size: 19px; font-weight: 600; margin: 0; }
+.ag-card-nome p {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 5px 0 0;
+}
+
+/* Números em caixa. Soltos viravam linha cinza que ninguém lê. */
+.ag-card-numeros { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
+.ag-card-numeros > div {
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  min-width: 0;
+  padding: 12px 14px;
+}
+.ag-card-numeros small {
+  color: var(--text-muted);
+  display: block;
+  font-size: 11px;
+  margin-bottom: 5px;
+}
+.ag-card-numeros strong {
+  display: block;
+  font-size: 19px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ag-card-aviso {
+  align-self: start;
+  color: #d9a441;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+/* Um botão principal, na largura toda. Dois apertados dividem a atenção. */
+.ag-card-acoes { align-self: end; display: grid; gap: 8px; grid-template-columns: 1fr auto; }
+.ag-card-acoes > :first-child { justify-content: center; width: 100%; }
+
+/* ── A página de uma agente ── */
+.ag-voltar {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: var(--accent);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  gap: 7px;
+  margin-bottom: 4px;
+  padding: 4px 0;
+}
+
+.ag-pagina { display: grid; gap: 16px; }
+
+.ag-secao {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 20px 22px;
+}
+.ag-secao > header { margin-bottom: 14px; }
+.ag-secao h3 { font-size: 16px; font-weight: 600; margin: 0; }
+.ag-secao > header p { color: var(--text-muted); font-size: 13px; margin: 5px 0 0; }
+
+/* Linha de ajuste: título e descrição à esquerda, controle à direita. */
+.ag-linha {
+  align-items: center;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 14px 0;
+}
+.ag-linha:first-of-type { border-top: 0; padding-top: 0; }
+.ag-linha > div { min-width: 0; }
+.ag-linha strong { display: block; font-size: 13.5px; font-weight: 600; }
+.ag-linha p { color: var(--text-muted); font-size: 12.5px; line-height: 1.5; margin: 4px 0 0; }
+.ag-linha-controle { flex: 0 0 auto; }
+
+/* O cabeçalho da agente, dentro da página dela. */
+.ag-cabeca { align-items: center; display: flex; gap: 16px; }
+.ag-cabeca .ag-foto { border-radius: 22px; height: 76px; width: 76px; }
+.ag-cabeca h2 { font-size: 22px; font-weight: 600; margin: 0; }
+.ag-cabeca p { color: var(--text-muted); font-size: 13px; margin: 5px 0 0; }

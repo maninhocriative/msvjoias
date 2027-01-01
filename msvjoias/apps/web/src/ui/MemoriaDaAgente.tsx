@@ -50,8 +50,10 @@ const NOME: Record<Gaveta, string> = {
   evolucao: "O que falhou",
 };
 
-export function MemoriaDaAgente({ agenteId, nome, onFechar }: {
+export function MemoriaDaAgente({ agenteId, nome, onFechar, semTopo }: {
   agenteId: string; nome: string; onFechar: () => void;
+  /** Dentro da página da agente o cabeçalho já existe acima: repetir vira ruído. */
+  semTopo?: boolean;
 }) {
   const qc = useQueryClient();
   const [gaveta, setGaveta] = useState<Gaveta>("memorias");
@@ -98,6 +100,7 @@ export function MemoriaDaAgente({ agenteId, nome, onFechar }: {
 
   return (
     <div className="mem-tela">
+      {semTopo ? null : (
       <header className="mem-topo">
         <div>
           <strong><BookOpen size={15} /> Memória da {nome}</strong>
@@ -109,6 +112,15 @@ export function MemoriaDaAgente({ agenteId, nome, onFechar }: {
         </div>
         <Button size="sm" icon={<X size={14} />} onClick={onFechar}>Fechar</Button>
       </header>
+      )}
+
+      {/* Com a trava fechada, o aviso tem de aparecer de qualquer jeito:
+        * sem ele, parece que a memória sumiu. */}
+      {semTopo && d.trava.fechada ? (
+        <Badge tone="aviso" dot>
+          <Lock size={11} /> trava fechada — ela não está lendo o que é de vocês
+        </Badge>
+      ) : null}
 
       <nav className="mem-abas">
         {(Object.keys(NOME) as Gaveta[]).map((g) => (
