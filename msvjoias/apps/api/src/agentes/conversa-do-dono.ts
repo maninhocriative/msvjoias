@@ -13,6 +13,8 @@ import { conferirRegistro } from "./registro-da-mel";
 import { comoAgirDaMel } from "./leitura-da-mel";
 import { esperaDe, fracionar } from "./fracionar";
 import { ESPACAMENTO, medirCarinho, quantoCarinho } from "./tratamento";
+import { decidir } from "./acoes-db";
+import { enfileirar } from "../envio/porta";
 
 type Entrada = { telefone: string; texto: string | null; deMim: boolean };
 
@@ -50,7 +52,27 @@ export async function responderAoDonoSePreciso(env: Env, mensagens: Entrada[]): 
 
   let resposta: { texto: string } | null = null;
 
-  if (comCerebro?.ia_ligada) {
+  /* O "sim" dele, conferido ANTES de ela pensar.
+   *
+   * Antes de tudo porque, se há uma prévia esperando, "pode" é resposta à
+   * prévia, não assunto novo -- mandar isso para a IA faria ela conversar
+   * sobre o "pode" em vez de executar.
+   *
+   * E cada recusa fica registrada. Sem isso, "o sistema não aceitou o meu
+   * sim" vira um mistério que ninguém investiga depois. */
+  const decisao = await decidir(env, dono.agenteId, ultima.texto!).catch(() => ({ decidiu: "nada_esperando" as const }));
+
+  if (decisao.decidiu === "pergunte") {
+    resposta = { texto: `${decisao.motivo}\n\n${decisao.previa}` };
+  } else if (decisao.decidiu === "cancelar") {
+    resposta = { texto: decisao.quantas > 1 ? "Ok, deixei tudo de lado." : "Ok, deixei de lado." };
+  } else if (decisao.decidiu === "confirmar") {
+    /* A execução em si vem na Parte 11. Por ora, confirma e conta -- melhor
+     * do que executar sem a tabela de níveis existir. */
+    resposta = { texto: `Confirmado: ${decisao.acoes.map((a) => a.titulo).join(", ")}.` };
+  }
+
+  if (!resposta && comCerebro?.ia_ligada) {
     const { comoAgir, conversa } = await comoAgirDaMel(env, dono, ultima.texto!);
     const pensou = await pensar(env, comCerebro, comoAgir, conversa);
 
@@ -108,18 +130,31 @@ export async function responderAoDonoSePreciso(env: Env, mensagens: Entrada[]): 
   const pedacos = fracionar(medido.texto);
   let atraso = 0;
 
+  /* Todos os pedaços carregam o MESMO bloco.
+   *
+   * É o que faz quatro pedaços de uma resposta contarem como uma mensagem
+   * nas travas. Sem isso, o fracionamento dispara a trava de rajada -- e foi
+   * exatamente o que desconectou o número em 31/12. */
+  const bloco = crypto.randomUUID();
+  let parou: string | null = null;
+
   for (const [i, pedaco] of pedacos.entries()) {
     atraso += esperaDe(pedaco, i);
-    const quando = new Date(Date.now() + atraso).toISOString();
-    await env.DB.prepare(
-      `INSERT INTO outbox_messages
-         (id, conversation_id, channel, to_channel_customer_id, message_type, body,
-          status, attempts, scheduled_for, created_at, updated_at)
-       VALUES (?, ?, 'whatsapp', ?, 'text', ?, 'pending', 0, ?, ?, ?)`,
-    ).bind(
-      crypto.randomUUID(), conversaId, ultima.telefone, pedaco, quando, agora, agora,
-    ).run();
+    const r = await enfileirar(env, {
+      conversaId,
+      telefone: ultima.telefone,
+      texto: pedaco,
+      origem: "agente",
+      bloco,
+      interna: true,
+      /* Cada pedaço com o seu horário: é o que faz o "digitando" aparecer no
+       * intervalo, em vez de os quatro saírem no mesmo instante. */
+      quando: new Date(Date.now() + atraso),
+    });
+    if (!r.enfileirou) { parou = r.motivo; break; }
   }
+
+  if (parou) console.log(`[mel] não mandei: ${parou}`);
 
   console.log(`[dono] ${dono.agenteNome} respondeu ao dono`);
 }

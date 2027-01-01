@@ -10,6 +10,7 @@ import type { Env } from "../types";
 import { jsonResponse } from "../http/cors";
 import { apresentacao, textoDeIdentidade, comoTexto, lembrar, memoriasAtivas } from "../agentes/memoria";
 import { fichaComoTexto, fichaDe, pendenciasDe } from "../agentes/ficha-db";
+import { conferirLinha, recibo, type FichaTipo, type Quem } from "../agentes/ficha";
 
 type Agente = {
   id: string; nome: string; papel: string | null;
@@ -121,7 +122,12 @@ async function montarResposta(
 
 export async function handleAnotarNaMemoria(
   env: Env,
-  pedido: { conteudo: string; tipo: "aprendizado" | "cliente"; conversaId: string | null; quem: string },
+  pedido: {
+    conteudo: string; tipo: "aprendizado" | "cliente"; conversaId: string | null; quem: string;
+    /* A ficha: o que foi combinado, e QUEM disse. */
+    ficha_tipo?: string | null; quem_disse?: string | null;
+    mensagem_id?: string | null; substitui?: string | null;
+  },
 ): Promise<Response> {
   if (pedido.tipo === "cliente" && !pedido.conversaId) {
     return jsonResponse({ error: "Para memória de cliente, informe conversa_id." }, { status: 400 });
@@ -134,6 +140,27 @@ export async function handleAnotarNaMemoria(
 
   const agente = await acharAgente(env, null);
 
+  /* A TRAVA DA FICHA.
+   *
+   * `combinado` e `decisao` só nascem da boca da loja. Vindo do cliente ou
+   * de dedução da agente, o servidor recusa -- senão bastaria o cliente
+   * afirmar "você me prometeu 20%" para aquilo virar promessa da loja.
+   *
+   * Ficava escrita e sem chamador desde 31/12: a ficha existia no banco e
+   * nada conferia o que entrava nela. */
+  const temFicha = Boolean(pedido.ficha_tipo || pedido.quem_disse);
+  if (temFicha) {
+    const v = conferirLinha({
+      texto: pedido.conteudo,
+      ficha_tipo: (pedido.ficha_tipo ?? "sobre") as FichaTipo,
+      quem_disse: (pedido.quem_disse ?? "conclusao") as Quem,
+      customer_id: customerId,
+      mensagem_id: pedido.mensagem_id ?? null,
+      substitui: pedido.substitui ?? null,
+    });
+    if (!v.aceita) return jsonResponse({ error: v.motivo, code: "FICHA_RECUSADA" }, { status: 422 });
+  }
+
   try {
     const r = await lembrar(env, {
       agentId: agente?.id ?? null,
@@ -144,9 +171,37 @@ export async function handleAnotarNaMemoria(
       criadoPor: pedido.quem,
     });
 
+    /* Correção não apaga: a linha antiga vira história, com as duas datas. */
+    if (temFicha) {
+      const agora = new Date().toISOString();
+      await env.DB.prepare(
+        "UPDATE agent_memories SET ficha_tipo = ?, quem_disse = ?, mensagem_id = ?, substitui = ? WHERE id = ?",
+      ).bind(
+        pedido.ficha_tipo ?? "sobre", pedido.quem_disse ?? "conclusao",
+        pedido.mensagem_id ?? null, pedido.substitui ?? null, r.id,
+      ).run();
+
+      if (pedido.substitui) {
+        await env.DB.prepare(
+          "UPDATE agent_memories SET trocada_em = ? WHERE id = ? AND trocada_em IS NULL",
+        ).bind(agora, pedido.substitui).run();
+      }
+    }
+
     return jsonResponse({
       ok: true,
       id: r.id,
+      ...(temFicha ? {
+        /* O RECIBO: o que foi anotado, palavra por palavra. Nada entra na
+         * memória sem ele poder ver. */
+        recibo: recibo([{
+          texto: pedido.conteudo,
+          ficha_tipo: (pedido.ficha_tipo ?? "sobre") as FichaTipo,
+          quem_disse: (pedido.quem_disse ?? "conclusao") as Quem,
+          customer_id: customerId,
+          substitui: pedido.substitui ?? null,
+        }], () => "este cliente"),
+      } : {}),
       aviso: "Anotado, mas ainda NÃO vale: espera revisão na tela de Agentes IA.",
     });
   } catch (erro) {

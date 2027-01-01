@@ -36,6 +36,23 @@ export type Pedido = {
   payloadJson?: string | null;
   /** Já sai com este id, quando quem chamou precisa saber qual é antes. */
   outboxId?: string;
+  /**
+   * Os pedaços de UMA resposta carregam o mesmo bloco.
+   *
+   * Sem isto, o fracionamento de 31/12 multiplicava linhas na fila e a
+   * trava de rajada entendia disparo -- foi o que desconectou o número.
+   */
+  bloco?: string | null;
+  /** A conversa é a interna, dele com a agente? */
+  interna?: boolean;
+  /**
+   * Quando esta mensagem deve sair. Vazio é agora.
+   *
+   * É o que dá ritmo aos pedaços de uma resposta: cada um com o seu horário,
+   * e o gateway mostra "digitando" no intervalo. Sem isto, os quatro pedaços
+   * saem no mesmo instante -- que é o oposto de parecer gente.
+   */
+  quando?: Date | null;
 };
 
 export type Resultado =
@@ -57,6 +74,18 @@ const RAJADA_EM_10_MIN = 5;
 
 /** Quantas vezes o mesmo assunto pode ir para o mesmo contato por dia. */
 const REPETICOES_POR_DIA = 2;
+
+/**
+ * Quantas RESPOSTAS seguidas ela manda ao dono sem ele responder.
+ *
+ * O medo dele, dito com todas as letras: com mais independência, o que
+ * impede ela de falar sozinha comigo? Isto. Mandou e ele não respondeu, ela
+ * para -- e quem conta são blocos, não pedaços.
+ *
+ * Vale para a conversa interna, que NÃO tem os outros tetos: ali o risco não
+ * é banimento da Meta, é ela falar no vazio.
+ */
+const SEGUIDAS_SEM_RESPOSTA = 3;
 
 /** O que uma pessoa digitou não espera horário nem teto. */
 const AUTOMATICAS: Origem[] = ["agente", "aviso", "campanha", "rotina"];
@@ -84,22 +113,37 @@ export async function enfileirar(
     return { enfileirou: false, motivo: "mensagem vazia" };
   }
 
-  if (ehAutomatica(pedido.origem)) {
+  /* A conversa dele com a agente segue outra regra.
+   *
+   * As travas de horário, teto e rajada existem contra BANIMENTO, e
+   * banimento vem de mandar em rajada para desconhecido. Ele é contato
+   * salvo, que responde; conversar com ele de madrugada não é o padrão que a
+   * Meta pune. Aplicar aquelas travas aqui foi o que cortou a conversa dos
+   * dois e desconectou o número.
+   *
+   * O risco dele é outro -- ela falar sozinha -- e tem trava própria. */
+  if (pedido.interna) {
+    const recusa = await conferirInterna(env, pedido, agora);
+    if (recusa) return { enfileirou: false, motivo: recusa };
+  } else if (ehAutomatica(pedido.origem)) {
     const recusa = await conferirAutomatica(env, pedido, texto, agora);
     if (recusa) return { enfileirou: false, motivo: recusa };
   }
 
   const id = pedido.outboxId ?? crypto.randomUUID();
   const iso = agora.toISOString();
+  /* A hora de sair pode ser no futuro; a de criação é sempre agora. */
+  const sai = (pedido.quando ?? agora).toISOString();
 
   await env.DB.prepare(
     `INSERT INTO outbox_messages
        (id, conversation_id, channel, to_channel_customer_id, message_type, body,
-        payload_json, origem, status, attempts, scheduled_for, created_at, updated_at)
-     VALUES (?, ?, 'whatsapp', ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?)`,
+        payload_json, origem, bloco, status, attempts, scheduled_for, created_at, updated_at)
+     VALUES (?, ?, 'whatsapp', ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?)`,
   ).bind(
     id, pedido.conversaId, pedido.telefone, pedido.tipo ?? "text",
-    texto || null, pedido.payloadJson ?? null, pedido.origem, iso, iso, iso,
+    texto || null, pedido.payloadJson ?? null, pedido.origem,
+    pedido.bloco ?? null, sai, iso, iso,
   ).run();
 
   return { enfileirou: true, outboxId: id };
@@ -119,10 +163,14 @@ async function conferirAutomatica(
   const diaAtras = new Date(agora.getTime() - 24 * 60 * 60_000).toISOString();
   const dezMinutos = new Date(agora.getTime() - 10 * 60_000).toISOString();
 
-  /* Rajada, somando TODAS as origens: o WhatsApp vê o número, não sabe
-   * qual parte do nosso código mandou. */
+  /* Rajada, somando TODAS as origens: o WhatsApp vê o número, não sabe qual
+   * parte do nosso código mandou.
+   *
+   * Conta BLOCO, não pedaço. Uma resposta fracionada em quatro é uma
+   * mensagem, não quatro -- contar pedaço foi o que desconectou o número em
+   * 31/12, quando o fracionamento e esta trava se encontraram. */
   const naRajada = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM outbox_messages
+    `SELECT COUNT(DISTINCT COALESCE(bloco, id)) AS n FROM outbox_messages
       WHERE created_at >= ? AND COALESCE(origem,'') != 'pessoa'`,
   ).bind(dezMinutos).first<{ n: number }>();
 
@@ -153,6 +201,44 @@ async function conferirAutomatica(
   const iguais = (jaFoi ?? []).filter((m) => mesmoAssunto(m.body, texto)).length;
   if (iguais >= REPETICOES_POR_DIA) {
     return `já mandei isto ${iguais} vezes para este contato hoje`;
+  }
+
+  return null;
+}
+
+
+/**
+ * A trava da conversa dele com a agente: ela não fala no vazio.
+ *
+ * Conta BLOCOS dela desde a última mensagem dele. Três blocos sem resposta e
+ * ela para — o que vier depois espera ele voltar.
+ *
+ * É a resposta ao medo que ele me disse: *"com mais independência, o que
+ * impede ela de disparar para mim?"*. Isto impede, e sem custar o
+ * pareamento, que é o que a trava de banimento custava.
+ */
+async function conferirInterna(
+  env: Env, pedido: Pedido, agora: Date,
+): Promise<string | null> {
+  /* O que uma pessoa digitou na tela nunca é barrado. */
+  if (pedido.origem === "pessoa") return null;
+
+  const ultimaDele = await env.DB.prepare(
+    `SELECT created_at FROM messages
+      WHERE conversation_id = ? AND direction = 'inbound'
+      ORDER BY created_at DESC LIMIT 1`,
+  ).bind(pedido.conversaId).first<{ created_at: string }>().catch(() => null);
+
+  /* Sem mensagem dele nenhuma, não há conversa para continuar. */
+  const desde = ultimaDele?.created_at ?? new Date(agora.getTime() - 24 * 3_600_000).toISOString();
+
+  const dela = await env.DB.prepare(
+    `SELECT COUNT(DISTINCT COALESCE(bloco, id)) AS n FROM outbox_messages
+      WHERE conversation_id = ? AND created_at > ? AND COALESCE(origem,'') != 'pessoa'`,
+  ).bind(pedido.conversaId, desde).first<{ n: number }>();
+
+  if (Number(dela?.n ?? 0) >= SEGUIDAS_SEM_RESPOSTA) {
+    return `já mandei ${dela!.n} vezes sem resposta dele; espero ele voltar`;
   }
 
   return null;

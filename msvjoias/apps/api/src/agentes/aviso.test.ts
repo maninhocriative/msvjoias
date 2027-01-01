@@ -65,9 +65,11 @@ describe("travas do aviso automático", () => {
   });
 
   it("o aviso entra na fila comum, nunca sai direto", () => {
-    /* É na fila que estão o "digitando", o intervalo e o teto que protegem
-     * o número. Aviso que fura a fila é o padrão que o WhatsApp reconhece. */
-    expect(fonte).toContain("INSERT INTO outbox_messages");
-    expect(fonte).not.toMatch(/fetch\([^)]*gateway/i);
+    /* Agora pela PORTA ÚNICA, que é onde moram o horário, o teto e a
+     * rajada. Antes cada caminho tinha as travas que o autor lembrou de
+     * pôr, e foi por um desses buracos que saíram dez avisos de madrugada. */
+    expect(fonte).toContain("enfileirar(env, {");
+    expect(fonte).toContain(`origem: "aviso"`);
+    expect(fonte).not.toContain("INSERT INTO outbox_messages");
   });
 });
