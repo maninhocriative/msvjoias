@@ -14,7 +14,7 @@
 import type { Env } from "../types";
 import { jsonResponse } from "../http/cors";
 import { FICHA_TIPOS, QUEM, naoGuardar } from "../agentes/ficha";
-import { TIPOS_SOBRE_ELE } from "../agentes/guardar";
+import { SITUACOES, TIPOS_SOBRE_ELE } from "../agentes/guardar";
 import { estadoDaTrava } from "../agentes/trava-do-dono";
 import { conferir, definir, temSenha } from "../agentes/senha-particular";
 
@@ -41,7 +41,7 @@ export async function handleVerMemoria(env: Env, agenteId: string, request?: Req
 
   const trava = await estadoDaTrava(env).catch(() => ({ fechada: false, motivo: null, desde: null }));
 
-  const [memorias, diario, sobreEle, resumos, pendencias, evolucao] = await Promise.all([
+  const [memorias, diario, sobreEle, resumos, pendencias, evolucao, assuntos] = await Promise.all([
     env.DB.prepare(
       `SELECT id, tipo, conteudo, customer_id, origem, revisado, interno, fundamental,
               ficha_tipo, quem_disse, trocada_em, created_at
@@ -63,6 +63,11 @@ export async function handleVerMemoria(env: Env, agenteId: string, request?: Req
     ).all<any>(),
     env.DB.prepare(
       "SELECT id, tipo, titulo, detalhe, licao, resolvido, created_at FROM agent_evolucao WHERE agent_id = ? ORDER BY resolvido, created_at DESC LIMIT 50",
+    ).bind(agenteId).all<any>(),
+    /* O que atravessa dias. Ele precisa poder ver e corrigir: assunto
+     * errado guiando a conversa é pior do que assunto nenhum. */
+    env.DB.prepare(
+      "SELECT id, titulo, falta, situacao, created_at, updated_at FROM agent_assuntos WHERE agent_id = ? ORDER BY situacao, updated_at DESC LIMIT 50",
     ).bind(agenteId).all<any>(),
   ]);
 
@@ -94,6 +99,7 @@ export async function handleVerMemoria(env: Env, agenteId: string, request?: Req
     resumos: resumos.results ?? [],
     pendencias: pendencias.results ?? [],
     evolucao: evolucao.results ?? [],
+    assuntos: assuntos.results ?? [],
     tipos: {
       sobreEle: TIPOS_SOBRE_ELE,
       ficha: Object.entries(FICHA_TIPOS).map(([id, nome]) => ({ id, nome })),
@@ -153,6 +159,27 @@ export async function handleCorrigirMemoria(
     return handleVerMemoria(env, agenteId);
   }
 
+  /* O assunto é o que GUIA a conversa dela: enquanto estiver aberto, ela
+   * lê toda vez. Assunto errado guiando é pior que assunto nenhum, então
+   * ele corrige o título, o que falta, e FECHA quando acabou. */
+  if (gaveta === "assunto") {
+    const sets: string[] = [];
+    const valores: string[] = [];
+    if (texto) { sets.push("titulo = ?"); valores.push(texto.slice(0, 80)); }
+    if (typeof corpo.falta === "string") {
+      sets.push("falta = ?"); valores.push(String(corpo.falta).trim().slice(0, 200));
+    }
+    if (typeof corpo.situacao === "string" && SITUACOES.includes(corpo.situacao)) {
+      sets.push("situacao = ?"); valores.push(corpo.situacao);
+    }
+    if (!sets.length) return jsonResponse({ error: "Nada para mudar." }, { status: 400 });
+
+    const r = await env.DB.prepare(
+      `UPDATE agent_assuntos SET ${sets.join(", ")}, updated_at = ? WHERE id = ? AND agent_id = ?`,
+    ).bind(...valores, agora, linhaId, agenteId).run();
+    if (!r.meta?.changes) return jsonResponse({ error: "Não achei esse assunto." }, { status: 404 });
+    return handleVerMemoria(env, agenteId);
+  }
   if (gaveta === "resumo") {
     if (!texto) return jsonResponse({ error: "Diga o texto do resumo." }, { status: 400 });
     await env.DB.prepare("UPDATE agent_resumos SET texto = ? WHERE id = ?").bind(texto, linhaId).run();
@@ -204,7 +231,7 @@ export async function handleEsquecer(
     return handleVerMemoria(env, agenteId);
   }
 
-  const tabela = { "sobre-ele": "agent_sobre_ele", resumo: "agent_resumos", pendencia: "agent_pendencias" }[gaveta];
+  const tabela = { "sobre-ele": "agent_sobre_ele", resumo: "agent_resumos", pendencia: "agent_pendencias", assunto: "agent_assuntos" }[gaveta];
   if (!tabela) return jsonResponse({ error: `Gaveta desconhecida: ${gaveta}` }, { status: 400 });
 
   await env.DB.prepare(`DELETE FROM ${tabela} WHERE id = ?`).bind(linhaId).run();

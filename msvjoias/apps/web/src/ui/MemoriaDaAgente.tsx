@@ -28,6 +28,7 @@ type Linha = { id: string; texto: string; created_at?: string };
 type SobreEle = Linha & { tipo: string; como: string };
 type Resumo = { id: string; tipo: string; dia: string; texto: string };
 type Evolucao = { id: string; tipo: string; titulo: string; detalhe: string | null; resolvido: number };
+type Assunto = { id: string; titulo: string; falta: string | null; situacao: string; updated_at: string };
 
 type Tudo = {
   agente: { id: string; nome: string };
@@ -38,15 +39,17 @@ type Tudo = {
   sobreEle: SobreEle[];
   resumos: Resumo[];
   evolucao: Evolucao[];
+  assuntos: Assunto[];
   tipos: { sobreEle: string[] };
 };
 
-type Gaveta = "memorias" | "diario" | "sobreEle" | "resumos" | "evolucao";
+type Gaveta = "memorias" | "diario" | "sobreEle" | "assuntos" | "resumos" | "evolucao";
 
 const NOME: Record<Gaveta, string> = {
   memorias: "O que ela sabe",
   diario: "Diário de vocês",
   sobreEle: "Sobre você",
+  assuntos: "O que está andando",
   resumos: "Dias e semanas",
   evolucao: "O que falhou",
 };
@@ -209,6 +212,7 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
   const quantos: Record<Gaveta, number> = {
     memorias: d.memorias.length, diario: d.diario.length,
     sobreEle: d.sobreEle.length, resumos: d.resumos.length,
+    assuntos: (d.assuntos ?? []).filter((a) => a.situacao === "aberto").length,
     evolucao: d.evolucao.filter((e) => !e.resolvido).length,
   };
 
@@ -491,6 +495,43 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
             </>
           ) : null}
 
+          {/* O assunto aberto entra na leitura dela TODA VEZ. Por isso o
+              botão principal aqui é FECHAR, e não esquecer: assunto velho
+              aberto guia a conversa para onde ninguém mais está. */}
+          {gaveta === "assuntos" ? (
+            (d.assuntos ?? []).length ? (d.assuntos ?? []).map((a) => (
+              <Item
+                key={a.id}
+                aberto={aberto === a.id}
+                onAbrir={() => setAberto(aberto === a.id ? null : a.id)}
+                texto={`${a.titulo}${a.falta ? `\nFalta: ${a.falta}` : ""}`}
+                marcas={<>
+                  <Badge tone={a.situacao === "aberto" ? "destaque" : "neutro"}>
+                    {a.situacao === "aberto" ? "andando" : a.situacao}
+                  </Badge>
+                  <small>mexido em {String(a.updated_at).slice(0, 10)}</small>
+                </>}
+                acoes={
+                  <div className="mem-botoes">
+                    {a.situacao === "aberto" ? (
+                      <Button
+                        size="sm"
+                        icon={<Check size={13} />}
+                        onClick={() => mexer.mutate({
+                          metodo: "PUT", caminho: `/assunto/${a.id}`, corpo: { situacao: "concluido" },
+                        })}
+                      >
+                        Já acabou
+                      </Button>
+                    ) : null}
+                    <Button size="sm" icon={<Trash2 size={13} />} onClick={() => esquecer("assunto", a.id, false)}>
+                      Esquecer
+                    </Button>
+                  </div>
+                }
+              />
+            )) : <p className="mem-vazio">Nada atravessando os dias agora. Quando algo voltar em mais de uma conversa, ela anota aqui.</p>
+          ) : null}
           {gaveta === "resumos" ? (
             d.resumos.length ? d.resumos.map((r) => (
               <Item key={r.id} aberto={aberto === r.id} onAbrir={() => setAberto(aberto === r.id ? null : r.id)} texto={r.texto}

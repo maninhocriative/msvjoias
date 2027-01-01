@@ -147,3 +147,38 @@ describe("o particular tem senha", () => {
     expect(idx).toContain('url.pathname === "/memoria/senha"');
   });
 });
+
+/**
+ * A gaveta dos assuntos.
+ *
+ * O assunto aberto entra na leitura dela TODA VEZ. Por isso a tela precisa
+ * deixar fechar, não só apagar: assunto velho aberto guia a conversa para
+ * onde ninguém mais está.
+ */
+describe("o que está andando", () => {
+  it("a tela recebe os assuntos", () => {
+    expect(rota).toContain("agent_assuntos");
+    expect(rota).toContain("assuntos: assuntos.results ?? []");
+  });
+
+  it("dá para corrigir o título, o que falta e fechar", () => {
+    expect(rota).toContain('gaveta === "assunto"');
+    expect(rota).toContain("titulo = ?");
+    expect(rota).toContain("falta = ?");
+    expect(rota).toContain("situacao = ?");
+  });
+
+  /* Situação livre deixaria "terminado", "fechado", "ok" entrarem e a
+   * consulta por 'aberto' pararia de achar o que ainda está andando. */
+  it("só aceita as três situações que o banco conhece", () => {
+    expect(rota).toContain("SITUACOES.includes(corpo.situacao)");
+  });
+
+  it("não deixa mexer em assunto de outra agente", () => {
+    expect(rota).toContain("WHERE id = ? AND agent_id = ?");
+  });
+
+  it("esquecer também alcança a gaveta nova", () => {
+    expect(rota).toContain('assunto: "agent_assuntos"');
+  });
+});
