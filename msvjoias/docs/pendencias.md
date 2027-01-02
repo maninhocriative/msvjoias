@@ -5,6 +5,29 @@ Ordem dentro de cada bloco = ordem sugerida de execução.
 
 ---
 
+## É SEGURO CONECTAR O NÚMERO? — conferido em 02/01/2027
+
+Ele disse: *"Eu nem conectei o número ontem, com medo de ter algum erro."*
+Medo justo. Então foi medido, não suposto:
+
+| O que poderia disparar | Estado conferido |
+|---|---|
+| Fila de envio | **0 pendentes.** 15 falhadas e 33 enviadas, e o gateway só puxa `status = pending` — falhada NÃO é retentada |
+| Campanhas | **Nenhuma cadastrada.** O motor roda a cada 5 min, mas sem campanha aprovada não há alvo |
+| Supervisora (a dos dez avisos) | teto de **6 por dia**, 1h de silêncio, só das 8h às 21h, e não repete assunto — a contagem vem do banco |
+| O instante da conexão | só grava uma linha em `whatsapp_connection_log`. Não envia nada |
+| Caminhos de envio | **um só.** `INSERT INTO outbox_messages` existe em 1 arquivo: `envio/porta.ts` |
+
+**Conclusão honesta:** nada sai sozinho no momento em que o número conectar.
+O que NÃO foi provado é o caminho de envio funcionando de verdade — com o
+número desconectado, a porta única nunca entregou uma mensagem. O primeiro
+envio depois de parear tem de ser **um, para o número dele**, e observado.
+
+Risco que fica anotado: o teto da política é **60/dia** para uma base em que
+2.005 de 2.007 contatos estão frios há +90 dias. Rever antes da 1ª campanha.
+
+---
+
 ## AMANHÃ, ANTES DE QUALQUER COISA
 
 - [ ] **Perguntar a ele se a gaveta particular abriu.** Agentes → Mel →
@@ -31,14 +54,25 @@ tentar conectar sem ele mandar. Quando for:
 
 ---
 
-## 1. Campanhas — falta o worker de envio
+## 1. Campanhas — o motor EXISTE e está ligado ao cron
 
-A tela e o conector estão prontos (27/12). O que falta é quem tira as
-campanhas aprovadas da fila e entrega ao gateway.
+**Esta seção dizia que o worker não existia. Estava errada, e errada do jeito
+perigoso:** `rodarCampanhas` roda a cada 5 minutos, um alvo por ciclo,
+chamado em `index.ts`, dentro do `scheduled`. Conferido em 02/01 lendo o cron.
 
-- [ ] Worker que respeita: teto da campanha, teto global da política, janela
-      de horário e o ritmo do próprio gateway
-- [ ] Fazer DEPOIS de parear o chip da ACIUM, para nada sair pelo número errado
+Por que não aconteceu nada até agora: **não há nenhuma campanha cadastrada**
+(um `SELECT` em `campaigns` volta vazio, conferido em produção). No dia em
+que houver uma aprovada com alvos `previsto`, ela começa a sair sozinha.
+
+A política em produção hoje: teto de **60 por dia**, das **9h às 20h**, de
+segunda a sábado, intervalo mínimo de **30 dias** por pessoa.
+
+- [ ] Rever o teto de 60/dia ANTES da primeira campanha: a base é fria, e 60
+      por dia num número recém-restrito é alto
+- [ ] Conferir que o motor grava em `marketing_contacts` a cada envio — é o
+      que faz a regra de frequência valer ENTRE campanhas
+- [ ] Substituir `{{primeiro_nome}}` no texto
+- [ ] Campanha com `product_sku` sai como CARD, pelo mesmo caminho do painel
 - [ ] Gravar em `marketing_contacts` a cada envio — é o que faz a regra de
       frequência valer entre campanhas
 - [ ] Substituir `{{primeiro_nome}}` no texto
