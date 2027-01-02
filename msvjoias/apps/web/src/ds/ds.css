@@ -41,6 +41,19 @@
   gap: 14px;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
 }
+/* A COR CLASSIFICA, NAO DECORA.
+
+   Olhando o CRM do escritorio dele (bentesramoscrm.com.br) em 02/01, a
+   diferenca que mais pesa nao e acabamento: e que la CADA numero tem a
+   cor do que ele significa -- cinza total, azul andamento, ambar
+   suspenso, verde ganho, vermelho perdido -- com faixa no topo e o numero
+   GRANDE na propria cor.
+
+   Aqui o tom ja existia e so pintava o ICONE; o numero ficava branco e
+   pequeno. Resultado: tudo com o mesmo peso, e nada saltando. Quando tudo
+   tem a mesma cor, a pessoa tem de LER para saber o que e urgente.
+
+   Agora o tom pinta a faixa e o numero. Sem tom, segue neutro. */
 .ds-stat {
   align-items: center;
   background: var(--surface-card);
@@ -49,8 +62,31 @@
   box-shadow: var(--shadow-card);
   display: flex;
   gap: 13px;
-  padding: 16px 18px;
+  overflow: hidden;
+  padding: 15px 18px;
+  position: relative;
 }
+
+/* a faixa fina que marca o tom, como no CRM do escritorio */
+.ds-stat::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+  background: var(--border-default);
+}
+.ds-stat[data-tone="ok"]::before { background: var(--success); }
+.ds-stat[data-tone="aviso"]::before { background: var(--warning); }
+.ds-stat[data-tone="erro"]::before { background: var(--danger); }
+.ds-stat[data-tone="destaque"]::before { background: var(--accent); }
+.ds-stat[data-tone="info"]::before { background: var(--info); }
+
+/* e o numero na cor do que ele quer dizer */
+.ds-stat[data-tone="ok"] .ds-stat-value { color: var(--success); }
+.ds-stat[data-tone="aviso"] .ds-stat-value { color: var(--warning); }
+.ds-stat[data-tone="erro"] .ds-stat-value { color: var(--danger); }
+.ds-stat[data-tone="destaque"] .ds-stat-value { color: var(--accent-text); }
+.ds-stat[data-tone="info"] .ds-stat-value { color: var(--info); }
 .ds-stat-icon {
   align-items: center;
   background: var(--surface-input);
@@ -66,6 +102,7 @@
 .ds-stat[data-tone="aviso"] .ds-stat-icon { background: var(--warning-soft); color: var(--warning); }
 .ds-stat[data-tone="erro"] .ds-stat-icon { background: var(--danger-soft); color: var(--danger); }
 .ds-stat[data-tone="destaque"] .ds-stat-icon { background: var(--accent-soft); color: var(--accent-text); }
+.ds-stat[data-tone="info"] .ds-stat-icon { background: var(--info-soft); color: var(--info); }
 .ds-stat-label {
   color: var(--text-muted);
   display: block;
@@ -76,7 +113,8 @@
 .ds-stat-value {
   color: var(--text-primary);
   display: block;
-  font-size: 23px;
+  /* 23px se perdia ao lado do rotulo; la o numero e o que se le de longe */
+  font-size: 29px;
   font-weight: 650;
   letter-spacing: -0.02em;
   line-height: 1.2;

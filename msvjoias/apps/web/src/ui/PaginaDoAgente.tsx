@@ -69,9 +69,14 @@ export function PaginaDoAgente({ a, onVoltar, onLigar, ligando }: {
             <div><dt>Conversas agora</dt><dd>{a.conversas_agora}</dd></div>
           </dl>
         </div>
-      </header>
 
-      <nav className="ag-abas">
+        {/* AS ABAS MORAM DENTRO DO CARTAO.
+          *
+          * Do CRM do escritorio dele (Assistentes IA): la as abas ficam na
+          * base do cartao do cabecalho, entao o cabecalho e as abas leem
+          * como UMA peca. Aqui elas flutuavam soltas embaixo, e a tela
+          * virava tres blocos empilhados sem relacao visual. */}
+        <nav className="ag-abas">
         {abasDela.map((x) => (
           <button
             key={x.id}
@@ -82,7 +87,8 @@ export function PaginaDoAgente({ a, onVoltar, onLigar, ligando }: {
             {x.nome}
           </button>
         ))}
-      </nav>
+        </nav>
+      </header>
 
       {aba === "memoria" ? <MemoriaDaAgente agenteId={a.id} nome={a.nome} /> : null}
 

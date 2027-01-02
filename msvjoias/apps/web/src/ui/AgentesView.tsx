@@ -131,7 +131,12 @@ export function AgentesView() {
   return (
     <Page>
       <PageBody>
-        <header className="camp-hero">
+        {/* A MESMA COLUNA DOS CARDS.
+          *
+          * Eu centrei os cards em 1000px e deixei o cabecalho com a largura
+          * toda: as duas bordas deixaram de bater. Criei um desalinhamento
+          * consertando outro -- que e o jeito de nunca terminar. */}
+        <header className="camp-hero ag-coluna">
           <div className="camp-hero-texto">
             <span className="camp-hero-eyebrow">Automação</span>
             <h1>Agentes de IA</h1>

@@ -172,7 +172,11 @@ export function CustomersView({ onNavigate }: { onNavigate?: (v: ViewId) => void
                     </div>
                   ) : null}
 
-                  <dl className="cli-numeros">
+                  {/* Sem compra, sem gasto e sem cashback: as tres caixas
+                    * viram so tracinhos. Na base dele isso e quase todo
+                    * cliente, e a tela vira uma parede de "—" em que quem
+                    * TEM numero nao se distingue de quem nao tem. */}
+                  <dl className={!c.compras && !c.gasto_cents && !c.cashback_cents ? "cli-numeros vazia" : "cli-numeros"}>
                     <div>
                       <dt><ShoppingBag size={12} />Compras</dt>
                       <dd>{c.compras || "—"}</dd>

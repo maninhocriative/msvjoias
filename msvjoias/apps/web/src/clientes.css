@@ -75,6 +75,17 @@
   overflow: hidden;
 }
 .cli-numeros > div { background: var(--surface-card); padding: 9px 10px; }
+
+/* TRES CAIXAS COM "—" NAO SAO INFORMACAO, SAO RUIDO.
+
+   Na base dele quase todo cliente esta sem compra: a tela virava uma
+   parede de tracinhos, e quem TEM compra nao se distinguia de quem nao
+   tem. Quando os tres estao vazios, a caixa inteira fica discreta e o
+   card respira; quem tem numero continua aparecendo igual. */
+.cli-numeros.vazia { background: transparent; gap: 0; }
+.cli-numeros.vazia > div { background: transparent; padding: 4px 0 0; }
+.cli-numeros.vazia dt { opacity: .45; }
+.cli-numeros.vazia dd { color: var(--text-faint); font-weight: 500; }
 .cli-numeros dt { color: var(--text-muted); font-size: 10.5px; letter-spacing: .03em; text-transform: uppercase; }
 .cli-numeros dd { font-size: 14px; font-weight: 600; margin: 2px 0 0; }
 .cli-numeros dd.positivo { color: var(--accent-text); }
@@ -372,13 +383,28 @@
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   margin: 0;
 }
+/* Mesma regra do CRM do escritorio: faixa no topo e numero na cor do que
+   ele significa. Todos brancos faziam "1983 clientes" e "129 sem nome"
+   pesarem igual -- e um deles e trabalho a fazer, o outro nao. */
 .cli-hero-numeros > div {
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
   box-sizing: border-box;
+  overflow: hidden;
   padding: 13px 15px;
+  position: relative;
 }
+.cli-hero-numeros > div::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+  background: var(--border-default);
+}
+.cli-hero-numeros > .destaque::before { background: var(--accent); }
+.cli-hero-numeros > .aviso::before { background: var(--warning); }
+.cli-hero-numeros > .aviso dd { color: var(--warning); }
 .cli-hero-numeros dt {
   color: var(--text-muted);
   font-size: 10.5px;
@@ -386,7 +412,7 @@
   letter-spacing: .06em;
   text-transform: uppercase;
 }
-.cli-hero-numeros dd { font-size: 23px; font-weight: 650; letter-spacing: -0.02em; margin: 4px 0 0; }
+.cli-hero-numeros dd { font-size: 29px; font-weight: 650; letter-spacing: -0.02em; margin: 4px 0 0; }
 .cli-hero-numeros dd small {
   color: var(--text-muted);
   display: block;
@@ -1457,10 +1483,27 @@
  * virou um ponto colado no nome; o botão "Guardar" parou de ficar torto.
  */
 
+/* COLUNA CENTRADA, NAO A LARGURA TODA.
+
+   No CRM do escritorio dele, as telas de TABELA (processos, clientes) usam
+   a largura inteira, e a de Assistentes IA e uma COLUNA CENTRADA de ~900px.
+   Faz sentido: duas agentes nao preenchem 1500px -- elas ficavam encostadas
+   no canto esquerdo com meia tela vazia do lado, que foi o que ele viu.
+
+   A regra, entao, nao e "centralize tudo": e tabela ocupa tudo, painel de
+   poucos cartoes vira coluna. */
+.ag-coluna { margin: 0 auto; max-width: 1000px; width: 100%; }
+
 .ag-grade {
   display: grid;
   gap: 16px;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  margin: 0 auto;
+  max-width: 1000px;
+  /* Sem isto a grade encolhe ate o conteudo (771px medidos no navegador)
+     e fica mais estreita que o cabecalho, que tem 1000. Duas bordas que
+     nao batem: o mesmo defeito que eu tinha acabado de consertar. */
+  width: 100%;
 }
 
 /* ── O card da lista: limpo, clicável inteiro ── */
@@ -1556,12 +1599,15 @@
     var(--surface-card);
   border: 1px solid var(--border-subtle);
   border-radius: 20px;
-  min-height: 210px;
+  /* A altura minima ficou em .com-figura, logo abaixo: so quem TEM figura
+     de corpo precisa dela. Sem figura sobrava meia tela vazia a direita,
+     como na Luna. */
   overflow: hidden;
   padding: 26px 28px;
   position: relative;
 }
 .ag-hero-texto { max-width: 100%; position: relative; z-index: 1; }
+.ag-hero.com-figura { min-height: 210px; }
 .ag-hero.com-figura .ag-hero-texto { max-width: 62%; }
 
 .ag-hero-avatar {
@@ -1640,10 +1686,32 @@
 .ag-secao > header { margin-bottom: 14px; }
 .ag-secao h3 { font-size: 16px; font-weight: 600; margin: 0; }
 .ag-secao > header p { color: var(--text-muted); font-size: 13px; line-height: 1.55; margin: 5px 0 0; max-width: 62ch; }
-.ag-persona { font-size: 13px; line-height: 1.7; margin: 0; white-space: pre-wrap; }
+/* O texto das instrucoes corria a largura inteira da tela -- linhas de
+   ~140 caracteres, que o olho perde ao voltar para a linha seguinte. O
+   paragrafo logo acima, na mesma secao, ja tinha limite de 62ch; este
+   ficou sem. 74ch porque e texto corrido e longo, para ler de ponta a
+   ponta, nao uma legenda. */
+.ag-persona {
+  font-size: 13.5px;
+  line-height: 1.75;
+  margin: 0;
+  max-width: 74ch;
+  white-space: pre-wrap;
+}
 
 /* ── As abas ── */
-.ag-abas { display: flex; flex-wrap: wrap; gap: 7px; }
+/* Dentro do cartao agora: separadas do conteudo por um fio, coladas na
+   base, como no CRM do escritorio. */
+.ag-abas {
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 20px -28px -26px;
+  padding: 12px 28px;
+  position: relative;
+  z-index: 1;
+}
 .ag-aba {
   align-items: center;
   background: var(--surface-card);
