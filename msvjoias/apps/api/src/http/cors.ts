@@ -13,7 +13,18 @@ const METODOS = "GET,POST,PUT,PATCH,DELETE,OPTIONS";
 const corsHeaders = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": METODOS,
-  "access-control-allow-headers": "content-type,authorization",
+  /* CADA cabecalho que a tela manda PRECISA estar aqui, nome por nome.
+   *
+   * `x-passe-particular` faltava, e foi o defeito que o deixou parado na
+   * tela da gaveta: a senha estava CERTA, o servidor devolvia o passe, e a
+   * busca seguinte -- a unica que manda esse cabecalho -- era cancelada
+   * pelo navegador no preflight, antes de sair da maquina. A tela nao
+   * mostrava erro nenhum porque o React guarda o dado anterior: ela so
+   * redesenhava a mesma tranca. Do lado dele: "a senha nem entra".
+   *
+   * Ha um teste que le os cabecalhos que a tela manda e quebra quando um
+   * deles nao esta nesta linha. */
+  "access-control-allow-headers": "content-type,authorization,x-passe-particular",
   // evita um preflight por requisição: o navegador guarda a permissão por 24h
   "access-control-max-age": "86400"
 };

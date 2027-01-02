@@ -112,6 +112,28 @@ teste vermelho com a mensagem certa, e restaure.
 
 ---
 
+### 6. O navegador vai DEIXAR esse pedido sair?
+
+Cabeçalho próprio, método novo: o navegador pergunta antes (preflight). Se o
+servidor não liberar aquele nome exato, ele **cancela o pedido antes de sair
+da máquina** — sem log no servidor, porque o servidor nunca foi chamado.
+
+```bash
+# o que a tela manda, contra o que o servidor libera
+grep -rnoE "headers\.set\("[a-z0-9-]+"" apps/web/src --include=*.ts --include=*.tsx
+grep -n "allow-headers" apps/api/src/http/cors.ts
+```
+
+**O erro que isto teria evitado:** a tela passou a mandar
+`x-passe-particular` e eu não pus no CORS. A senha dele estava **certa**, o
+servidor devolvia o passe — e a busca seguinte morria no preflight. Pior: o
+React guarda o dado anterior, então a mesma tranca era redesenhada sem uma
+palavra. Do lado dele: *"a senha nem entra"*. Já tinha acontecido antes neste
+mesmo arquivo, com o método PUT.
+
+**Corolário:** quando uma ação pode dar certo no servidor e falhar na volta,
+a tela tem de DIZER. Redesenhar o mesmo estado é mentir calado.
+
 ## As travas que existem, e o que cada uma protege
 
 | Arquivo | Quebra quando |
@@ -121,6 +143,7 @@ teste vermelho com a mensagem certa, e restaure.
 | `agentes/tabelas-orfas.test.ts` | uma tabela da agente é lida e ninguém escreve nela |
 | `agentes/valores-do-banco.test.ts` | o código grava um valor que o `CHECK` recusa |
 | `agentes/senha-do-admin.test.ts` | um papel que não existe; 401 onde devia ser 422 |
+| `http/cors.test.ts` | cabeçalho que a tela manda e o CORS não libera |
 
 **Ao criar tabela nova, acrescente-a a `tabelas-orfas.test.ts` no mesmo
 commit.** Ao criar uma lista de valores, acrescente-a a

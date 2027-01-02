@@ -282,6 +282,21 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
             </Button>
           </form>
           {erroSenha ? <p className="mem-erro">{erroSenha}</p> : null}
+          {/* A SENHA PODE TER DADO CERTO E A TELA NAO SABER.
+            *
+            * Foi o que aconteceu: o servidor aceitou a senha e devolveu o
+            * passe, mas a busca seguinte morreu no preflight do navegador.
+            * O React guarda o dado anterior, entao esta mesma tranca era
+            * redesenhada sem uma palavra -- "a senha nem entra".
+            *
+            * Agora, se a senha passou e a busca falhou, ele le isso. */}
+          {!erroSenha && destrancar.isSuccess && tudo.isError ? (
+            <p className="mem-erro">
+              A senha foi aceita, mas nao consegui buscar a gaveta:{" "}
+              {tudo.error instanceof Error ? tudo.error.message : "falha de rede"}.
+              {" "}Recarregue a pagina; se repetir, me diga esta frase.
+            </p>
+          ) : null}
         </div>
       ) : null}
 
