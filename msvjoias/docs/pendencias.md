@@ -7,8 +7,20 @@ Ordem dentro de cada bloco = ordem sugerida de execução.
 
 ## AMANHÃ, ANTES DE QUALQUER COISA
 
-O Thiago vai parear o chip da ACIUM (WhatsApp Business) no lugar do número
-pessoal dele.
+- [ ] **Perguntar a ele se a gaveta particular abriu.** Agentes → Mel →
+      Memória → Diário, com a senha de admin dele. Falhou três vezes em
+      01/01, por três defeitos em sequência (papel inexistente, 401 que
+      deslogava, CORS sem o cabeçalho). O terceiro foi consertado e
+      publicado, mas **ninguém exercitou depois** — eu não entro no sistema.
+      Se não abrir, pedir a FRASE que aparece na tela.
+- [ ] **Mostrar a ele as telas que ele ainda não viu:** perfil do negócio,
+      gaveta dos assuntos, "Esperando você", a tranca redesenhada. Ele
+      reprovou o design duas vezes; alinhamento e polimento vêm antes de eu
+      dizer que está pronto.
+
+**O número só será pareado no FINAL**, por decisão dele em 31/12: *"o número
+a gente só vai parear no final, depois que a gente concluir tudo mesmo"*. Não
+tentar conectar sem ele mandar. Quando for:
 
 - [ ] **Apagar as conversas e mensagens de teste ANTES de parear.** São do
       número pessoal e do "Maninho Criativos"; se ficarem, a base da loja
