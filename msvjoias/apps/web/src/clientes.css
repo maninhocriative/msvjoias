@@ -1676,19 +1676,47 @@
 
 /* O formulário de acrescentar. O botão alinha pela BASE dos campos: antes
  * ficava torto porque os campos têm rótulo e o botão não. */
+/* O BOTAO ALINHA COM O CAMPO, nao com o fim do bloco.
+
+   Ele disse: "o botao ali de guardar fica torto ali embaixo, nao fica
+   alinhado". Estava mesmo, 22px abaixo -- e o motivo era `align-items: end`
+   numa linha flex: o fim do campo nao e o campo, e a LINHA DA DICA embaixo
+   dele. O botao descia junto com a dica.
+
+   Agora e grade com areas. O `display: contents` no campo dissolve a caixa
+   do <label> e joga rotulo, entrada e dica direto na grade, para que cada um
+   ocupe a sua area. O <label> continua envolvendo a entrada no HTML, entao a
+   ligacao entre rotulo e campo (e o clique no rotulo) nao se perde. */
 .mem-novo {
-  align-items: end;
   background: var(--surface-input);
   border: 1px dashed var(--border-subtle);
   border-radius: 12px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "rotulo rotulo"
+    "campo  botao"
+    "dica   dica";
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 6px;
   padding: 14px 15px;
 }
-.mem-novo > *:first-child { flex: 1 1 240px; min-width: 0; }
-.mem-novo .ds-field { margin: 0; }
-.mem-novo button { flex: 0 0 auto; height: 38px; }
+.mem-novo .ds-field { display: contents; }
+.mem-novo .ds-field-label { grid-area: rotulo; }
+.mem-novo .ds-input { grid-area: campo; min-width: 0; }
+.mem-novo .ds-field-hint,
+.mem-novo .ds-field-error { grid-area: dica; }
+.mem-novo button { grid-area: botao; height: 38px; }
+
+/* Estreito: o botao desce para a linha de baixo, inteiro. */
+@media (max-width: 560px) {
+  .mem-novo {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "rotulo" "campo" "dica" "botao";
+  }
+  .mem-novo button { justify-self: stretch; }
+}
 
 /* A GAVETA TRANCADA =====================================================
    Ele disse que estava feia, e estava: uma caixa tracejada cinza com um
@@ -1734,9 +1762,12 @@
   letter-spacing: -0.01em;
   color: var(--text-strong, inherit);
 }
+/* 34ch dentro de um card de 420px deixava a explicacao em CINCO linhas
+   curtas e centralizadas -- o jeito mais dificil de ler um paragrafo.
+   48ch usa a largura que o card ja tem. */
 .mem-tranca p {
   margin: 0;
-  max-width: 34ch;
+  max-width: 48ch;
   font-size: 13px;
   line-height: 1.6;
   color: var(--text-muted);

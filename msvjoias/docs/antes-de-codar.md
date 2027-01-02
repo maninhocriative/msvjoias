@@ -144,6 +144,8 @@ a tela tem de DIZER. Redesenhar o mesmo estado é mentir calado.
 | `agentes/valores-do-banco.test.ts` | o código grava um valor que o `CHECK` recusa |
 | `agentes/senha-do-admin.test.ts` | um papel que não existe; 401 onde devia ser 422 |
 | `http/cors.test.ts` | cabeçalho que a tela manda e o CORS não libera |
+| `seguranca/rotas-publicas.test.ts` | rota liberada sem autenticação que não confere credencial |
+| `../web/src/vitrine.test.ts` | a vitrine com CSS diferente do da produção |
 
 **Ao criar tabela nova, acrescente-a a `tabelas-orfas.test.ts` no mesmo
 commit.** Ao criar uma lista de valores, acrescente-a a

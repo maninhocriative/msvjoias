@@ -4,9 +4,18 @@ CRM com WhatsApp e duas agentes de IA. Dono: Thiago, joalheria em Manaus/AM.
 
 ## LEIA PRIMEIRO
 
-**[docs/antes-de-codar.md](docs/antes-de-codar.md)** — as cinco checagens que
+**[docs/antes-de-codar.md](docs/antes-de-codar.md)** — as seis checagens que
 evitam o erro que eu mais cometo aqui. Leia antes de escrever código neste
 repositório, não depois.
+
+**[docs/meus-erros.md](docs/meus-erros.md)** -- os erros que eu já cometi
+aqui, um por um, com a consequência real e a trava que hoje impede a
+repetição. Leia quando algo parecer familiar: provavelmente é.
+
+**Não dá para melhorar o que eu nunca vi.** Para olhar uma tela sem entrar
+no sistema: `cd apps/web && npx vite dev` e abrir `/vitrine.html`. Os
+componentes de verdade, dados de mentira, sem login. Use ANTES de dizer que
+um desenho está pronto.
 
 O resumo, em uma frase: **não suponha o que o sistema faz — leia.** O defeito
 que isso produz é o que falha CALADO: tabela que fica vazia, trava que não
