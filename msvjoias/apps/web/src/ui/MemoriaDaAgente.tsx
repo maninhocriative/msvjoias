@@ -40,6 +40,8 @@ type Tudo = {
   resumos: Resumo[];
   evolucao: Evolucao[];
   assuntos: Assunto[];
+  /** Quantas a tranca esta escondendo agora. 0 com ela aberta. */
+  escondidasPelaTranca?: number;
   tipos: { sobreEle: string[] };
 };
 
@@ -247,6 +249,19 @@ export function MemoriaDaAgente({ agenteId, nome }: { agenteId: string; nome: st
         * uma, então o diário esteve aberto esse tempo todo. Pedido dele em
         * 01/01: a chave é a mesma com que ele entra no sistema. Uma senha a
         * menos para lembrar, e uma a menos para esquecer. */}
+
+      {/* O TOPO DIZ 8 E A LISTA MOSTRA 2.
+        *
+        * Visto na tela dele em 02/01. As outras estavam atras da tranca, e
+        * nada dizia isso. Numero que nao bate com o que a pessoa ve, sem
+        * explicacao, faz ela achar que o sistema perdeu coisa. */}
+      {gaveta === "memorias" && (d.escondidasPelaTranca ?? 0) > 0 ? (
+        <p className="mem-aviso">
+          <Lock size={13} /> Mais {d.escondidasPelaTranca}
+          {d.escondidasPelaTranca === 1 ? " memória é só de vocês" : " memórias são só de vocês"}
+          {" "}e aparecem quando você abrir a gaveta com a sua senha.
+        </p>
+      ) : null}
 
       {d.trava.fechada ? (
         <p className="mem-aviso">

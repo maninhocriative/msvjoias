@@ -19,34 +19,11 @@
   overflow: hidden;
 }
 
-.ds-page-head {
-  align-items: flex-start;
-  border-bottom: 1px solid var(--border-subtle);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  justify-content: space-between;
-  padding: 22px 28px 18px;
-}
-.ds-page-head-copy { min-width: 0; }
-.ds-eyebrow {
-  color: var(--accent-text);
-  display: block;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  margin-bottom: 6px;
-  text-transform: uppercase;
-}
-.ds-page-head h1 {
-  color: var(--text-primary);
-  font-size: 24px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  margin: 0;
-}
-.ds-page-head p { color: var(--text-muted); font-size: 13.5px; margin: 5px 0 0; }
-.ds-page-head-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+/* O cabecalho de pagina foi para um bloco so, mais abaixo neste arquivo.
+   Aqui havia uma SEGUNDA definicao, que desenhava uma linha com risco
+   embaixo em vez de um cartao -- era por ela que "Esperando voce" saia
+   diferente de todas as outras telas. Duas definicoes da mesma coisa no
+   mesmo arquivo e o jeito mais certo de o conserto nao pegar. */
 
 .ds-page-body {
   display: flex;
@@ -219,6 +196,90 @@
 .ds-search button:hover { color: var(--text-primary); }
 
 /* ================= formulario ================= */
+/* ============== O CABECALHO DE PAGINA, UM SO ==============
+
+   Visto na tela dele em 02/01: "Esperando voce" era a UNICA tela com o
+   titulo solto no fundo, sem card, enquanto todas as outras tinham um
+   cabecalho em cartao com etiqueta em cima. Ele chamou de tosco, e era.
+
+   A causa: existiam CINCO cabecalhos copiados um do outro -- .cli-hero,
+   .camp-hero, .ped-hero, .ag-hero -- e o generico .ds-page-head, que nao
+   virava cartao nenhum. Copia nao se mantem igual: basta alguem mexer em
+   um para as telas deixarem de parecer o mesmo sistema.
+
+   Agora a definicao mora aqui, uma vez. Os nomes antigos entram no mesmo
+   seletor, entao nada muda de aparencia; o que cada tela tem de proprio
+   (as areas da grade) continua no arquivo dela e vence por vir depois. */
+.ds-hero,
+.ds-page-head,
+.cli-hero,
+.camp-hero,
+.ped-hero {
+  background:
+    radial-gradient(900px 260px at 8% -60%, color-mix(in srgb, var(--accent) 18%, transparent), transparent),
+    var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  box-sizing: border-box;
+  display: grid;
+  flex: 0 0 auto;
+  gap: 20px;
+  grid-template-areas: "texto acoes";
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-bottom: 18px;
+  padding: 22px 24px;
+  position: relative;
+}
+
+/* a faixa fina no topo, que marca a secao */
+.ds-hero::before,
+.ds-page-head::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+  border-radius: 16px 16px 0 0;
+  background: linear-gradient(90deg, var(--accent), transparent 70%);
+}
+
+.ds-page-head-copy { grid-area: texto; min-width: 0; }
+.ds-page-head-copy h1 {
+  color: var(--text-primary);
+  font-size: 24px;
+  font-weight: 660;
+  letter-spacing: -0.02em;
+  margin: 2px 0 0;
+}
+.ds-page-head-copy p {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 6px 0 0;
+  max-width: 62ch;
+}
+.ds-eyebrow {
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 640;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.ds-page-head-actions {
+  grid-area: acoes;
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+/* Estreito: as acoes descem para baixo do texto. */
+@media (max-width: 720px) {
+  .ds-hero,
+  .ds-page-head {
+    grid-template-areas: "texto" "acoes";
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .ds-field { display: flex; flex-direction: column; gap: 6px; }
 .ds-field-label { color: var(--text-secondary); font-size: 12.5px; font-weight: 560; }
 .ds-field-label i { color: var(--danger); font-style: normal; margin-left: 3px; }

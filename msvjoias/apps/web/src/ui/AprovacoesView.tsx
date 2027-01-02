@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlarmClock, Check, Clock, ShieldCheck, X } from "lucide-react";
 import { apiJson } from "../api/client";
-import { Badge, Button, Page, PageBody, PageHeader } from "../ds/primitives";
+import { Badge, Button, Card, EmptyState, Page, PageBody, PageHeader } from "../ds/primitives";
 
 /**
  * A fila de aprovações: o que ela preparou e espera o seu "sim".
@@ -130,7 +130,10 @@ export function AprovacoesView() {
 
   return (
     <Page>
+      {/* A etiqueta em cima é o que faz esta tela pertencer ao mesmo
+        * sistema das outras. Automações e Campanhas usam "Automação". */}
       <PageHeader
+        eyebrow="Automação"
         title="Esperando você"
         subtitle="O que as agentes prepararam e não sai sem o seu sim."
       />
@@ -147,14 +150,21 @@ export function AprovacoesView() {
         ) : (
           <>
             {esperando.length === 0 && vencidas.length === 0 ? (
-              <div className="apr-limpo">
-                <ShieldCheck size={22} />
-                <strong>Nada esperando.</strong>
-                <p>
-                  Quando uma agente quiser fazer algo que mexe com alguém de fora,
-                  ela escreve a prévia aqui e para. Nada sai sozinho.
-                </p>
-              </div>
+              /* O MESMO VAZIO DAS OUTRAS TELAS.
+                *
+                * Eu tinha escrito um proprio (`apr-limpo`), e ele ficava solto
+                * no fundo enquanto Pedidos e Vendas mostram o deles dentro de
+                * um cartao. Mesma falha do cabecalho: inventar em vez de usar o
+                * que ja existe e o que faz as telas deixarem de combinar. */
+              /* Dentro de um cartao, como em Pedidos e Vendas. Solto no
+               * fundo ele flutuava no meio do nada. */
+              <Card title="A fila" subtitle="0 esperando">
+                <EmptyState
+                  icon={<ShieldCheck size={24} />}
+                  title="Nada esperando"
+                  description="Quando uma agente quiser fazer algo que mexe com alguém de fora, ela escreve a prévia aqui e para. Nada sai sozinho."
+                />
+              </Card>
             ) : null}
 
             {esperando.length ? (

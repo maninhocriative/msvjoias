@@ -89,6 +89,21 @@ export async function handleVerMemoria(
     /* A tela mostra o estado da trava: com ela fechada, a agente não lê o
      * que é particular, e quem abrir a tela precisa saber disso. */
     trava,
+    /* QUANTAS A TRANCA ESTA ESCONDENDO.
+     *
+     * Visto na tela dele em 02/01: o topo dizia "Memorias 8" e a lista
+     * mostrava 2. As outras 6 eram proprias dela, todas atras da tranca --
+     * e NADA na tela dizia isso. Numero que nao bate com o que a pessoa ve,
+     * sem explicacao, e a mesma familia de defeito de sempre: a tela
+     * afirmando uma coisa e mostrando outra.
+     *
+     * Mandar a CONTAGEM nao vaza o conteudo: ele ja sabe que existe gaveta
+     * trancada, porque a tela mostra o cadeado. O que faltava era dizer
+     * quantas estao la dentro. (O diario e diferente: la nem a quantidade
+     * sai, porque saber que ha 40 linhas ja e informacao sobre voces.) */
+    escondidasPelaTranca: aberta
+      ? 0
+      : (memorias.results ?? []).filter((m: any) => m.interno || m.fundamental).length,
     memorias: (memorias.results ?? []).filter((m: any) => aberta || !(m.interno || m.fundamental)).map((m: any) => ({
       ...m,
       particular: Boolean(m.interno || m.fundamental),

@@ -117,12 +117,29 @@
 .hub-card[data-state="pendente"]::before { background: linear-gradient(90deg, var(--warning), var(--warning)); }
 .hub-card[data-state="erro"]::before { background: linear-gradient(90deg, var(--danger), var(--danger)); }
 
+/* A ETIQUETA NAO DISPUTA A LARGURA COM O TEXTO.
+
+   Visto na tela dele em 02/01: "GitHub" quebrava em TRES linhas e a
+   descricao cortava no meio -- "So para o CRM saber quando ...". O motivo
+   era uma linha flex de tres: logo, texto e etiqueta. A etiqueta leva uns
+   130px fixos, entao num card de 380px sobravam ~140px para o texto.
+
+   Agora e grade: a etiqueta mora no canto de cima, fora do fluxo, e o
+   titulo e a descricao usam a largura inteira do card. */
 .hub-card-head {
-  align-items: flex-start;
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
   gap: 14px;
   padding: 20px 20px 14px;
 }
+.hub-card-head > .hub-chip {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+}
+/* espaco para a etiqueta nao encostar no titulo */
+.hub-card-heading h3 { padding-right: 112px; }
 .hub-card-logo {
   align-items: center;
   background: var(--surface-raised);
@@ -138,7 +155,12 @@
 }
 .hub-card-heading { flex: 1; min-width: 0; }
 .hub-card-heading h3 { font-size: 15px; font-weight: 620; letter-spacing: -0.01em; margin: 0; }
-.hub-card-heading p { color: var(--text-muted); font-size: 12.5px; line-height: 1.5; margin: 4px 0 0; }
+.hub-card-heading p {
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+  margin: 4px 0 0;
+}
 
 .hub-chip {
   align-items: center;

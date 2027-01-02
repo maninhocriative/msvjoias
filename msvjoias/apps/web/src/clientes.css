@@ -1580,11 +1580,55 @@
 .ag-hero-numeros dt { color: var(--text-muted); font-size: 11px; }
 .ag-hero-numeros dd { font-size: 22px; font-weight: 600; margin: 3px 0 0; }
 
-.ag-hero-figura { bottom: 0; pointer-events: none; position: absolute; right: 2%; top: 0; width: 36%; }
+/* O ACABAMENTO DA FIGURA.
+
+   Ele disse: "voce simplesmente recortou a imagem e jogou la". Era isso:
+   havia desvanecimento so na ESQUERDA, entao a figura encostava na borda
+   de baixo do cartao e os pes apareciam cortados a faca.
+
+   Tres coisas dao o acabamento:
+   1. a mascara agora desvanece tambem EMBAIXO, entao ela se dissolve no
+      cartao em vez de bater num corte reto;
+   2. um brilho suave atras dela a assenta na composicao, em vez de
+      parecer colada por cima;
+   3. ela sobe um pouco do fundo, para nao ficar equilibrada na borda.
+
+   Vale para PNG com fundo transparente e tambem para foto recortada. */
+.ag-hero-figura {
+  bottom: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 3%;
+  top: 0;
+  width: 34%;
+}
+
+/* o brilho que assenta a figura */
+.ag-hero-figura::before {
+  content: "";
+  position: absolute;
+  inset: 12% -8% 0 -12%;
+  background: radial-gradient(58% 52% at 56% 46%,
+    color-mix(in srgb, var(--accent) 20%, transparent),
+    transparent 72%);
+  filter: blur(10px);
+}
+
 .ag-hero-figura img {
-  height: 100%; object-fit: contain; object-position: bottom center; width: 100%;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 22%);
-  mask-image: linear-gradient(to right, transparent, #000 22%);
+  position: relative;
+  height: 100%;
+  width: 100%;
+  object-fit: contain;
+  object-position: bottom center;
+  /* esquerda E base: os dois lados em que ela encosta no cartao */
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 24%),
+    linear-gradient(to top, transparent 0%, #000 13%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent, #000 24%),
+    linear-gradient(to top, transparent 0%, #000 13%);
+  mask-composite: intersect;
 }
 
 .ag-secao {

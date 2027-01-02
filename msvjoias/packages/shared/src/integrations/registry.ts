@@ -106,7 +106,7 @@ export const INTEGRACOES: Integracao[] = [
   },
   {
     provider: "zapi",
-    label: "Z-API (segundo número)",
+    label: "Z-API",
     description: "Instância Z-API para um segundo número. As mensagens caem no mesmo chat do gateway.",
     group: "mensageria",
     docsUrl: "https://developer.z-api.io/",
@@ -322,7 +322,7 @@ export const INTEGRACOES: Integracao[] = [
   },
   {
     provider: "github",
-    label: "GitHub (leitura do repositorio)",
+    label: "GitHub",
     description: "So para o CRM saber quando o codigo do gateway mudou e publicar sozinho. Nao escreve nada no repositorio.",
     group: "infra",
     docsUrl: "https://github.com/settings/tokens",
@@ -363,7 +363,7 @@ export const INTEGRACOES: Integracao[] = [
      * o card de Mensageria conecta o NUMERO (endereco do gateway, token e o
      * QR do pareamento); este cuida do SERVIDOR onde esse gateway roda --
      * publicar versao nova e ver se subiu. */
-    label: "Render (hospedagem)",
+    label: "Render",
     description: "Servidor onde o gateway do WhatsApp roda: ver deploys e publicar versao nova. Nao conecta numero — isso e no card do WhatsApp, em Mensageria.",
     group: "infra",
     docsUrl: "https://render.com/docs/api",
