@@ -21,17 +21,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 /* A MESMA FOLHA DE ESTILO DA PRODUCAO, NA MESMA ORDEM.
  *
- * Copiada de main.tsx por um script, nao a dedo. Na primeira versao eu
- * escolhi cinco a olho e esqueci ds/ds.css -- o resultado foi uma tela
- * desmontada que NAO e a que ele ve. Eu quase "consertei" o que estava
- * certo. Vitrine que nao carrega o mesmo CSS e pior que nao ter vitrine:
- * manda consertar o lugar errado.
- *
- * Ha um teste que compara esta lista com a do main.tsx. */
+ * Copiada de main.tsx por um script, nao a dedo, e conferida por um teste.
+ * A ORDEM importa tanto quanto a lista: o mobile.css tem de ser o ultimo,
+ * senao as regras de celular perdem para as de desktop no empate. */
 import "./theme.css";
 import "./ds/ds.css";
 import "./styles.css";
-import "./mobile.css";
 import "./commercial.css";
 import "./unread.css";
 import "./composer.css";
@@ -44,6 +39,7 @@ import "./theme-fixes.css";
 import "./clientes.css";
 import "./pedidos.css";
 import "./shell.css";
+import "./mobile.css";
 
 import { CardDoAgente, type Agente } from "./ui/CardDoAgente";
 import { MemoriaDaAgente } from "./ui/MemoriaDaAgente";

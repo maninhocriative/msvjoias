@@ -1,7 +1,108 @@
 .wa-mobile-back{display:none}
 @media(max-width:650px){
  html,body,#root{height:100%;overflow:hidden}.app-shell{display:block;height:100dvh}.workspace{height:calc(100dvh - 64px);overflow:hidden}
- .sidebar{bottom:0;display:flex;height:64px;left:0;padding:6px 8px;position:fixed;right:0;top:auto;width:auto;z-index:900}.sidebar .brand,.sidebar-user{display:none}.sidebar nav{display:flex;gap:4px;overflow-x:auto}.nav-item{flex:0 0 58px;padding:8px}.nav-item span{display:none}
+
+  /* A BARRA DE BAIXO DO CELULAR TINHA PARADO DE FUNCIONAR, CALADA.
+
+     Medido no navegador em 02/01: 0 dos 11 itens de navegacao apareciam.
+     A barra existia, fixa, com 64px -- e vazia. No telefone nao dava para
+     trocar de tela.
+
+     A causa: alguem agrupou o menu em secoes (ATENDIMENTO, COMERCIAL,
+     AUTOMACAO, SISTEMA). Isso poe uma <div class="nav-secao"> entre o
+     <nav> e os itens. As regras daqui miravam nos ITENS como filhos
+     diretos, entao passaram a valer para as quatro secoes, cada uma um
+     bloco empilhado. Ninguem quebrou nada de proposito: a barra so deixou
+     de servir, e no computador nada mudou.
+
+     display:contents dissolve a caixa da secao e devolve os itens para a
+     fila do <nav>. O titulo da secao some: em barra de baixo nao cabe, e
+     o icone ja diz o que e. */
+  .sidebar {
+    bottom: 0; left: 0; right: 0; top: auto;
+    display: flex;
+    /* sem isto herda column da regra base, e a fila vira pilha */
+    flex-direction: row;
+    height: 64px;
+    padding: 6px 4px;
+    position: fixed;
+    width: auto;
+    z-index: 900;
+  }
+  .sidebar .brand, .sidebar-user { display: none; }
+
+  .sidebar nav {
+    display: flex;
+    flex-direction: row;
+    gap: 2px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    width: 100%;
+    /* rolagem lateral sem a barra aparecendo por cima dos icones */
+    scrollbar-width: none;
+  }
+  .sidebar nav::-webkit-scrollbar { display: none; }
+
+  /* dissolve a caixa da secao: os itens voltam a ser filhos do <nav> */
+  .sidebar .nav-secao { display: contents; }
+  .sidebar .nav-secao-titulo { display: none; }
+
+  .sidebar .nav-item {
+    align-items: center;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 3px;
+    justify-content: center;
+    min-width: 60px;
+    padding: 6px 8px;
+    /* A regra base do .nav-item tem `width: 100%` -- no menu de lado isso
+       e o certo. Aqui ela fazia CADA item ocupar a barra inteira, entao so
+       o primeiro aparecia. `flex: 0 0 auto` sozinho nao resolve: a largura
+       explicita vence a base automatica do flex. Medido: 381px por item,
+       numa barra de 390. */
+    width: auto;
+  }
+  /* o nome fica, pequeno: so o icone nao diz qual e qual */
+  .sidebar .nav-item span {
+    display: block;
+    font-size: 9.5px;
+    line-height: 1.1;
+    max-width: 64px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* OS NUMEROS DO CABECALHO, NO CELULAR.
+
+     Empilhados sem separacao, rotulo e dica de um encostavam no numero do
+     seguinte: "2 / o conector pode vestir / Cadastrados / 2 / no total".
+     Lia-se como um paragrafo, nao como tres numeros. No computador havia
+     um fio vertical entre eles -- empilhados, o fio separa o lado errado.
+
+     Viram cartoes, como os de Clientes. */
+  .camp-hero-numeros {
+    border-top: 0;
+    gap: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-top: 12px;
+  }
+  .camp-hero-numeros > div {
+    background: var(--surface-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  /* o fio vertical nao serve quando eles estao um embaixo do outro */
+  .camp-hero-numeros > div + div::before { display: none; }
+  .camp-hero-numeros dd { font-size: 22px; }
+
+  /* o mesmo para os de Clientes, que ja sao cartoes: so mais apertados */
+  .cli-hero-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .cli-hero-numeros dd { font-size: 24px; }
+
+  /* o conteudo nao pode ficar embaixo da barra */
+  .ds-page-body, .app-main { padding-bottom: 76px; }
  .wa-shell{display:block;height:100%;overflow:hidden}.wa-chat-list{display:flex;height:100%;min-height:0;width:100%}.wa-conversation{display:none;height:100%;min-height:0;width:100%}.wa-shell.mobile-chat-open .wa-chat-list{display:flex}.wa-shell.mobile-chat-open .wa-chat-list{display:none}.wa-shell.mobile-chat-open .wa-conversation{display:flex}.wa-mobile-back{align-items:center;background:transparent;border:0;display:flex;padding:5px}
  .wa-chat-top{padding:8px}.wa-header-tags span:nth-child(n+2){display:none}.wa-message-wall{padding:12px 9px}.wa-bubble{max-width:88%}.wa-composer{gap:3px;padding:8px 6px}.wa-composer>button{padding:5px}.wa-composer input{min-width:0;padding:10px}.wa-side-panel{display:none}
  .products-page,.resource-page,.sales-page,.users-page{height:100%;overflow:auto;padding:14px}.products-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.products-head h1,.sales-head strong{font-size:22px}.sales-head{align-items:stretch;flex-direction:column;gap:12px}.sale-row{grid-template-columns:1fr}

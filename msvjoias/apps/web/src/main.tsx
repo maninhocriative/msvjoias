@@ -10,7 +10,6 @@ import { ErrorBoundary } from "./ds/ErrorBoundary";
 import "./theme.css";
 import "./ds/ds.css";
 import "./styles.css";
-import "./mobile.css";
 import "./commercial.css";
 import "./unread.css";
 import "./composer.css";
@@ -26,6 +25,20 @@ import "./theme-fixes.css";
 import "./clientes.css";
 import "./pedidos.css";
 import "./shell.css";
+
+/* O MOBILE VEM POR ULTIMO, E ISSO NAO E CAPRICHO.
+ *
+ * Ele estava em QUARTO lugar, com doze folhas carregando depois. Em CSS,
+ * empate de especificidade e decidido pela ordem -- entao a folha de
+ * celular perdia para as de desktop em toda regra de mesmo peso.
+ *
+ * Medido no navegador em 02/01: 0 dos 11 itens de navegacao apareciam na
+ * barra de baixo, porque `.sidebar nav { flex-direction: row }` do mobile
+ * perdia para a mesma regra em column do shell.css. No telefone nao dava
+ * para trocar de tela -- e no computador nada indicava isso.
+ *
+ * Folha de sobreposicao so sobrepoe se vier depois. */
+import "./mobile.css";
 
 ligarCapturaDeErros();
 
